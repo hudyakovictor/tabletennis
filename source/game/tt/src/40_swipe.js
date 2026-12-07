@@ -401,14 +401,19 @@ function classifyBaseStroke(m, ctx, sp01) {
       Math.abs(m.curl || 0) <= C.sideCurlThreshold &&
       (m.compactFlick || (m.pathLen ?? m.dist ?? 0) >= C.minGesture.rally.path)) return STROKES.SIDE;
   /* ДУГА «С» = БОКОВАЯ ЗАКРУТКА (упрощённое надёжное распознавание).
-   * Достаточно заметного изгиба пути (curl >= 0.38 / arcSens и straightness <= 0.94)
-   * при длине пути >= 0.035, без жёстких требований к bend/turnCoherence. */
+   * Достаточно заметного изгиба пути (curl >= 0.38 / arcSens) при длине пути
+   * >= 0.035 и СВЯЗНОМ повороте. Величина изгиба берётся из формы-пространства
+   * (`bend` — CSS-пиксели, аспект-корректно): raw straightness зависит от
+   * пропорций экрана, и на портрете та же дуга 60–75° «выпрямлялась» до
+   * 0.98 и проваливалась ниже в PUSH/CHOP. Где bend не измерен (синтетические
+   * метрики), сохранено прежнее окно straightness. */
   {
     const arcSens = clamp(Number.isFinite(ctx.arcSens) ? ctx.arcSens : 1, ...C.arcSensRange);
     const lobLift = slow && u > C.liftUMin && Math.abs(m.curl) < 0.75 / arcSens;
     const pathLen = m.pathLen ?? m.dist ?? 0;
-    const straight = m.straightness ?? 1;
-    if (!lobLift && pathLen >= 0.035 && Math.abs(m.curl) >= 0.38 / arcSens && straight <= 0.94) {
+    const bent = Number.isFinite(m.bend) ? m.bend >= C.arcBendMin
+      : (m.straightness ?? 1) <= 0.94;
+    if (!lobLift && pathLen >= 0.035 && Math.abs(m.curl) >= 0.38 / arcSens && coherentTurn && bent) {
       return m.curl < 0 ? STROKES.HOOK : STROKES.FADE;
     }
   }

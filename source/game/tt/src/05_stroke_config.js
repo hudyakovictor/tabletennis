@@ -179,6 +179,13 @@ const STROKE_CONFIG = {
     snapDistance: 0.06, snapAssist: [0.35, 0.25], snapFrames: 1.5, // contact hold in reference 60 Hz frames
     trackingLag: 1 / 55, trackingLagRange: [1 / 68, 1 / 36], resetTrackingLag: 1 / 32, depthTrackingK: 0.7,
     trackingMaxSpeed: 15, recoveryMaxSpeed: 6,
+    /* poseSmooth — скорость сглаживания ориентации ракетки (1/с), зеркало
+     * trackingLag для позиции. Без этого поля expSmooth получал undefined и
+     * yaw/pitch/roll превращались в NaN: ракетка в розыгрыше стояла столбом. */
+    poseSmooth: 18,
+    /* Доля подтягивания цели к точке перехвата мяча, пока принятый пресс
+     * держит удар (0 — чистый курсор, 1 — встать ровно под мяч). */
+    interceptAssist: 0.5,
     launchSeparation: 1.05,
     validation: { coarseDt: 1 / 160, maxT: 2.2 },
     contact: {

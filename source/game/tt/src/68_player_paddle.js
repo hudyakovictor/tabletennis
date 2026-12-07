@@ -68,6 +68,7 @@ function resetPlayerPaddleState(game, hard) {
   pad.swing = 0;
   game._ptTarget = { tx: pad.pos.x, ty: pad.pos.y, tz: pad.pos.z };
   game._paddleHold = null;
+  game._lockDbg = { active: false, intent: false };
   if (!resetPosition) game.holdPaddlePose();
 }
 
@@ -90,6 +91,40 @@ function updatePlayerPaddleState(game, dt, strokeDt = dt) {
   if (!Number.isFinite(pt.x) || !Number.isFinite(pt.y)) {
     pt = { x: 0.5, y: 0.55 };
     game.pointer = pt;
+  }
+
+  /* Подготовка подачи: ракетка взводится ТОЛЬКО на подаче игрока, удержание
+   * кнопки в розыгрыше — не задний замах. За пределами подачи счётчик
+   * обнуляется жёстко — задний замах не перетекает в розыгрыш. */
+  const serveArm = (game.state === GS.SERVE_READY || game.state === GS.SERVE_TOSS) &&
+    game.server === 1 && game.ball && game.ball.lastHitBy === 0;
+  const prepWanted = serveArm && !!game.pointerDown;
+  game._prep = prepWanted ? expSmooth(Number.isFinite(game._prep) ? game._prep : 0, 1, 4, dt) : 0;
+  if (prepWanted && game._prep > 0.02) pad.motionStage = 'prepare';
+  else if (pad.motionStage === 'prepare') pad.motionStage = 'ready';
+
+  /* ---- удержание позы: после контакта/сброса ракетка СТОИТ ровно там, где
+   * её оставил удар, до следующего движения указателя или нового жеста.
+   * Единственный владелец движения — курсор. ---- */
+  const hold = game._paddleHold;
+  if (hold) {
+    const moved = pt.x !== hold.x || pt.y !== hold.y;
+    const newGesture = (game.swipe ? game.swipe.gestureId : -1) !== hold.gestureId;
+    if (!moved && !newGesture) {
+      // Часы ударной анимации идут, но поза не применяется: после живого
+      // удара авторский follow-through не «доигрывается» без ввода.
+      if (game.paddleMotion && game.paddleMotion.active) {
+        game.paddleMotion.sample(strokeDt, { yaw: pad.yaw, pitch: pad.pitch, roll: pad.roll });
+      }
+      V3.copy(pad.prevPos, pad.pos);
+      V3.copy(pad.prev, pad.pos);
+      V3.zero(pad.vel);
+      game._lockDbg = { active: false, intent: false };
+      game._padTarget = { tx: pad.pos.x, ty: pad.pos.y, tz: pad.pos.z,
+        rate: 1 / cfg.trackingLag, lock: false, footZ: game._footZ };
+      return;
+    }
+    game._paddleHold = null;
   }
 
   const calSpeedK = (game._cal && Number.isFinite(game._cal.padSpeed))
@@ -121,9 +156,46 @@ function updatePlayerPaddleState(game, dt, strokeDt = dt) {
   );
 
   const lim = paddleLimitsFor(t.tz);
-  const tx = clamp(clamp(t.tx, -REACH_SHELL.xHard, REACH_SHELL.xHard), -lim.x, lim.x);
-  const ty = clamp(t.ty, PH.TABLE_Y + lim.yLo, PH.TABLE_Y + lim.yHi);
-  const tz = clamp(t.tz, PADDLE_LIMITS.zStepIn, PADDLE_LIMITS.zFar);
+  let destX = clamp(clamp(t.tx, -REACH_SHELL.xHard, REACH_SHELL.xHard), -lim.x, lim.x);
+  let destY = clamp(t.ty, PH.TABLE_Y + lim.yLo, PH.TABLE_Y + lim.yHi);
+  let destZ = clamp(t.tz, PADDLE_LIMITS.zStepIn, PADDLE_LIMITS.zFar);
+
+  /* ---- замах на подаче игрока: мяч вверх — ракетка оттягивается назад,
+   * мяч падает к точке встречи — идёт вперёд. Глубина/высота считаются из
+   * высоты мяча, направление броска не меняет цель. ---- */
+  const serveToss = game.state === GS.SERVE_TOSS && game.server === 1 &&
+    game.ball && game.ball.lastHitBy === 0;
+  if (serveToss) {
+    const w = STROKE_CONFIG.serve.windup;
+    const contactY = PH.TABLE_Y + w.contactY;
+    const ballY = game.ball.p.y;
+    const apexY = Math.max(Number.isFinite(game.tossApex) ? game.tossApex : ballY, ballY, contactY);
+    const u = clamp((ballY - contactY) / Math.max(1e-4, apexY - contactY), 0, 1);
+    destZ = clamp(game.ball.p.z - w.contactZ + w.amplitude * u, PADDLE_LIMITS.zStepIn, PADDLE_LIMITS.zFar);
+    destY = clamp(lerp(contactY, Math.max(ballY, contactY), u) - w.yDrop * u,
+      PH.TABLE_Y + lim.yLo, PH.TABLE_Y + lim.yHi);
+  }
+
+  /* ---- ассист перехвата: пока принятый пресс держит удар, цель мягко
+   * подтягивается к точке встречи мяча с плоскостью ракетки. Считается
+   * АБСОЛЮТНО каждый кадр (сумма не накапливается), отсюда одинаковый
+   * результат на 30/60/120 Гц. ---- */
+  const incoming = game.state === GS.RALLY && game.ball && game.ball.live && game.ball.lastHitBy === -1;
+  let intent = null;
+  if (incoming && game.pressAdmitsBall && game.pressAdmitsBall()) {
+    intent = game.playerStrokeIntent ? game.playerStrokeIntent(false) : null;
+  }
+  const lockActive = !!(incoming && intent);
+  game._lockDbg = { active: lockActive, intent: !!intent };
+  if (lockActive && game.contactPrediction) {
+    const cp = game.contactPrediction();
+    if (cp && cp.p && Number.isFinite(cp.p.x) && Number.isFinite(cp.p.y) && Number.isFinite(cp.p.z)) {
+      const k = clamp(Number.isFinite(cfg.interceptAssist) ? cfg.interceptAssist : 0.5, 0, 1);
+      destX = lerp(destX, clamp(cp.p.x, -lim.x, lim.x), k);
+      destY = lerp(destY, clamp(cp.p.y, PH.TABLE_Y + lim.yLo, PH.TABLE_Y + lim.yHi), k);
+      destZ = lerp(destZ, clamp(cp.p.z, PADDLE_LIMITS.zStepIn, PADDLE_LIMITS.zFar), k);
+    }
+  }
 
   game._reachFwd = expSmooth(game._reachFwd || 0, t.reachFwd || 0, 9, dt);
   game._reachTilt = game._reachFwd * REACH_SHELL.arcTilt;
@@ -132,10 +204,7 @@ function updatePlayerPaddleState(game, dt, strokeDt = dt) {
     ? lerp(1 / cfg.trackingLagRange[0], 1 / cfg.trackingLagRange[1], clamp(game._cal.padSmooth, 0, 1))
     : 1 / cfg.trackingLag;
 
-  game._padTarget = { tx, ty, tz, rate: calRate, lock: false, footZ: game._footZ };
-  const destination = V3.set(game._padDestination || (game._padDestination = V3.new()), tx, ty, tz);
-  stepPaddlePosition(pad.pos, destination, calRate, dt, cfg.maxSpeed);
-  V3.sub(pad.vel, pad.pos, pad.prevPos);
+  const motion = game.paddleMotion || null;
 
   pad.forehand = paddleForehand(pad.pos.x, game.settings.hand, pad.forehand);
   const wrist = playerWristPose(pad.pos, pad.vel, game.settings.hand, {
@@ -145,16 +214,52 @@ function updatePlayerPaddleState(game, dt, strokeDt = dt) {
     reachTilt: game._reachTilt || 0
   });
 
-  if (game.state === GS.SERVE_READY || game.state === GS.SERVE_TOSS) {
-    // На подаче держим ракетку ровно, без случайных разворотов торцом
-    const servePitch = -(game.settings.grip === 'penhold' ? 5 : 15) * Math.PI / 180;
-    game.padYaw = expSmooth(game.padYaw, 0, 16, dt);
-    game.padPitch = expSmooth(game.padPitch, servePitch, 16, dt);
-    game.padRoll = expSmooth(game.padRoll, wrist.roll, 16, dt);
-  } else {
-    game.padYaw = expSmooth(game.padYaw, wrist.yaw, cfg.poseSmooth, dt);
-    game.padPitch = expSmooth(game.padPitch, wrist.pitch, cfg.poseSmooth, dt);
-    game.padRoll = expSmooth(game.padRoll, wrist.roll, cfg.poseSmooth, dt);
+  /* Ударная анимация (PaddleStrokeMotion) — единственный владелец позы на
+   * время hold→follow→recover: её кадры — точный ударный нормаль, дальше
+   * авторский довод и возврат. Пока анимация жива, движение к курсору
+   * приглушено до recoveryMaxSpeed. */
+  let moving = false;
+  if (motion && motion.active) {
+    moving = true;
+    const s = motion.sample(strokeDt, wrist);
+    if (s) {
+      game.padYaw = s.yaw;
+      game.padPitch = s.pitch;
+      game.padRoll = s.roll;
+      pad.motionStage = s.stage;
+      if (s.p) { destX = s.p.x; destY = s.p.y; destZ = s.p.z; }
+    } else {
+      moving = false;
+      if (pad.motionStage === 'contact' || pad.motionStage === 'follow' || pad.motionStage === 'recover') {
+        pad.motionStage = 'ready';
+      }
+    }
+  }
+
+  game._padTarget = { tx: destX, ty: destY, tz: destZ, rate: calRate, lock: lockActive, footZ: game._footZ };
+  const destination = V3.set(game._padDestination || (game._padDestination = V3.new()), destX, destY, destZ);
+  const maxSpeed = moving && !(motion && motion.templateMotion)
+    ? (cfg.recoveryMaxSpeed ?? 6)
+    : (cfg.trackingMaxSpeed ?? 15);
+  stepPaddlePosition(pad.pos, destination, calRate, dt, maxSpeed);
+  V3.sub(pad.vel, pad.pos, pad.prevPos);
+
+  if (!moving) {
+    if (game.state === GS.SERVE_READY || game.state === GS.SERVE_TOSS) {
+      // На подаче держим ракетку ровно, без случайных разворотов торцом;
+      // подготовка (_prep) через SERVE-профиль открывает грань на замахе.
+      const key = wristStrokeKey(game.settings.grip, 'SERVE', game._prep, 0, pad.forehand);
+      const servePitch = Number.isFinite(key && key.pitch) ? key.pitch
+        : -(game.settings.grip === 'penhold' ? 5 : 15) * Math.PI / 180;
+      game.padYaw = expSmooth(game.padYaw, 0, 16, dt);
+      game.padPitch = expSmooth(game.padPitch, servePitch, 16, dt);
+      game.padRoll = expSmooth(game.padRoll, wrist.roll, 16, dt);
+    } else {
+      const poseRate = Number.isFinite(cfg.poseSmooth) ? cfg.poseSmooth : 18;
+      game.padYaw = expSmooth(game.padYaw, wrist.yaw, poseRate, dt);
+      game.padPitch = expSmooth(game.padPitch, wrist.pitch, poseRate, dt);
+      game.padRoll = expSmooth(game.padRoll, wrist.roll, poseRate, dt);
+    }
   }
 
   pad.yaw = game.padYaw;
@@ -187,5 +292,6 @@ function updatePlayerPaddleState(game, dt, strokeDt = dt) {
   }
 
   V3.mul(pad.vel, V3.sub(pad.vel, pad.pos, pad.prevPos), 1 / Math.max(dt, 1e-4));
-  pad.poseReady = false;
+  // Ориентация выше конечна и посчитана в этом кадре — рисуем полную позу.
+  pad.poseReady = true;
 }

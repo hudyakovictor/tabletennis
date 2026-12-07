@@ -110,9 +110,9 @@ test('the pulse is frozen at the contact point and dies in un-slowed match time'
   g.ageContactFlashes(f.birth + 0.12);
   assert.equal(g.contactFlashes.length, 0, 'expired at 120 ms of Game.time');
   /* the clock that ages the pulse is the match clock, never the scaled one */
-  const src = fs.readFileSync(path.resolve(__dirname, '../tt/src/70_game.js'), 'utf8');
-  assert.match(src, /this\.ageContactFlashes\(this\.time\)/, 'the purge runs on Game.time');
-  assert.doesNotMatch(src, /ageContactFlashes\(this\.strokeTime/, 'slow motion must not stretch the pulse');
+  const src = fs.readFileSync(path.resolve(__dirname, '../tt/src/69_game_loop.js'), 'utf8');
+  assert.match(src, /(?:this|game)\.ageContactFlashes\((?:this|game)\.time\)/, 'the purge runs on Game.time');
+  assert.doesNotMatch(src, /ageContactFlashes\((?:this|game)\.strokeTime/, 'slow motion must not stretch the pulse');
 });
 
 test('paused, sleeping, reduced-motion, preview and menu states neither spawn nor freeze a pulse', () => {
@@ -197,7 +197,8 @@ test('the quad is sized to be SEEN around the ball, not to hide behind it', () =
   assert.ok(lib.CONTACT_FLASH_OPACITY >= 0.20 && lib.CONTACT_FLASH_OPACITY <= 0.25,
     'пиковая непрозрачность в согласованной полосе 0.20–0.25');
   /* яркость мяча не должна перебиваться: аддитивный слой без uAlbedo-белизны */
+  const render = fs.readFileSync(path.resolve(__dirname, '../tt/src/65_game_render.js'), 'utf8');
+  assert.match(render, /tex: (?:this|game)\.scene\.tex\.glow, blend: 'add', doubleSided: true, unlit: 1/, ' пульса — unlit-эмиссия по glow-альфе');
   const src = fs.readFileSync(path.resolve(__dirname, '../tt/src/70_game.js'), 'utf8');
-  assert.match(src, /tex: this\.scene\.tex\.glow, blend: 'add', doubleSided: true, unlit: 1/, ' пульса — unlit-эмиссия по glow-альфе');
   assert.doesNotMatch(src, /CONTACT_FLASH_OPACITY = 0\.[3-9]/, 'никакого произвольного усиления сверх полосы');
 });

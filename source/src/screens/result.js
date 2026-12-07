@@ -112,17 +112,26 @@ Router.def('result', {
           ${report.levelUp ? `<button class="res-level-up" data-act="level-up" ${report.levelUpShown ? 'disabled' : ''}>${t('result.levelUpReward', { n: report.level })}</button>` : ''}
         </section>
         <section class="res-section" data-coverage="${summary.coverage}">
-          <table class="res-table"><tbody>
+          ${summary.coverage === 'complete' ? '' : `<p class="res-note">${t('result.coverage.' + summary.coverage)}</p>`}
+          <table class="res-table"><caption class="res-note">${t('result.metricSample')}</caption><tbody>
             <tr><th scope="row">${t('result.hits')}</th><td class="num" data-stat="hits">${data(players[0]?.hits, players[0]?.coverage)}</td></tr>
             <tr><th scope="row">${t('result.bestRally')}</th><td class="num" data-stat="best-rally">${data(summary.bestRally, summary.bestRallyCoverage)}</td></tr>
-            ${Number.isFinite(players[0]?.speed?.max) ? `<tr><th scope="row">${t('result.maxSpeed')} <small>${t('unit.kmh')}</small></th><td class="num" data-metric="speed-max">${data(players[0].speed.max, players[0].speed.coverage, true)}</td></tr>` : ''}
+            ${metrics.map(([key, stat, label]) => `<tr><th scope="row">${t(label)}${key === 'speed' ? ` <small>${t('unit.kmh')}</small>` : ''}</th>${players.map(p => `<td class="num" data-metric="${key}-${stat}" data-coverage="${p[key]?.coverage || 'missing'}">${data(p[key]?.[stat], p[key]?.coverage, key === 'speed')}</td>`).join('')}</tr>`).join('')}
           </tbody></table>
         </section>
-        ${report.loot ? `<section class="res-section res-reward"><div>${Art.coin(22)}<b class="num">+${report.loot.coins}</b>${report.loot.chest ? `<span style="margin-left:auto;display:inline-flex;align-items:center;gap:6px">${Art.chest('silver', 24)}<span>${Art.chestName('silver')}</span></span>` : ''}</div></section>` : ''}
-        ${d.quests?.length ? `<section class="res-section res-quests">${d.quests.map(q => `<p>${esc(q.id && I18n._lookup('mission.' + q.id) ? t('mission.' + q.id) : q.t)}</p>`).join('')}</section>` : ''}
+        ${strokes.length ? `<section class="res-section">
+          <h2 class="res-sub">${t('result.strokes')}</h2>
+          <table class="res-table res-strokes">${head('result.stroke')}<tbody>
+            ${strokes.map(id => `<tr data-stroke="${id}"><th scope="row">${esc(I18n._lookup('hud.stroke.' + id) ? t('hud.stroke.' + id) : id)}</th>${players.map(p => `<td class="num">${data(Object.hasOwn(p.byStroke, id) ? p.byStroke[id] : null, Object.hasOwn(p.byStroke, id) ? 'complete' : 'missing')}</td>`).join('')}</tr>`).join('')}
+          </tbody></table>
+        </section>` : `<section class="res-section"><p class="res-note">${t('result.noStrokeData')}</p></section>`}
+        ${analysisSheet(d)}
+        ${report.loot ? `<section class="res-section res-reward"><div>${Art.coin(22)}<b class="num">+${report.loot.coins}</b><span>${t('result.rewardCoins')}</span>${report.loot.chest ? `<span style="margin-left:auto;display:inline-flex;align-items:center;gap:6px">${Art.chest('silver', 24)}<span>${Art.chestName('silver')}</span></span>` : ''}</div>${report.loot.chest ? `<p class="res-note">${t('result.chestSent')}</p>` : ''}</section>` : ''}
+        ${d.quests?.length ? `<section class="res-section res-quests"><h2 class="res-sub">${t('result.questDone')}</h2>${d.quests.map(q => `<p>${esc(q.id && I18n._lookup('mission.' + q.id) ? t('mission.' + q.id) : q.t)}</p>`).join('')}<p class="res-note">${t('result.questReady')}</p><p class="res-note">${t('result.questReward')}</p></section>` : ''}
       </div></div>
       <footer class="res-btns"><button class="b3 dark" data-act="again">${Art.icon('refresh', { c: '#fff' })}${t('result.rematch')}</button><button class="b3 ${d.win ? '' : 'cyan'}" data-act="next">${t('common.next')}</button></footer>
     </div>`;
+    return __h;
   },
   refreshLocale(el) { I18n.localizeDOM(el, this.render(this.d), '.rs-n'); return true; },
   mount(el) {

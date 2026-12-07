@@ -53,7 +53,10 @@ test('source/ holds sources only — no generated HTML builds', () => {
 test('the shipped engine is the current one, not a stale copy', () => {
   const page = read('play/index.html').toString('utf8');
   assert.ok(count(page, 'solveStrikeCorridor') >= 1, 'shell build carries no contact corridor engine');
-  assert.ok(count(page, 'forceZ') >= 4, 'shell build predates press depth ownership (forceZ)');
+  // Маркер «пресс владеет глубиной»: фантом на глубине мяча (forceZ) в
+  // tryInputHit + поддержка в pointerBladeSolve — ровно 3 вхождения в
+  // текущих исходниках (70_game.js, 57_camera.js).
+  assert.ok(count(page, 'forceZ') >= 3, 'shell build predates press depth ownership (forceZ)');
   assert.ok(count(page, 'missReason') >= 4, 'shell build predates the miss-reason classifier');
 });
 
