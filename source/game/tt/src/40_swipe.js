@@ -709,10 +709,9 @@ function deriveStroke(m, ctx) {
     mu: (eq.mu ?? base.mu ?? PH.MU_RACKET) * spinGain,
     et: (eq.et ?? base.et ?? PH.ET_RACKET) * (A.soft !== undefined ? S.rubberSoftWeights[0] + S.rubberSoftWeights[1] * A.soft : 1) * (S.rubberGainWeights[0] + S.rubberGainWeights[1] * spinGain),
     damp: eq.damp ?? base.damp ?? 1,
-    /* Per-stroke spin ceiling: the backspin family in a rally is capped so a
-     * top-to-down swipe cannot manufacture a 120 rps chop that bounces back
-     * off the table like a rubber band. Serves keep the global cap. */
-    cap: (!ctx.isServe && A.back && Number.isFinite(S.rallyBackCap)) ? Math.min(S.rallyBackCap, S.cap) : S.cap,
+    /* Per-stroke spin ceiling: backspin family uses the global cap —
+     * no artificial rally limit, chop plays physically. */
+    cap: S.cap,
   };
 
   const racket = {

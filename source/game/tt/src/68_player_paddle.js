@@ -116,7 +116,8 @@ function updatePlayerPaddleState(game, dt, strokeDt = dt) {
     px,
     py,
     {
-      out: game._ptTarget || (game._ptTarget = { tx: 0, ty: 0, tz: 0 })
+      out: game._ptTarget || (game._ptTarget = { tx: 0, ty: 0, tz: 0 }),
+      forceZ: game._footZ
     }
   );
 
@@ -130,12 +131,19 @@ function updatePlayerPaddleState(game, dt, strokeDt = dt) {
 
   const calRate = (game._cal && Number.isFinite(game._cal.padSmooth))
     ? lerp(1 / cfg.trackingLagRange[0], 1 / cfg.trackingLagRange[1], clamp(game._cal.padSmooth, 0, 1))
-    : 1 / cfg.trackingLag;
+    : 1 / (game.pointerFine ? 0.002 : cfg.trackingLag);
 
   game._padTarget = { tx, ty, tz, rate: calRate, lock: false, footZ: game._footZ };
   const destination = V3.set(game._padDestination || (game._padDestination = V3.new()), tx, ty, tz);
-  stepPaddlePosition(pad.pos, destination, calRate, dt, cfg.maxSpeed);
+  // Desktop (mouse/pen): instant follow — no speed cap, no smoothing lag.
+  // Touch: keep calibrated smoothing so the finger doesn't jitter the blade.
+  const instant = game.pointerFine;
+  const maxSpd = instant ? 200 : cfg.maxSpeed;
+  stepPaddlePosition(pad.pos, destination, calRate, dt, maxSpd);
+  // Proper velocity (displacement per second) computed BEFORE pose logic,
+  // so playerWristPose sees real m/s, not raw frame displacement.
   V3.sub(pad.vel, pad.pos, pad.prevPos);
+  V3.mul(pad.vel, pad.vel, 1 / Math.max(dt, 1e-4));
 
   pad.forehand = paddleForehand(pad.pos.x, game.settings.hand, pad.forehand);
   const wrist = playerWristPose(pad.pos, pad.vel, game.settings.hand, {
@@ -148,12 +156,14 @@ function updatePlayerPaddleState(game, dt, strokeDt = dt) {
   if (game.state === GS.SERVE_READY || game.state === GS.SERVE_TOSS) {
     // На подаче держим ракетку ровно, без случайных разворотов торцом
     const servePitch = -(game.settings.grip === 'penhold' ? 5 : 15) * Math.PI / 180;
-    game.padYaw = expSmooth(game.padYaw, 0, 16, dt);
-    game.padPitch = expSmooth(game.padPitch, servePitch, 16, dt);
+    game.padYaw = instant ? 0 : expSmooth(game.padYaw, 0, 16, dt);
+    game.padPitch = instant ? servePitch : expSmooth(game.padPitch, servePitch, 16, dt);
     game.padRoll = expSmooth(game.padRoll, wrist.roll, 16, dt);
   } else {
-    game.padYaw = expSmooth(game.padYaw, wrist.yaw, cfg.poseSmooth, dt);
-    game.padPitch = expSmooth(game.padPitch, wrist.pitch, cfg.poseSmooth, dt);
+    // Углы лица Following позиции синхронно — без задержки expSmooth.
+    // Ракетка поворачивается туда, куда ведёт курсор, без лага.
+    game.padYaw = instant ? wrist.yaw : expSmooth(game.padYaw, wrist.yaw, cfg.poseSmooth, dt);
+    game.padPitch = instant ? wrist.pitch : expSmooth(game.padPitch, wrist.pitch, cfg.poseSmooth, dt);
     game.padRoll = expSmooth(game.padRoll, wrist.roll, cfg.poseSmooth, dt);
   }
 
@@ -186,6 +196,5 @@ function updatePlayerPaddleState(game, dt, strokeDt = dt) {
     pad.q[0] = 0; pad.q[1] = 0; pad.q[2] = 0; pad.q[3] = 1;
   }
 
-  V3.mul(pad.vel, V3.sub(pad.vel, pad.pos, pad.prevPos), 1 / Math.max(dt, 1e-4));
   pad.poseReady = false;
 }

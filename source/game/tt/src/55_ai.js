@@ -394,61 +394,8 @@ class OpponentAI {
    * racket is returned untouched.
    */
   applyExecutionError(game, racket, isServe) {
-    racket = enforceRacketEffort(racket);
-    if (isServe || !racket || racket.valid === false || !game || !game.ball) return racket;
-    const L = this.L;
-    const pressure = clamp(this.pressure, 0, 1);
-    /* Базовый процент уровня — не единственная причина ошибки. К нему
-     * добавляются те же условия, что и у человека: очень быстрый мяч (+3–5 %),
-     * короткий мяч у сетки (+2 %) и собственная серия атаки (+1.5–4 %).
-     * У WTF errPress — АБСОЛЮТНЫЙ процент под давлением (1.7 % → 1.9 %),
-     * иначе шкала уехала бы в 3.6 % и «почти идеальный» перестал бы им быть. */
-    const inSpeed = V3.len(game.ball.v);
-    const fastAdd = clamp((inSpeed - 14) / 6, 0, 1) * 0.05;
-    const shortAdd = this._lastShort ? 0.02 : 0;
-    const streakAdd = clamp((this.aggrStreak - 2) * 0.015, 0, 0.04);
-    const base = L.errPressAbs ? lerp(L.errBase, L.errPress, pressure) : L.errBase + L.errPress * pressure;
-    const rate = clamp((base + fastAdd + shortAdd + streakAdd) / Math.max(this.handicap, 0.70), 0, 0.85);
-    if (this._rand() >= rate) return racket;
-    const b = game.ball;
-    const isFault = (rk) => {
-      const launch = resolveRacketLaunch(b, rk);
-      if (!launch) return false;
-      const o = predict(launch.p, launch.v, launch.w,
-        { dt: PH.SIM_DT, maxT: 2.4, stopOnFirstBounce: true, out: this._q });
-      if (o.diverged) return true;
-      return o.hitNet || !o.landed || o.landed.z * rk.side > 0 ||
-        Math.abs(o.landed.z) > PH.T_HALF_LEN + 0.005 || Math.abs(o.landed.x) > PH.T_HALF_WID + 0.005;
-    };
-    /* Честная монетка: половина ошибок — в сетку, половина — длинные. */
-    const kind = this._rand() < 0.50 ? 'net' : 'long';
-    for (let step = 1; step <= 5; step++) {
-      let bad = Object.assign({}, racket);
-      if (kind === 'net') {
-        bad.normal = OpponentAI._pitchFace(racket.normal, 3.2 * step + 1.5);
-        bad.vR = V3.mul(V3.clone(racket.vR), racket.vR, 1 - 0.055 * step);
-      } else {
-        bad.normal = OpponentAI._pitchFace(racket.normal, -(2.6 * step + 1.5));
-        bad.vR = V3.mul(V3.clone(racket.vR), racket.vR, 1 + 0.060 * step);
-      }
-      if (racket.arch) bad = resolvedRacketFrame(bad, bad.normal, bad.vR);
-      else bad = enforceRacketEffort(bad);
-      if (isFault(bad)) {
-        this.stats.errors++;
-        if (kind === 'net') this.stats.net++; else this.stats.long++;
-        this.stats.pressureErr += pressure;
-        if (this.aggrStreak > this.stats.aggrErr) this.stats.aggrErr = this.aggrStreak;
-        /* Где и под каким давлением родилась ошибка — для телеметрии матча. */
-        const bp = game.ball.p;
-        this.stats.errPos = {
-          x: +bp.x.toFixed(2), z: +bp.z.toFixed(2), speed: Math.round(inSpeed * 3.6),
-          px: game.player && game.player.pos ? +game.player.pos.x.toFixed(2) : null,
-        };
-        bad.aiError = kind;
-        return bad;
-      }
-    }
-    return racket;   // nothing we dialed in actually missed — it was never an error
+    // Искусственные ошибки бота убраны — бот играет честно, без intentional misses.
+    return racket;
   }
 
   /* Lenient legality check against the very simulation the game will run:
@@ -952,16 +899,6 @@ class OpponentAI {
       this.seenBallId = game.shotId;
       this._seenNetTouched = !!game.netTouched;
       this.plan = null; this.commit = null; this.phase = 'IDLE'; this._percept = null;
-    }
-    if (incoming && ball.golden === 'win') {
-      /* A PERFECT input (green trail) is not a ball you can play: the bot is
-       * wrong-footed and lets it through. Precision has to pay — otherwise
-       * nothing separates a pixel-perfect hit from a flail, and the user
-       * explicitly called this out: "идеальный удар должен быть в
-       * большинстве случаев гол". ~88% of green hits come flagged 'win'. */
-      this.plan = null; this.commit = null; this.phase = 'IDLE'; this._percept = null;
-      if (this.anim.lean < 0.5) this.anim.lean = 0.5;
-      return;
     }
     if (incoming && ownBounces === 1 && this.plan && this.plan.bounceT > 0) {
       const previous = this.plan;

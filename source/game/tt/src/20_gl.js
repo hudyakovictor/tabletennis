@@ -507,9 +507,8 @@ class Renderer {
     if (!gl) throw new Error('WebGL is not available');
     this.gl = gl;
     this.quality = opts.quality || 'high';
-    // Shadow mapping is OFF by design: at this scale a 2k map gives blocky,
-    // crawling penumbrae on the table. Analytic contact shadows look better
-    // and cost one quad each.
+    // Shadow mapping disabled: analytic contact shadows look better at this
+    // scale and cost one quad each.
     this.useShadowMap = false;
     this.dprCap = opts.dprCap || 2;
 
@@ -555,9 +554,9 @@ class Renderer {
 
     this.env = {
       lightDir: V3.new(-0.42, -0.86, -0.3),
-      lightCol: V3.new(3.00, 2.95, 2.80),
-      sky: V3.new(0.28, 0.32, 0.39),
-      ground: V3.new(0.085, 0.080, 0.070),
+      lightCol: V3.new(2.60, 2.55, 2.45),
+      sky: V3.new(0.45, 0.50, 0.58),
+      ground: V3.new(0.16, 0.16, 0.18),
       fill1: { p: V3.new(-2.4, 1.8, 2.7), c: V3.new(1.40, 1.70, 2.20) },
       fill2: { p: V3.new(2.5, 1.9, -2.6), c: V3.new(1.70, 1.55, 1.35) },
       fogDensity: 0.0026,
@@ -566,7 +565,7 @@ class Renderer {
     /* Пост-обработка урезана до минимума: блум 0.52 превращал каждый яркий
      * пиксель мяча в ореол, зерно и хроматика шумили на весь кадр. Оставлен
      * лёгкий сдвиг светлых источников, тонмап и виньетка. */
-    this.post = { bloom: 0.16, exposure: 1.02, vignette: 0.28, grain: 0, ca: 0, radial: 0, sat: 1.05, flash: 0, focus: [0.5, 0.52], threshold: 1.30, soft: 0.55 };
+    this.post = { bloom: 0.15, exposure: 1.0, vignette: 0.30, grain: 0.02, ca: 0.002, radial: 0, sat: 1.05, flash: 0, focus: [0.5, 0.52], threshold: 1.20, soft: 0.55 };
     this.drawCalls = 0; this.tris = 0;
   }
 

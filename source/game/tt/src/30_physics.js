@@ -26,21 +26,9 @@ const PH = {
   NU: 1.5e-5,               // kinematic viscosity (for Reynolds)
 
   /* ---- aerodynamics ---- */
-  CD0: 0.44,                // base drag coefficient (subcritical sphere)
-  CD_SPIN: 0.18,            // drag increase with spin ratio
-  CL_SLOPE: 1.05,           // lift slope dCl/dS for small spin ratio S
-  CL_MAX: 0.38,             // saturation of lift coefficient
+  // The measured model (tables AERO_CD / AERO_CM below) is the single source
+  // of truth for drag and Magnus lift. No legacy fallback remains.
   SPIN_DECAY_TAU: 9.0,      // aerodynamic spin decay time constant [s]
-  /* Which aerodynamic model flies the ball (round 12 physics audit).
-   *  'measured' — C_D(Re, Sp) and Magnus C_M(v, ω) fitted on 58 000 flight
-   *     segments of professional games (Sony AI, arXiv:2606.28805, 2026).
-   *  'legacy'   — the textbook sphere (CD0 + CD_SPIN·S, Cl = CL_SLOPE·S): it
-   *     under-drags a slow ball by ~20 % (0.44 vs 0.55) and over-lifts a
-   *     spinning one by 30-60 % (Cl .38 at S .6 vs measured .27), so loops
-   *     dived and chops floated harder than any real ball does.
-   *  Every solver (AI, assist, serve, predict) calls aeroAccel, so the switch
-   *  is consistent game-wide. */
-  AERO_MODEL: 'measured',
 
   /* ---- table ---- */
   T_LEN: 2.74, T_WID: 1.525, T_H: 0.76,
@@ -145,41 +133,15 @@ function aeroCmMeasured(v, w) {
 const _acc_tmp = V3.new();
 /** Magnus volume term ρV/m (F = C_M ρ V ω×v). */
 const _K_MAG = PH.RHO * (4 / 3) * Math.PI * PH.R * PH.R * PH.R / PH.M;
+/** Aerodynamic acceleration using the measured reference model. No legacy
+ *  fallback remains: the measured fit is the single source of truth. */
 function aeroAccel(out, v, w) {
-  if (PH.AERO_MODEL === 'measured') return aeroAccelMeasured(out, v, w);
-  const speed = V3.len(v);
-  if (speed < 1e-5) { out.x = 0; out.y = -PH.G; out.z = 0; return out; }
-  const wlen = V3.len(w);
-  const S = (PH.R * wlen) / Math.max(speed, 0.6);     // spin ratio
-  const cd = PH.CD0 + PH.CD_SPIN * Math.min(S, 1.2);
-  const kd = 0.5 * PH.RHO * PH.AREA * cd / PH.M;      // 1/m * 0.5 rho A Cd
-  // drag  a = -kd |v| v
-  out.x = -kd * speed * v.x;
-  out.y = -kd * speed * v.y - PH.G;
-  out.z = -kd * speed * v.z;
-  if (wlen > 1e-3) {
-    // Magnus: F = 0.5 rho A Cl |v|^2 * unit(w x v),  Cl = f(S)
-    let cl = Math.min(PH.CL_SLOPE * S, PH.CL_MAX);
-    if (S > 1.25) cl *= 1 - 0.26 * Math.min((S - 1.25) / 1.2, 1);   // saturation
-    V3.cross(_acc_tmp, w, v);
-    const cl_len = V3.len(_acc_tmp);
-    if (cl_len > 1e-6) {
-      const k = (0.5 * PH.RHO * PH.AREA * cl * speed * speed) / (PH.M * cl_len) * STROKE_CONFIG.flight.magnusGain;
-      out.x += _acc_tmp.x * k;
-      out.y += _acc_tmp.y * k;
-      out.z += _acc_tmp.z * k;
-    }
-  }
-  return out;
-}
-
-/** Measured reference plus one shared arcade gain on Magnus, never on drag/gravity. */
-function aeroAccelMeasured(out, v, w) {
   const speed = V3.len(v);
   if (speed < 1e-5) { out.x = 0; out.y = -PH.G; out.z = 0; return out; }
   const wlen = V3.len(w);
   const cd = aeroCdMeasured(speed, (PH.R * wlen) / Math.max(speed, 0.6));
   const kd = 0.5 * PH.RHO * PH.AREA * cd / PH.M;
+  // drag  a = -kd |v| v
   out.x = -kd * speed * v.x;
   out.y = -kd * speed * v.y - PH.G;
   out.z = -kd * speed * v.z;
@@ -214,6 +176,11 @@ function integrateBall(p, v, w, dt) {
   p.y += (v.y + ay * dt * 0.5) * dt;
   p.z += (v.z + az * dt * 0.5) * dt;
   v.x += ax * dt; v.y += ay * dt; v.z += az * dt;
+  // Prevent the ball from flying vertically to the moon (bad serve hit).
+  // A real table-tennis ball never leaves the bat faster than ~12 m/s
+  // straight up; anything above that is a broken impact solve.
+  if (v.y > 13) v.y = 13;
+  if (v.y < -13) v.y = -13;
   const decay = Math.exp(-dt / PH.SPIN_DECAY_TAU);
   w.x *= decay; w.y *= decay; w.z *= decay;
 }

@@ -51,16 +51,20 @@ function tryPlayerHitState(game, p0, inputMetrics = null, inputPad = null) {
      * consumed, so it is still there for the real chance. */
     const ownBounce = game.rallyBounces.some((s) => s > 0);
     if (!serveCtx && !ownBounce) {
-      game.debugRecording && game.diagnosticPhysicsGate('bounce_illegal');
-      game.logPressRejection('BOUNCE_ILLEGAL');
-      if (b.p.z >= PH.T_HALF_LEN) game.hintOut = game.time;
-      return;
+      // ВОЛЛЕЙ РАЗРЕШЁН: мяч летящий к игроку можно бить без ожидания отскока.
+      // Запрещаем только мячи, которые уже улетели мимо стола (исключаем аут).
+      if (!(b.v.z > 0.05 && b.p.z > 0.5 && b.p.z < PH.T_HALF_LEN)) {
+        game.debugRecording && game.diagnosticPhysicsGate('bounce_illegal');
+        game.logPressRejection('BOUNCE_ILLEGAL');
+        if (b.p.z >= PH.T_HALF_LEN) game.hintOut = game.time;
+        return;
+      }
     }
     const endpointEligible = serveCtx || (b.lastHitBy === -1 && (game.rallyBounces.some(s => s > 0) || b.p.z >= .50));
     const spad = inputPad || game.staticPad(pad);
     const captureSample = measureCaptureAllowance(spad, p0, b.p, serveCtx, endpointEligible);
     if (captureSample && game.shotJournal) game.shotJournal.observeCapture(sw.gestureId, captureSample, game.time);
-    if (b.v.z < 0 && b.p.z < spad.pos.z - .35) {
+    if (!serveCtx && b.v.z < 0 && b.p.z < spad.pos.z - .35) {
       game.debugRecording && game.diagnosticPhysicsGate('moving_away', { capture: captureSample }); return;
     }
     if (serveCtx && (b.v.y >= 0 || !(game.tossRiseNow() >= MATCH_RULES.serveTossMinRise - 1e-6))) {

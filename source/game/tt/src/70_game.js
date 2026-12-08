@@ -312,7 +312,6 @@ class Game {
 
     // Online multiplayer over the relay (experimental)
     this.network = new NetworkManager(this);
-    this.preview = typeof TrainingPreview === 'function' ? new TrainingPreview(this) : null;
     applyGameCalibrations(this, this.savedCalibrationPreferences);
 
     this.resize();
@@ -699,7 +698,7 @@ class Game {
     this.matchWinner = 0;
     this.messages.length = 0;
     this.audio.init(); this.audio.resume();
-    this.training = new Trainer(this, options);
+    this.training = new SimpleTrainer(this, options);
     this.training.begin();
     this.ui && this.ui.trainShow(this.training);
     if (typeof document !== 'undefined' && document.body) document.body.classList.add('is-playing');
@@ -727,19 +726,6 @@ class Game {
      state (restart, match end) always clears it so the overlay can't stick. */
   syncAudioQuiet() {
     this.audio?.setQuiet?.(!!(this.paused || this.preview?.active || this._ttSleeping || this._audioQuietRequested || this.state === GS.MENU));
-  }
-
-  openTrainingPreview(options = {}) {
-    const trainer = this.training;
-    if (!this.preview || this.network.isInMatch || this.career.active ||
-        trainer && trainer.stage === 'check' && (!['review', 'done'].includes(trainer.phase) || trainer.attempts < 4) ||
-        !trainer && this.state !== GS.MENU && gameplayCalibrationLocked(this)) return false;
-    if (trainer && (options.sessionId !== undefined && options.sessionId !== trainer.sessionId ||
-        options.trainRequestId !== undefined && options.trainRequestId !== trainer.options.requestId)) return false;
-    if (options.source === 'attempt' && (!trainer || !trainer.getAttemptClip(options.attemptId))) return false;
-    const opened = this.preview.open(options);
-    this._syncMatchHud(true);
-    return opened;
   }
 
   setPaused(v) {
@@ -893,7 +879,7 @@ class Game {
   strikeCorridor() {
     const b = this.ball, pad = this.player;
     if (!b || !b.live || b.lastHitBy !== -1 || this.state !== GS.RALLY) return null;
-    const frozen = !!(this.training && this.training.frozen);
+    const frozen = false;
     // In a frozen lesson frame/time do not advance, but the player can still
     // move the paddle (and lessons can reposition the ball). The corridor's
     // pad anchor and path must not be cached across those changes.
@@ -983,7 +969,7 @@ class Game {
       point => this.contactGateScale(point, rect),
       {
         pointerType: pz.pointerType || 'touch',
-        frozen: !!(this.training && this.training.frozen),
+        frozen: false,
         referenceWorld: this.player && this.player.pos,
       }
     );
@@ -1122,7 +1108,6 @@ class Game {
     if (this.watchdog) this.watchdog.tableContact({ time: this.time, side,
       edge: info && Number.isFinite(info.edge) ? info.edge : 0,
       edgeAxis: info && info.edgeAxis ? info.edgeAxis : null, speed });
-    if (this.training) this.training.onBounce(side, lh);
 
     if (this.isServeBall) {
       this.serveBounces++;
@@ -1508,7 +1493,6 @@ class Game {
     return stepGamePhysics(this, dt);
   }
   letServe() {
-    if (this.training) { this.training.onLet(); return; }
     this._cancelPlayerWork();
     this._pendingCredit = null;
     if (this._matchId) {
@@ -1826,7 +1810,9 @@ class Game {
     if (!(len > 1e-9)) return false;
     const dot = (swipeX * toBallX + swipeY * toBallY) / (len * dist);
     const fast = Math.hypot(m.dx, m.dy) > 0.16;
-    const dotLimit = pz.pointerType === 'mouse' ? -0.3 : (fast ? -0.12 : 0);
+    const isServe = pz.serving === true;
+    // Подача: более мягкое ограничение направления — можно бить под ángle для сайдспина.
+    const dotLimit = isServe ? -0.6 : (pz.pointerType === 'mouse' ? -0.3 : (fast ? -0.12 : 0));
     pz.directionDot = dot; pz.directionOk = dot > dotLimit;
     if (!pz.directionOk) {
       pz.accepted = false; pz.reason = 'WRONG_DIRECTION';
@@ -1920,12 +1906,6 @@ class Game {
   _trailCrumb(b) {
     const cal = this._calEffective || this._cal;
     if (this.reducedMotion || this.settings.showTrail === false || cal?.trailLen === 0 || !this.particles || typeof this.particles.spawn !== 'function') return;
-    /* Цветная крошка — второй носитель закрутки (первый — шевроны). В матче
-     * оба выключены: на скорости это бусины поверх траектории, которые
-     * спорят с главным сигналом — зелёным мячом. Тип закрутки в матче
-     * читается в строке удара. Крошка остаётся в тренировке и свободном
-     * полёте, где дугу разбирают намеренно. */
-    if (!this.training && !this.freePlay) return;
     if (this.time - (this._crumbT || -1) < 0.029) return;
     const measured = measureShotSpin(b.w, b.v);
     const spinTopBack = -measured.topRps * TAU, spinSide = measured.sideRps * TAU;
@@ -2069,7 +2049,7 @@ class Game {
             rect.height,
             point => this.project(point, {}),
             point => this.contactGateScale(point, rect),
-            { pointerType, frozen: !!(this.training && this.training.frozen), referenceWorld: this.player && this.player.pos }
+            { pointerType, frozen: false, referenceWorld: this.player && this.player.pos }
           );
         } else {
           zone = pressZoneForBall(this.ball, dummyPointer, rect.width, rect.height, {
@@ -2219,7 +2199,7 @@ class Game {
      * клинка — не баг физики, а честный вердикт ввода. */
     const armed = !!(b.live && !this.paused && !(this.recenterT > 0) &&
       zone && zone.accepted && zone.directionOk !== false &&
-      zone.shotId === this.shotId && this.time - pad.lastHitT > .09 &&
+      zone.shotId === this.shotId && this.time - pad.lastHitT > .03 &&
       !this.pressConsumed() &&
       (serving || (this.state === GS.RALLY && b.lastHitBy === -1 && ownBounce)) &&
       typeof isRealStroke === 'function' && isRealStroke(m, serving));
@@ -2319,7 +2299,7 @@ class Game {
     const serving = this.state === GS.SERVE_TOSS && this.server === 1 && b.lastHitBy === 0;
     if (this.paused || !b.live || this.recenterT > 0 || !zone || !zone.accepted ||
         zone.shotId !== this.shotId ||
-        this.time - pad.lastHitT <= .09 || !isRealStroke(m, serving) ||
+        this.time - pad.lastHitT <= .03 || !isRealStroke(m, serving) ||
         !(serving || (this.state === GS.RALLY && b.lastHitBy === -1))) return;
     let pointer = this.pointer;
     if (m.tap === true) {
@@ -2354,8 +2334,8 @@ class Game {
   tryPlayerHit(p0, inputMetrics = null, inputPad = null) {
     return tryPlayerHitState(this, p0, inputMetrics, inputPad);
   }
-  tryAiHit() {
-    if (this.training && !this.training.allowAi) { if (this.training.tryReply) this.training.tryReply(); return; }
+  tryAiHit(forceCcd = false) {
+    if (this.training) return;
     /* В онлайн-матче удары соперника приходят как 'guestHit'-сообщения,
      * а не через ботовы план; здесь ловить нечего. */
     if (this.network.isInMatch) return;
@@ -2376,7 +2356,7 @@ class Game {
     // the bot only swings at the moment it committed to during the
     // backswing — that is what makes the shot readable in advance
     const aiSimNow = Number.isFinite(this.strokeTime) ? this.strokeTime : this.time;
-    if (!ai.readyToStrike(aiSimNow) && V3.dist(b.p, ai.pos) > 0.22) return;
+    if (!ai.readyToStrike(aiSimNow) && V3.dist(b.p, pad.pos) > 0.22 && !forceCcd) return;
     if (this._aiWork?.shotId === this.shotId && this._aiWork.rallyId === this._rallyId) return;
     const requested = ai.describeEffort?.(this, ai.commit || ai.plan);
     const budget = requested ? this.getEffortBudget(-1, requested) : null;
@@ -2388,8 +2368,8 @@ class Game {
       rallyId: this._rallyId, paid: Stamina.cost(request), request, budget };
     this._chargeStamina(-1, work.paid);
     if (racket.valid === false) { this._finishSwingWork(work); return; }
-    const reach = V3.dist(b.p, ai.pos);
-    if (reach > 0.42) { this._finishSwingWork(work); return; }
+    const reach = V3.dist(b.p, pad.pos);
+    if (reach > 1.20) { this._finishSwingWork(work); return; }
 
     /* ITTF 2.07: the ball must touch the AI's court before the AI returns
      * it. The old test only refused while the ball was still over the table,
@@ -2632,7 +2612,7 @@ class Game {
 
   updateCamera(dt) {
     const aspect = this.R.aspect();
-    const rig = cameraRigFor(this.settings.camera, null, aspect, this.camRig, {
+    const rig = cameraRigFor(this.settings.camera, this.ball, aspect, this.camRig, {
       zoom: this.settings.camZoom,
       pitch: this.settings.camPitch,
     });
@@ -2999,10 +2979,10 @@ class Game {
  * Одна пульса = один принятый контакт. Живёт в НЕЗАМЕДЛЕННОМ времени
  * Game.time (120 мс реальных при любом timeScale), не зависит от шлейфа,
  * частиц и инвентаря. */
-const CONTACT_FLASH_LIFE_S = 0.12;
-const CONTACT_FLASH_OPACITY = 0.24;     // пик; дальше (1-age)^2
-const CONTACT_FLASH_W0 = 3.0;           // 1.5 диаметра мяча в пике (кольцо видно сразу)
-const CONTACT_FLASH_W1 = 1.4;           // к исходу — 2.2 диаметра, потолок плана
+const CONTACT_FLASH_LIFE_S = 0.16;     // дольше держится — лучше читается обратная связь
+const CONTACT_FLASH_OPACITY = 0.40;    // пик; дальше (1-age)^2 — ярче
+const CONTACT_FLASH_W0 = 3.5;          // 1.75 диаметра мяча в пике — больше кольцо
+const CONTACT_FLASH_W1 = 1.8;          // к исходу — 2.6 диаметра
 
 function hexToRgb(h) {
   const n = parseInt(h.replace('#', ''), 16);

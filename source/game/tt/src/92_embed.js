@@ -249,15 +249,14 @@
       if (fresh) trainActionId = m.actionId;
       const trainer = g.training;
       let accepted = false;
-      if (fresh && !g._ttContextLost && trainer && !trainer.finished && trainer.phase !== 'done' && !g.preview?.active &&
-          m.requestId === trainRequestId && m.requestId === trainer.options.requestId &&
-          typeof m.sessionId === 'string' && m.sessionId === trainer.sessionId) {
-        accepted = (skip ? trainer.skip() : trainer.action(m.action, m.answer ?? m.value)) === true;
+      if (fresh && !g._ttContextLost && trainer && !trainer.finished && !g.preview?.active &&
+          m.requestId === trainRequestId && m.requestId === trainer.sessionId) {
+        accepted = trainer.action(m.action, m.answer ?? m.value) === true;
         if (accepted) {
-          g.sessionKind = trainer.stage === 'check' ? 'check' : 'practice';
+          g.sessionKind = trainer.state === 'result' ? 'practice' : 'practice';
           refreshGameCalibrationPolicy(g, '_policy'); publishCalibration();
-          if (!skip && !trainer.finished && trainer.phase !== 'done' &&
-              (['start', 'retry', 'continue', 'resume'].includes(m.action) || m.action === 'answer' && trainer.quizPassed === true)) {
+          if (!skip && !trainer.finished &&
+              ['start', 'retry', 'next', 'stroke', 'target'].includes(m.action)) {
             wake(); hostPause(false);
           }
         }
@@ -284,24 +283,24 @@
       };
     const lastTrain = { key: '', stage: '' };
       wrap(ui, 'trainSync', function (orig, t) {
-        if (lastTrain.stage !== t.stage) {
-          lastTrain.stage = t.stage;
+        if (lastTrain.stage !== t.state) {
+          lastTrain.stage = t.state;
           refreshGameCalibrationPolicy(g, '_policy'); publishCalibration();
         }
         const r = orig(t);
-        const key = [t.sessionId, t.revision, ET.lang(), ui.inputMode, t.coachText, t.nudge > 0].join('|');
+        const key = [t.sessionId, t.revision, ET.lang(), ui.inputMode, t.msg, t.attempts > 0].join('|');
         if (key !== lastTrain.key) {
           lastTrain.key = key;
-          post('train', Object.assign(t.snapshot(), { requestId: t.options.requestId, sessionId: t.sessionId, mode: t.mode }));
+          post('train', Object.assign(t.snapshot(), { requestId: t.sessionId, sessionId: t.sessionId, mode: t.mode }));
         }
         return r;
       });
-      ui.trainProgress = t => post('trainingProgress', { requestId: t.options.requestId, sessionId: t.sessionId,
-        mode: t.mode, id: t.S.id, profile: t.profile, stage: t.stage,
-        attempts: t.attempts, correct: t.done, practicePassed: t.practicePassed, quizPassed: t.quizPassed,
-        validated: t.checkPassed === true });
+      ui.trainProgress = t => post('trainingProgress', { requestId: t.sessionId, sessionId: t.sessionId,
+        mode: t.mode, id: t.strokeId, profile: t.progress, stage: t.state,
+        attempts: t.attempts, correct: t.passed ? 1 : 0, practicePassed: t.passed, quizPassed: false,
+        validated: false });
       wrap(ui, 'trainDone', function (orig, t) {
-        const r = orig(t); post('trainDone', Object.assign(t.summary(), { requestId: t.options.requestId, sessionId: t.sessionId, mode: t.mode })); return r;
+        const r = orig(t); post('trainDone', Object.assign(t.snapshot(), { requestId: t.sessionId, sessionId: t.sessionId, mode: t.mode })); return r;
       });
       wrap(ui, 'trainHide', function (orig) { return orig(); });
     }
@@ -504,8 +503,8 @@ const showTip = (text) => { if (text) tip = { text, until: g.time + 4.6 }; };
     if (glCanvas) glCanvas.addEventListener('webglcontextlost', (e) => {
       e.preventDefault(); if (g._ttContextLost) return;
       const trainer = g.training;
-      const recovery = { state: stateName(g.state), lobby, training: trainer ? trainer.step : null,
-        requestId: trainer?.options.requestId, sessionId: trainer?.sessionId,
+      const recovery = { state: stateName(g.state), lobby, training: trainer ? trainer.state : null,
+        requestId: trainer?.sessionId, sessionId: trainer?.sessionId,
         inMatch: !lobby && !trainer && [GS.SERVE_READY, GS.SERVE_TOSS, GS.RALLY, GS.POINT].includes(g.state),
         score: (g.score || [0, 0]).slice(), server: g.server, resume: g.captureMatchResume?.() };
       g._ttSleeping = true; g._ttContextLost = true;
@@ -667,39 +666,11 @@ const showTip = (text) => { if (text) tip = { text, until: g.time + 4.6 }; };
       // only commands that need a visible, running arena wake it; 'attract'/'quit' just set the scene
       // behind a hidden layer (menus, matchmaking) and must not restart full-rate rendering there
       const statusOnly = m.type === 'net' && m.cmd === 'status';
-      if (!statusOnly && !['sleep', 'mute', 'haptics', 'equip', 'quality', 'rm', 'debug', 'hint', 'inputMode', 'attract', 'quit', 'quiet', 'pause', 'resume', 'locale', 'missShots', 'cal', 'settings', 'sessionKind', 'slowmo', 'trainAction', 'skipStep', 'previewOpen', 'previewClose', 'previewCommand'].includes(m.type)) wake();
+      if (!statusOnly && !['sleep', 'mute', 'haptics', 'equip', 'quality', 'rm', 'debug', 'hint', 'inputMode', 'attract', 'quit', 'quiet', 'pause', 'resume', 'locale', 'missShots', 'cal', 'settings', 'sessionKind', 'slowmo', 'trainAction', 'skipStep'].includes(m.type)) wake();
       switch (m.type) {
         case 'net': netCommand(m); break;
         case 'sleep': g.cancelPendingCapture(); g.cancelInput?.(); g.clearContactFlashes?.(); g.lobbyScene?.suspend(); g._ttSleeping = true; g.syncAudioQuiet(); break;
         case 'wake': g._ttSleeping = false; break;
-        case 'previewOpen': {
-          if (!Number.isSafeInteger(m.requestId) || m.requestId <= previewRequestId || g.preview?.active) break;
-          previewRequestId = m.requestId;
-          previewIntent = { trainRequestId: m.trainRequestId ?? null, sessionId: m.sessionId ?? null, attemptId: m.attemptId ?? null };
-          const trainer = g.training, source = m.source ?? 'example';
-          const replay = source === 'attempt' && trainer ? trainer.snapshot().attemptReplay : null;
-          if (!['example', 'attempt'].includes(source) ||
-              (trainer ? m.trainRequestId !== trainRequestId || m.trainRequestId !== trainer.options.requestId || m.sessionId !== trainer.sessionId ||
-                trainer.stage === 'check' && (!['review', 'done'].includes(trainer.phase) || !Number.isSafeInteger(trainer.attempts) || trainer.attempts < 4)
-                : source === 'attempt' || m.trainRequestId != null || m.sessionId != null) ||
-              source === 'attempt' && (!replay?.available || m.attemptId !== replay.attemptId ||
-                !['ok', 'fail', 'question', 'review', 'done'].includes(trainer.phase))) {
-            post('preview', { ...previewIntent, requestId: previewRequestId, active: false, paused: !!g.paused, opened: false, error: 'unavailable' });
-            break;
-          }
-          wake(); leaveLobby();
-          hostPause(true);
-          if (!g.openTrainingPreview(m)) publishPreview(false);
-          break;
-        }
-        case 'previewClose':
-          if (m.requestId !== previewRequestId || !g.preview?.active) break;
-          g.cancelPendingCapture();
-          g.preview.close();
-          break;
-        case 'previewCommand':
-          if (m.requestId === previewRequestId && g.preview?.active && g.preview.command(m.command, m.value) === true) publishPreview();
-          break;
         case 'settings': applyHostSettings(m); break;
         case 'sessionKind':
           if (['free', 'practice', 'ranked', 'career', 'check', 'online'].includes(m.sessionKind)) g.sessionKind = m.sessionKind;

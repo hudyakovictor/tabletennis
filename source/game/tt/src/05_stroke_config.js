@@ -6,7 +6,7 @@
 
 const STROKE_CONFIG = {
   // Source-only playfeel tuning; the measured drag/lift fit remains the reference.
-  flight: { magnusGain: 2.0 },
+  flight: { magnusGain: 1.0 },
   archetypes: {
     LOOP: { elev: 58, contact: 63, speed: 1.00, lat: 0.50, back: false },
     COUNTER: { elev: 46, contact: 56, speed: 1.06, lat: 0.50, back: false },
@@ -83,7 +83,7 @@ const STROKE_CONFIG = {
      * 11+ м/с тот жест давал 89 км/ч с 24 об/с бока — мяч улетал за стол, и
      * лестница ассиста (0.85 → 1.0 → смягчение темпа) не оставляла его в игре
      * (замер temp/side-browser-probe.cjs, режим burst). 6.5 м/с = ~50 км/ч. */
-    sideVmax: 6.5,
+    sideVmax: 12.0,
     /* lateralTurnK — разворот грани ПОПЁК замаха, единственный канал, который
      * даёт ω вокруг вертикали. Розыгрыш оставлен как был (0.62): при большем
      * значении HOOK/FADE с lat=1.7 уходят в почти скользящий контакт и мяч
@@ -93,19 +93,13 @@ const STROKE_CONFIG = {
     lateralTurnK: 0.62, lateralTurnKServe: 1.9, lateralGainWeights: [0.72, 0.28], verticalContactLateralK: 0.58,
     sideBrushVerticalK: 1, sideBrushLateralExp: 1.2,
     rubberSoftWeights: [0.5, 0.5], rubberGainWeights: [0.75, 0.25], cap: 1080,
-    /* Потолок нижнего вращения для СЕМЕЙСТВА ОБРАТНЫХ ударов в розыгрыше
-     * (PUSH/CHOP/CHOP_BLOCK/DROP, back:true). Свайп сверху вниз давал
-     * 460-760 рад/с (74-120 об/с) — в 3-5 раз больше реальногоchop (~100-150
-     * рад/с), и после отскока от стола такой мяч «отстреливал назад». Подачи
-     * (SERVE_BACK) здесь не тронуты: для них отдельный контракт (w.x > 250). */
-    rallyBackCap: 320,
   },
   serve: {
     sideK: 1,                 // lateral classification sensitivity, not a spin multiplier
     sideBrushVerticalK: 1,    // remove unrequested vertical brush on lateral serves
     sideBrushLateralExp: 1.2, // how much of that brush survives a diagonal swipe
     mixedBrushK: .72,
-    tossMinRise: 0.16, captureRadius: 0.55, qualityRadiusK: 0.40,
+    tossMinRise: 0.10, captureRadius: 0.55, qualityRadiusK: 0.40,
     mouseHoldDelay: 0.05, mouseHoldRadius: 0.12,
     vmin: 1.2, vmax: 12.5, ballMax: 17.5, contactAngleRange: [14, 80], azSwingK: 0.30,
     toss: {
@@ -177,7 +171,7 @@ const STROKE_CONFIG = {
       restitutionRange: [0.18, 0.92], minRestitution: 0.05,
     },
     snapDistance: 0.06, snapAssist: [0.35, 0.25], snapFrames: 1.5, // contact hold in reference 60 Hz frames
-    trackingLag: 1 / 55, trackingLagRange: [1 / 68, 1 / 36], resetTrackingLag: 1 / 32, depthTrackingK: 0.7,
+    trackingLag: 1 / 100, trackingLagRange: [1 / 68, 1 / 36], resetTrackingLag: 1 / 32, depthTrackingK: 0.7,
     trackingMaxSpeed: 15, recoveryMaxSpeed: 6,
     launchSeparation: 1.05,
     validation: { coarseDt: 1 / 160, maxT: 2.2 },

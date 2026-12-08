@@ -584,7 +584,9 @@ function fitRig(P, aspect) {
  * The camera for this frame: the authored fit (preset × aspect) plus the
  * player's trim (`adjust = { zoom, pitch }`, both optional and sanitised
  * here, so a hostile save can never push the camera out of its band). There
- * is no ball follow. The returned object is reused, so never hold on to it.
+ * is no ball follow by default; pass a `ball` object with `.p` (position) to
+ * enable subtle lateral tracking so the ball stays readable during fast play.
+ * The returned object is reused, so never hold on to it.
  * The pointer map stays the exact inverse of the result because the reach
  * box is derived from this very rig — trim included.
  */
@@ -606,7 +608,7 @@ function cameraRigFor(mode, ball, aspect, out, adjust) {
   const pOff = clamp(adjust && Number.isFinite(adjust.pitch) ? adjust.pitch : 0,
     CAM_ADJUST.pitchMin, CAM_ADJUST.pitchMax);
   o.zoom = zoom; o.pitchOff = pOff;
-  if (zoom === 1 && pOff === 0) return o;    // the authored rig: zero extra work
+  if (zoom === 1 && pOff === 0 && !ball) return o;    // the authored rig: zero extra work
   if (pOff !== 0) {
     /* Rotate the eye around the look point at a constant distance. Every
      * authored rig has its eye on the centre line, but the basis maths is
@@ -625,6 +627,16 @@ function cameraRigFor(mode, ball, aspect, out, adjust) {
     /* Lens zoom, never a dolly: the fitted distance IS the stance floor,
      * and moving the eye would also change how big the blade is drawn. */
     o.fov = clamp(2 * Math.atan(Math.tan(base.fov * DEG / 2) / zoom) / DEG, 12, 84);
+  }
+  /* Subtle ball follow: shift the look point laterally toward the ball so
+   * fast shots stay readable. The eye stays fixed — only the aim drifts,
+   * capped at ±0.4 m so the table edges never leave frame. */
+  if (ball && ball.p && Number.isFinite(ball.p.x) && Number.isFinite(ball.p.z)) {
+    const followK = 0.35;            // fraction of ball offset applied to look
+    const lookX = clamp(base.look.x + ball.p.x * followK, -1.1, 1.1);
+    const lookZ = clamp(base.look.z + ball.p.z * 0.10, -2.2, 2.2);
+    o.look.x = lookX;
+    o.look.z = lookZ;
   }
   /* Re-ground the composition: after any trim the near edge of the playing
    * surface is put back on nearY with the same lens-shift rule the fit

@@ -343,7 +343,7 @@ class UI {
     c.clearRect(0, 0, W, H);
     if (!g) return;
 
-    if (!this.captureDebug && !this.drawCoach(c, W, H, d) && g.training && g.training.guide !== 'none') this.drawStrikeRing(c, W, H, d);
+    if (!this.captureDebug && !this.drawCoach(c, W, H, d) && g.training && typeof g.training.guide !== 'undefined' && g.training.guide !== 'none') this.drawStrikeRing(c, W, H, d);
     this.drawCaptureDebug(c, W, H, d);
     this.syncNativeCursor();
 
@@ -417,9 +417,49 @@ class UI {
     }
     c.globalAlpha = 1;
     this.drawShotLabels(c, W, H, d);
+    this.drawTrainingOverlay(c, W, H, d);
   }
 
   ripple(x, y, col) { if (!this.reducedMotion) this.ripples.push({ x, y, col, t: 0, life: 0.55 }); }
+
+  drawTrainingOverlay(c, W, H, d) {
+    const g = this.game;
+    if (!g || !g.training) return;
+    const tr = g.training;
+
+    c.save();
+    c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillStyle = '#ffffff'; c.globalAlpha = 0.95;
+
+    if (tr.state === 'show') {
+      c.font = 'bold ' + Math.round(24 * d) + 'px ' + CSSFONT;
+      c.fillText(tr.strokeId, W / 2, H * 0.30);
+      c.font = Math.round(16 * d) + 'px ' + CSSFONT;
+      c.fillStyle = '#9fd0ff';
+      c.fillText(tr.msg || 'Показ удара', W / 2, H * 0.38);
+      c.fillStyle = '#ffffff';
+      c.font = Math.round(14 * d) + 'px ' + CSSFONT;
+      c.fillText('Нажмите экран, чтобы попробовать', W / 2, H * 0.75);
+    } else if (tr.state === 'try') {
+      c.font = 'bold ' + Math.round(20 * d) + 'px ' + CSSFONT;
+      c.fillStyle = '#ffc93a';
+      c.fillText('Бейте мяч!', W / 2, H * 0.30);
+      c.font = Math.round(14 * d) + 'px ' + CSSFONT;
+      c.fillStyle = '#ffffff';
+      c.fillText('Попытка ' + tr.attempts, W / 2, H * 0.38);
+    } else if (tr.state === 'result') {
+      const ok = tr.passed;
+      c.font = 'bold ' + Math.round(28 * d) + 'px ' + CSSFONT;
+      c.fillStyle = ok ? '#3bf5a0' : '#ff4b3e';
+      c.fillText(ok ? 'ЗАЧЕТНО' : 'НЕ ЗАЧЕТНО', W / 2, H * 0.30);
+      c.font = Math.round(16 * d) + 'px ' + CSSFONT;
+      c.fillStyle = '#ffffff';
+      c.fillText(tr.msg, W / 2, H * 0.38);
+      c.font = Math.round(14 * d) + 'px ' + CSSFONT;
+      c.fillText('Нажмите для продолжения', W / 2, H * 0.75);
+    }
+    c.restore();
+  }
 
   tick(dt) {
     if (this.game) this.drawOverlay(dt);

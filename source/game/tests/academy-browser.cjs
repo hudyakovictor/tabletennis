@@ -138,12 +138,10 @@ const { repo } = require('./helpers.cjs');
       });
       await frame.click('#ttPreview [data-preview="close"]');
       await frame.waitForFunction(() => !window.__game.preview.active);
+      await page.waitForFunction(() => !Router.screens.train.previewing);
       await page.waitForSelector('.academy-dialog [data-act="reference-back"]');
       assert.deepEqual(await liveState(), beforePreview, 'preview controls cannot advance the live ball, input, RNG or training'); checks++;
       await activate('.academy-dialog [data-act="reference-back"]');
-      console.log('REFERENCE BACK DEBUG', width, await page.evaluate(() => ({ overlay: Router.screens.train.overlay,
-        referenceBack: Router.screens.train.referenceBack, pending: Router.screens.train.pendingAction,
-        html: document.querySelector('.academy-dialog')?.innerText.slice(0, 180) })));
       await page.waitForSelector('.academy-dialog [data-act="resume"]');
       assert.equal(await frame.evaluate(() => window.__game.paused), true, 'closing a nested reference keeps the pause'); checks++;
       await activate('.academy-dialog [data-act="resume"]');
@@ -237,6 +235,7 @@ const { repo } = require('./helpers.cjs');
       assert.ok(actual.hz === 30 && actual.frames >= 2, JSON.stringify(actual)); checks++;
       await frame.click('#ttPreview [data-preview="close"]');
       await frame.waitForFunction(() => !window.__game.preview.active);
+      await page.waitForFunction(() => !Router.screens.train.previewing);
       await page.waitForSelector('.academy-dialog [data-act="reference-back"]');
       await screenshot('feedback');
       await activate('.academy-dialog [data-act="reference-back"]');
@@ -302,7 +301,7 @@ const { repo } = require('./helpers.cjs');
       assert.equal(await frame.evaluate(() => window.__game.preview.snapshot().playing), false);
       assert.equal(await page.evaluate(() => !!Router.screens.train.demoRAF), false); checks++;
       await page.evaluate(() => Router.go('hub'));
-      await page.waitForFunction(() => Router.cur === 'hub' && GameHost.mode?.type === 'attract' && !GameHost.preview);
+      await page.waitForFunction(() => Router.cur === 'hub' && GameHost.mode?.type === 'lobby' && !GameHost.preview);
       assert.equal(await frame.evaluate(() => !!window.__game.preview?.active), false, 'leaving the screen closes preview'); checks++;
       await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'no-preference' }]);
 

@@ -31,7 +31,7 @@ function drawGameDynamic(game, shadowPass) {
     const STRIKE_LEAD = game.hintContact ? 0.45 : 0.30;
     const pointBall = !game.replayer?.on && (game.state === GS.POINT || game.state === GS.MATCH_END) && game._pointBall;
     if (game.ball.live || game.state === GS.SERVE_READY || game._idleStill || pointBall) {
-      const BS = (game._cal && game._cal.ballSize !== undefined) ? (0.8 + game._cal.ballSize * 0.5) : 1;
+      const BS = (game._cal && game._cal.ballSize !== undefined) ? (1.0 + game._cal.ballSize * 0.8) : 1.0;
       const visualBall = pointBall || game.ball;
       M4.compose(tmp.m, visualBall.p, visualBall.q, V3.set(tmp.scl, BS, BS, BS));
       const hints = game.hintContact !== false && !(typeof gameplayCalibrationLocked === 'function' && gameplayCalibrationLocked(game));
@@ -53,6 +53,37 @@ function drawGameDynamic(game, shadowPass) {
         d(me.ball, tmp.m, gm);
       } else {
         d(me.ball, tmp.m, ma.ball);
+      }
+    }
+
+    /* Spin indicator: цветной квадрат над мячом показывает тип вращения.
+     * Оранжевый = топспин, голубой = бэкспин, зелёный = сайдспин, серый = без спина.
+     * Помогает игроку читать вращение мяча в полёте. */
+    if (game.ball.live && game.settings.showSpinIndicator !== false) {
+      const b = game.ball;
+      const wLen = V3.len(b.w);
+      if (wLen > 30) {
+        const measured = measureShotSpin ? measureShotSpin(b.w, b.v) : null;
+        const topRps = measured ? measured.topRps : 0;
+        const sideRps = measured ? measured.sideRps : 0;
+        let r, g, bl;
+        if (Math.abs(sideRps) > Math.abs(topRps) && Math.abs(sideRps) > 1) {
+          r = 0.22; g = 0.88; bl = 0.42;   // зелёный = сайдспин
+        } else if (topRps < -1) {
+          r = 1; g = 0.48; bl = 0.18;       // оранжевый = топспин
+        } else if (topRps > 1) {
+          r = 0.30; g = 0.82; bl = 1;       // голубой = бэкспин
+        } else {
+          r = 0.6; g = 0.6; bl = 0.6;       // серый = без спина
+        }
+        M4.compose(tmp.m,
+          V3.set(V3.new(), b.p.x, b.p.y + PH.R + 0.02, b.p.z),
+          Q.identity(V3.new()),
+          V3.set(tmp.scl, 0.03, 0.03, 0.03));
+        d(me.quad, tmp.m, {
+          color: [r, g, bl], rough: 1, unlit: 1, doubleSided: 1,
+          emissive: [r * 0.5, g * 0.5, bl * 0.5], opacity: 0.9
+        });
       }
     }
 

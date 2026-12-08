@@ -51,8 +51,8 @@ const MATCH_RULES = Object.freeze(Object.defineProperties(Object.assign({
   trajectoryAssist: .85,
   positionAssist: .85,
   sensitivity: 1,
-  captureRadius: .22,          // v3: blade + finger forgiveness
-  depthTolerance: .22,         // v3: auto-footwork puts the blade at the ball's depth
+  captureRadius: .35,          // v3: blade + finger forgiveness (was .22 — too narrow)
+  depthTolerance: .35,         // v3: auto-footwork puts the blade at the ball's depth (was .22)
   sweetRadius: .15225,         // contact-quality reference, NOT capture radius
   timingMinPx: 8,
   timingMaxPx: 20,
@@ -62,12 +62,12 @@ const MATCH_RULES = Object.freeze(Object.defineProperties(Object.assign({
   contactForwardPx: 150,       // contact gate: how far BELOW the meeting point an upward swipe may start
   contactBackPx: 120,          // contact gate: how far ABOVE it a downward push/chop may start
   contactSideTouchPx: 64,      // contact gate half-width, finger
-  contactSideMousePx: 46,      // contact gate half-width, mouse
+  contactSideMousePx: 64,      // contact gate half-width, mouse
   zoneScale: 'world',          // 'world' | 'px'
   zoneRefPxPerCmX: 2.94,
   zoneRefPxPerCmY: 2.39,
   zoneScaleMin: .75, zoneScaleMax: 1.5,
-  contactMinSideTouchPx: 52, contactMinSideMousePx: 38, contactMinAlongPx: 70,
+  contactMinSideTouchPx: 52, contactMinSideMousePx: 52, contactMinAlongPx: 70,
   contactEdgePx: 20,           // off-screen meeting point clamped on both X and Y
   magnet: 0,
   magnetRadius: 0,
@@ -76,7 +76,7 @@ const MATCH_RULES = Object.freeze(Object.defineProperties(Object.assign({
   footworkHeight: .40,         // m above table: ideal descending contact height
 }, (typeof globalThis !== 'undefined' && globalThis.__TT_RULES) || {}), {
   serveTossMinRise: { enumerable: true, get() { return globalThis.__TT_RULES?.serveTossMinRise ?? STROKE_CONFIG.serve.tossMinRise; } },
-  serveCaptureRadius: { enumerable: true, get() { return globalThis.__TT_RULES?.serveCaptureRadius ?? STROKE_CONFIG.serve.captureRadius; } },
+  serveCaptureRadius: { enumerable: true, get() { return MATCH_RULES.captureRadius; } },
 }));
 
 const GRACE_RULES = Object.freeze({

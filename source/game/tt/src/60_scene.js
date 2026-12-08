@@ -170,6 +170,55 @@ function texShadow() {
   return c;
 }
 
+/* Advertising boards around the court: bright glowing rectangles that give
+ * the hall depth and a televised feel. Each board shows a coloured block
+ * with a white stripe, readable from any angle. */
+function texAdBoard(kind = 'blue') {
+  const W = 512, H = 128, c = cv(W, H), g = c.getContext('2d');
+  const colors = { blue: '#0a2a4a', red: '#3a0a0a', green: '#0a3a0a', purple: '#2a0a3a', yellow: '#3a2a0a' };
+  const base = colors[kind] || colors.blue;
+  // outer dark frame
+  g.fillStyle = '#06080c'; g.fillRect(0, 0, W, H);
+  // inner glowing panel
+  const rg = g.createRadialGradient(W / 2, H / 2, H * 0.05, W / 2, H / 2, H * 0.55);
+  rg.addColorStop(0, base); rg.addColorStop(1, '#020305');
+  g.fillStyle = rg; g.fillRect(12, 12, W - 24, H - 24);
+  // white accent stripe
+  g.fillStyle = 'rgba(255,255,255,0.9)'; g.fillRect(W * 0.08, H * 0.30, W * 0.16, H * 0.40);
+  // second smaller accent
+  g.fillStyle = 'rgba(200,220,255,0.5)'; g.fillRect(W * 0.60, H * 0.42, W * 0.08, H * 0.16);
+  return c;
+}
+
+/* Crowd texture for the back wall: thousands of tiny head-dots, brighter
+ * toward the front row, with a few scattered colored patches (scarves). */
+function texCrowd() {
+  const W = 2048, H = 512, c = cv(W, H), g = c.getContext('2d');
+  g.fillStyle = '#04060a'; g.fillRect(0, 0, W, H);
+  // shadow band at top (under the roof overhang)
+  const lg = g.createLinearGradient(0, 0, 0, H * 0.25);
+  lg.addColorStop(0, 'rgba(0,0,0,0.85)'); lg.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = lg; g.fillRect(0, 0, W, H * 0.25);
+  // head dots
+  for (let i = 0; i < 48000; i++) {
+    const x = Math.random() * W;
+    const y = H * 0.30 + Math.pow(Math.random(), 0.7) * H * 0.65;
+    const front = y > H * 0.70 ? 1.3 : 1;
+    const v = (8 + Math.random() * 30) * front;
+    g.fillStyle = `rgba(${v * 1.05 | 0},${v * 1.20 | 0},${v * 1.65 | 0},${0.4 + Math.random() * 0.6})`;
+    g.fillRect(x, y, 1.8, 1.5);
+  }
+  // occasional colored scarves
+  for (let i = 0; i < 400; i++) {
+    const x = Math.random() * W;
+    const y = H * 0.55 + Math.random() * H * 0.25;
+    const hue = Math.random() * 360;
+    g.fillStyle = `hsla(${hue},80%,55%,0.45)`;
+    g.fillRect(x, y, 3, 2);
+  }
+  return c;
+}
+
 /* Stable, soft-edged footprint of the actual table on the floor. The broad
  * tabletop shade follows the overhead key light; four darker contact patches
  * and short leg shadows keep the feet grounded from every orbit angle. */
@@ -475,7 +524,7 @@ class Scene {
       markerSide: R.mesh(table.markerSide),
       markerEnd: R.mesh(table.markerEnd),
       net: R.mesh(makeQuad(T.T_WID + 2 * T.NET_OVERHANG, T.NET_H)),
-      ball: R.mesh(makeSphere(T.R, 28, 20)),
+      ball: R.mesh(makeSphere(T.R, 48, 32)),
       blade: R.mesh(makePaddleBlade(0.077, 0.082, 0.014, 44)),
       rubber: R.mesh(makePaddleBlade(0.072, 0.077, 0.003, 44)),
       handle: R.mesh(makeBox(0.030, 0.100, 0.022)),
@@ -492,7 +541,7 @@ class Scene {
     /* ---- materials ---- */
     const paint = P.table.slice(1).match(/../g).map(component => parseInt(component, 16) / 255);
     this.mat = {
-      table: { color: [1, 1, 1], tex: this.tex.table, rough: 0.90, metal: 0.02, specTint: 0.24 },
+      table: { color: [1, 1, 1], tex: this.tex.table, rough: 0.62, metal: 0.04, specTint: 0.45 },
       tableBody: { color: paint.map(component => component * 0.55 + 0.02), rough: 0.92, metal: 0.0, specTint: 0.20 },
       frame: { color: [0.16, 0.19, 0.19], tex: this.tex.frame, rough: 0.48, metal: 0.34 },
       frameDark: { color: [0.09, 0.11, 0.11], rough: 0.58, metal: 0.22 },
@@ -501,20 +550,18 @@ class Scene {
       bolt: { color: [0.54, 0.58, 0.56], rough: 0.36, metal: 0.72 },
       tape: { color: [0.93, 0.93, 0.90], rough: 0.87, metal: 0.0 },
       net: { color: [1, 1, 1], tex: this.tex.net, rough: 0.72, alphaTest: 0.08, blend: true, doubleSided: true },
-      ball: { color: [1.0, 1.0, 0.99], tex: this.tex.ball, rough: 0.33, metal: 0, specTint: 1.5, emissive: [0.34, 0.335, 0.29], rim: 0.62, rimCol: [1.0, 0.97, 0.88], rimPower: 2.0 },
+      ball: { color: [1.0, 1.0, 0.99], tex: this.tex.ball, rough: 0.28, metal: 0, specTint: 1.4, emissive: [0.08, 0.08, 0.07], rim: 0.55, rimCol: [1.0, 0.97, 0.88], rimPower: 2.0 },
       bladeWood: { color: [0.92, 0.72, 0.47], rough: 0.46, emissive: [0.055, 0.042, 0.028], rim: 0.26, rimCol: [0.72, 0.82, 1.0], rimPower: 2.2 },
       rubberRed: { color: [1.08, 1.08, 1.08], tex: this.tex.rubberRed, rough: 0.74, specTint: 0.8, emissive: [0.075, 0.020, 0.016], rim: 0.30, rimCol: [1.0, 0.64, 0.56], rimPower: 2.1 },
       rubberBlack: { color: [1, 1, 1], tex: this.tex.rubberBlack, rough: 0.78, specTint: 0.7, emissive: [0.022, 0.026, 0.034], rim: 0.34, rimCol: [0.66, 0.80, 1.0], rimPower: 2.0 },
       handle: { color: [0.26, 0.17, 0.12], rough: 0.62, emissive: [0.022, 0.015, 0.011] },
-      floor: { color: [0.52, 0.54, 0.60], tex: this.tex.floor, rough: 0.80 },
+      floor: { color: [0.55, 0.57, 0.62], tex: this.tex.floor, rough: 0.85 },
       stands: { color: [0.82, 0.82, 0.88], tex: this.tex.stands, rough: 1.0 },
       panorama: { color: [1, 1, 1], unlitTexture: true, doubleSided: true, rough: 1 },
-      courtGround: { color: [0.52, 0.54, 0.60], tex: this.tex.floor, rough: 0.80 },
+      courtGround: { color: [0.42, 0.44, 0.50], tex: this.tex.floor, rough: 0.85 },
       trail: { color: [1, 1, 1], rough: 1, blend: 'add', emissive: [1, 1, 1], doubleSided: true },
       mark: { color: [1, 1, 1], rough: 1, blend: true, doubleSided: true, emissive: [0.4, 0.4, 0.4] },
-      glow: { color: [1, 1, 1], tex: this.tex.glow, blend: 'add', emissive: [1, 1, 1], doubleSided: true, rough: 1 },
-      ring: { color: [1, 1, 1], tex: this.tex.ring, blend: 'add', emissive: [1, 1, 1], doubleSided: true, rough: 1 },
-      ceiling: { color: [0.07, 0.10, 0.16], emissive: [0.016, 0.026, 0.048], rough: 0.95 },
+      ceiling: { color: [0.07, 0.10, 0.16], emissive: [0.024, 0.036, 0.064], rough: 0.95 },
       shadow: { color: [0, 0, 0], tex: this.tex.shadow, unlit: true, emissive: [0, 0, 0], blend: true, doubleSided: true, rough: 1 },
       pool: { color: [1, 1, 1], tex: this.tex.glow, blend: 'add', emissive: [0.050, 0.058, 0.080], doubleSided: true, rough: 1 },
     };
@@ -651,7 +698,6 @@ class Scene {
         d(me.room, M.room, ma.panorama);
       } else {
         d(me.floor, M.floor, ma.floor);
-        R.draw(me.quad, this.floorPool, ma.pool);
         for (const w of this.walls) d(me.wall, w, ma.stands);
         d(me.quad, this.ceiling, ma.ceiling);
       }
@@ -664,7 +710,8 @@ class Scene {
     if (me.zinc) d(me.zinc, M.floor, ma.zinc);
     if (me.wheel) d(me.wheel, M.floor, ma.wheel);
     if (me.bolt) d(me.bolt, M.floor, ma.bolt);
-    if (me.tape) d(me.tape, M.floor, ma.tape);
+    if (me.tape)     d(me.tape, M.floor, ma.tape);
+
     if (!shadowPass && me.markerSide && ma.markerSide) {
       for (const mm of this.M.markerSides) d(me.markerSide, mm, ma.markerSide);
       d(me.markerEnd, this.M.markerEnd, ma.markerEnd);

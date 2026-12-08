@@ -170,6 +170,11 @@ function updateGameLoop(game, dtReal) {
         }
         break;
     }
+    /* Move the camera FIRST so the paddle pointer map uses this frame's
+     * view matrix, not the previous frame's. This removes the 1-frame input
+     * lag where the paddle was computed against a stale camera. */
+    game.updateCamera(dtReal);
+
     /* Move the player's paddle BEFORE the ball. The capture test used to run
      * against the previous frame's pose (the paddle was updated after the
      * substeps), so a bat that had visibly arrived was still a frame behind
@@ -298,7 +303,6 @@ function updateGameLoop(game, dtReal) {
       game.profile.data.stats.minutes += dtReal / 60;
       game.profile.maybeSave(dtReal);
     }
-    game.updateCamera(dtReal);
     game.keepPaddleOnScreen();
     game.clampPaddleVolume();
     game.training?.captureRecordingFrame?.();
@@ -446,17 +450,21 @@ function stepGamePhysics(game, dt) {
     }
 
     /* --- out of bounds safety --- */
-    if (Math.abs(b.p.x) > 9 || Math.abs(b.p.z) > 11 || b.p.y > 9) {
+    const outX = Math.abs(b.p.x) > PH.T_HALF_WID + 0.35;
+    const outZ = Math.abs(b.p.z) > PH.T_HALF_LEN + 0.55;
+    const outY = b.p.y > 6.0;
+    if (outX || outZ || outY) {
       b.live = false;
-      // The ball escaped the arena without ever reaching the floor check that
-      // normally resolves a point (a wide or sky-high shot). Award the point so
-      // the rally state can't hang forever with a dead ball.
+      // The ball escaped the arena without reaching the floor/net/table checks.
+      // Award the point so the rally state can't hang forever with a dead ball.
       if (game.state === GS.RALLY) {
         const lh = b.lastHitBy;
         if (lh !== 0) {
           const onRecv = game.rallyBounces.filter((s) => s === -lh).length;
           if (onRecv === 0) game.awardPoint(-lh, lh > 0 ? 'АУТ' : 'СОПЕРНИК В АУТЕ');
           else game.awardPoint(lh, lh > 0 ? 'ОЧКО! СОПЕРНИК НЕ ДОСТАЛ' : 'ВЫ НЕ ДОСТАЛИ МЯЧ');
+        } else if (game.isServeBall) {
+          game.awardPoint(-game.server, 'ОШИБКА ПОДАЧИ');
         }
       }
     }
@@ -464,8 +472,25 @@ function stepGamePhysics(game, dt) {
     game._trailCrumb(b);
 
     /* --- paddles (CCD) --- */
-    if (game.time - game.player.lastHitT > 0.09) game.tryPlayerHit(p0);
-    else game.debugRecording && game.diagnosticPhysicsGate('hit_cooldown', { elapsedReal: game.time - game.player.lastHitT, requiredReal: .09 });
+    if (game.time - game.player.lastHitT > 0.03) game.tryPlayerHit(p0);
+    else game.debugRecording && game.diagnosticPhysicsGate('hit_cooldown', { elapsedReal: game.time - game.player.lastHitT, requiredReal: .03 });
+
+    /* --- AI paddle CCD: ball tunneling through the bot's bat ---
+     * The bot only swings once per render frame, but the ball integrates at
+     * 600 Hz. At 30 m/s the ball travels 5 cm per substep — more than its
+     * own 2 cm radius. Without CCD the ball sails straight through the bat
+     * between frame boundaries and the rally dies with a phantom miss. */
+    if (game.ball.live && game.ball.lastHitBy === 1 &&
+        game.rallyBounces.some((s) => s < 0) &&
+        game.ai && game.ai.plan && game.ai.readyToStrike(game.strokeTime)) {
+      const aiPad = game.aiPaddle;
+      const aiHit = game.sweepPaddle(aiPad, p0, game.ball.p, MATCH_RULES.captureRadius * 1.5);
+      if (aiHit) {
+        /* Ball tunneled into the bat: force the bot to strike now instead of
+         * waiting for the next frame boundary. */
+        game.tryAiHit(true);
+      }
+    }
 
     game.watchdogSubstep(p0);
   }
