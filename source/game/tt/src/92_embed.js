@@ -802,7 +802,7 @@ const showTip = (text) => { if (text) tip = { text, until: g.time + 4.6 }; };
       strokeCatalog: typeof STROKES === 'undefined' ? [] : Object.values(STROKES).map(({ id, col }) => ({ id, col })),
       calibrationRegistry: CALIBRATION_REGISTRY, calibration: calibrationState(g),
       calibrationPreferences: g.savedCalibrationPreferences || {},
-      steps: TRAIN_STEPS.map((s) => ({ id: s.id, title: ET(s.title) })) });
+      steps: TRAIN_STROKES.map((s) => ({ id: s.id, title: ET('stroke.' + s.id, s.ru, s.en) })) });
   };
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
