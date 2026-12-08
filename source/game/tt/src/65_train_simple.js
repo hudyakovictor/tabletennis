@@ -2,6 +2,11 @@
  * реплеев и сложной прогрессии. Прогресс: пройден / не пройден на удар. */
 'use strict';
 
+function detectInputMode(win = window, nav = navigator) {
+  const matches = query => !!(win.matchMedia && win.matchMedia(query).matches);
+  return matches('(pointer: coarse)') || ((nav.maxTouchPoints || 0) > 0 && !matches('(pointer: fine)')) ? 'touch' : 'mouse';
+}
+
 const COACH_FREEZE_T = 0.22;
 
 /* Простая запись попытки (только для отладки, без реплея). */
