@@ -107,3 +107,15 @@ const TRAIN_TARGETS = Object.freeze([
 
 function findStroke(id) { return TRAIN_STROKES.find(s => s.id === id) || null; }
 function findTarget(id) { return TRAIN_TARGETS.find(t => t.id === id) || TRAIN_TARGETS[0]; }
+
+/* Каталог обучения для хоста (embed bridge). Возвращает список доступных ударов. */
+function trainingCatalog() {
+  return TRAIN_STROKES.map(s => ({
+    id: s.id,
+    title: ET('stroke.' + s.id, s.ru, s.en),
+    type: s.type,
+    desc: ET('stroke.desc.' + s.id, s.descRu, s.descEn),
+    feed: s.feed,
+  }));
+}
+
