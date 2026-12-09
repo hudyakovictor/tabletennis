@@ -135,6 +135,10 @@ const MatchHUD = (() => {
     const marker = make('span', 'match-hud-marker', meta);
     const markerText = make('span', 'match-hud-marker-text', marker);
     const lower = make('div', 'match-hud-lower', root);
+    const cue = make('div', 'match-hud-cue', lower);
+    const cueStep = make('span', 'match-hud-cue-step', cue);
+    const cueText = make('span', 'match-hud-cue-text', cue);
+    cue.hidden = true;
     const exchange = make('div', 'match-hud-exchange', lower);
     players.forEach((p, i) => {
       const cell = p.cell = make('div', 'match-hud-contact', exchange); cell.dataset.side = String(i ? -1 : 1);
@@ -201,6 +205,16 @@ const MatchHUD = (() => {
       root.dataset.matchId = snapshot.matchId; root.dataset.rallyId = String(snapshot.rallyId);
       root.dataset.phase = String(snapshot.phase);
       root.dataset.activeSide = active === -1 ? '0' : String(active ? -1 : 1);
+      // The instruction occupies the contact row only while there is no shot to read.
+      const pointCue = result && options.pointCues && options.reason && snapshot.phase === 'POINT' && Math.abs(result.who) === 1;
+      const showCue = !snapshot.paused && (pointCue || (!!options.serveCues && serving(snapshot.phase) && !result && active === -1));
+      cue.hidden = !showCue; exchange.hidden = showCue;
+      if (showCue) {
+        const receive = snapshot.server === -1, toss = snapshot.phase === 'SERVE_TOSS';
+        text(cueStep, pointCue ? tr(result.who === 1 ? 'hud.pointWon' : 'hud.pointLost') : receive ? tr('hud.receive') : toss ? '02' : '01');
+        text(cueText, pointCue ? options.reason(result.who, result.reason) : tr(receive ? 'hud.receiveCue' : toss ? 'hud.strikeCue' : 'hud.tossCue'));
+        cue.dataset.side = pointCue ? result.who : '';
+      }
       players.forEach((p, i) => {
         const data = snapshot.players?.find(item => item?.side === (i ? -1 : 1));
         const available = enabled && Number.isFinite(data?.capacity) && Number.isFinite(data?.energy);
@@ -254,7 +268,7 @@ const MatchHUD = (() => {
       text(rally, tr('hud.rallyShort', { n: Math.max(0, Math.floor(number(snapshot.rally))) }));
       attr(rally, 'aria-label', tr('hud.rally', { n: Math.max(0, Math.floor(number(snapshot.rally))) }));
       target.hidden = rally.hidden = !!snapshot.paused || !!snapshot.matchPoint || !!result;
-      if (!Number.isFinite(snapshot.rally)) rally.hidden = true;
+      if (!(snapshot.rally > 0)) rally.hidden = true;
       const markerKey = snapshot.paused ? 'hud.paused' : 'hud.matchPoint';
       marker.hidden = !snapshot.paused && (!snapshot.matchPoint || !!result);
       marker.classList.toggle('is-paused', !!snapshot.paused);

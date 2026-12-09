@@ -2,9 +2,9 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { load } = require('./helpers.cjs');
 
-const lib = load(['10_math.js', '30_physics.js', '40_swipe.js', '42_shot_diagnostics.js', '65_train.js'],
-  ['TRAIN_STEPS', 'SwipeTracker', 'trainingLessonView', 'trainingGestureModel', 'classifyBaseStroke', 'classifyStroke',
-    'isRealStroke', 'tapStrokeMetrics', 'PH']);
+const lib = load(['10_math.js', '30_physics.js', '40_swipe.js', '64_training_simple.js', '65_train_simple.js'],
+  ['TRAIN_STROKES', 'SimpleTrainer', 'trainingCatalog', 'SwipeTracker', 'classifyBaseStroke', 'classifyStroke',
+    'isRealStroke', 'tapStrokeMetrics', 'paddleForehand', 'predict', 'V3', 'Q', 'PH'], { GS: { RALLY: 1 } });
 const effort = m => Math.max(m.releaseSpeed, .78 * m.peakSpeed) / 4.2;
 
 // Independent pre-overhaul advertising fixtures. Neither their recipes nor
@@ -70,39 +70,49 @@ test('all 17 frozen legacy advertising gestures keep their original contextual c
   }
 });
 
-test('every assessable lesson recipe advertises the actual contact prefix, not just its completed path', () => {
-  for (const step of lib.TRAIN_STEPS.filter(s => s.check && s.check.strokes && s.check.strokes.length === 1)) {
-    const gesture = lib.trainingLessonView(step).gesture;
-    const context = { isServe: !!step.serve, forehand: step.stroke !== 'BANANA',
-      ball: { x: step.stroke === 'BANANA' ? -.35 : 0, y: step.stroke === 'SMASH' ? 1.4 : .95, z: .92 },
-      incomingTop: ['COUNTER', 'CHOP_BLOCK'].includes(step.stroke) ? 285 : 35,
-      ballSpeed: ['BLOCK', 'CHOP_BLOCK'].includes(step.stroke) ? 9 : 4 };
-    assert.deepEqual(Array.from(gesture.points[gesture.contactIndex]), [0, 0], step.id);
-    const traced = trace(gesture, context.isServe);
-    for (const [phase, metrics] of Object.entries({ prefix: traced.prefix, full: traced.full })) {
-      assert.equal(lib.isRealStroke(metrics, context.isServe), true, `${step.id} ${phase}`);
-      assert.equal(lib.classifyStroke(metrics, context, effort(metrics)).id, step.stroke, `${step.id} ${phase}`);
+const extra = {
+  BANANA: { kind: 'curve', points: [[-.085,.030],[-.048,.038],[-.012,.020],[0,0],[.004,-.018]], duration: 46, contactIndex: 3 },
+  CHOP_BLOCK: { kind: 'down', points: [[-.012,-.078],[0,0],[.003,.019]], duration: 47, contactIndex: 1 },
+  SERVE_NO_SPIN: { kind: 'tap', points: [[0,0]], duration: 80, contactIndex: 0 },
+};
+
+test('every selectable stroke is classifiable on its actual training feed, including mirrored backhand feeds', () => {
+  for (const hand of ['right', 'left']) for (const stroke of lib.trainingCatalog()) {
+    const legacy = LEGACY.find(s => s.id === stroke.id);
+    const gesture = legacy ? legacyGesture(legacy) : extra[stroke.id];
+    assert.ok(gesture, `a known player input for ${stroke.id}`);
+    const ctx = { isServe: stroke.type === 'serve' };
+    if (!ctx.isServe) {
+      const V = lib.V3, g = { settings: { hand }, shotId: 0, rallyBounces: [], cancelInput() {}, resetPaddle() {}, setState() {},
+        ai: { pos: V.new(), reset() {} }, aiPaddle: { pos: V.new() }, ball: { p: V.new(), v: V.new(), w: V.new(), q: lib.Q.new(), hist: [] } };
+      const t = new lib.SimpleTrainer(g, { strokeId: stroke.id }); t.begin();
+      assert.equal(t.phase, 'live', stroke.id);
+      const flight = lib.predict(g.ball.p, g.ball.v, g.ball.w, { dt: lib.PH.SIM_DT, stopAtPlane: true, stopZ: t.stroke.feed.meet || 1.12, stopDir: 1 });
+      assert.ok(!flight.hitNet && flight.landed?.z > 0 && flight.reach && !flight.b2, stroke.id);
+      Object.assign(ctx, { ball: flight.reach, forehand: lib.paddleForehand(flight.reach.x, hand), incomingTop: flight.endW.x, ballSpeed: V.len(flight.endV) });
     }
+    const { full } = trace(gesture, ctx.isServe);
+    assert.equal(lib.isRealStroke(full, ctx.isServe), true, stroke.id);
+    assert.equal(lib.classifyStroke(full, ctx, effort(full)).id, stroke.id, `${hand} ${stroke.id}`);
   }
 });
 
-test('new recipes work with both lateral signs and preserve signed mixed-serve lift', () => {
-  for (const id of ['BANANA', 'CHOP_BLOCK', 'SERVE_NO_SPIN', 'SERVE_SIDE_TOP', 'SERVE_SIDE_BACK']) {
-    const step = lib.TRAIN_STEPS.find(s => s.id === id), gesture = lib.trainingLessonView(step).gesture;
+test('extended physical strokes classify in both directions, mixed serves are not fictitious extra strokes', () => {
+  for (const [id, gesture] of Object.entries(extra)) {
     for (const mirror of [-1, 1]) {
-      const ctx = { isServe: !!step.serve, forehand: false, side: 1,
+      const ctx = { isServe: id.startsWith('SERVE_'), forehand: false, side: 1,
         ball: { x: -.35 * mirror, y: .95, z: .92 }, incomingTop: 285, ballSpeed: 9 };
       const { prefix, full } = trace(gesture, ctx.isServe, mirror);
-      for (const metrics of [prefix, full]) assert.equal(lib.classifyStroke(metrics, ctx, effort(metrics)).id, step.stroke, id);
-      if (id.startsWith('SERVE_SIDE_')) assert.equal(Math.sign(prefix.up), id === 'SERVE_SIDE_TOP' ? 1 : -1);
+      for (const metrics of [prefix, full]) assert.equal(lib.classifyStroke(metrics, ctx, effort(metrics)).id, id);
       if (id === 'BANANA') assert.ok(['HOOK', 'FADE'].includes(lib.classifyBaseStroke(prefix, ctx, effort(prefix)).id));
       if (id === 'CHOP_BLOCK') assert.equal(lib.classifyBaseStroke(prefix, ctx, effort(prefix)).id, 'PUSH');
     }
   }
+  for (const id of ['SERVE_SIDE_TOP', 'SERVE_SIDE_BACK']) assert.equal(lib.trainingCatalog().some(s => s.id === id), false);
 });
 
 test('banana refinement cannot steal forehand, high, deep, long, soft or non-curved strokes', () => {
-  const gesture = lib.trainingLessonView(lib.TRAIN_STEPS.find(s => s.id === 'BANANA')).gesture;
+  const gesture = extra.BANANA;
   const { prefix: m } = trace(gesture), ctx = { ball: { x: -.35, y: .95, z: .92 }, forehand: false, incomingTop: 35, ballSpeed: 4 };
   assert.equal(lib.classifyStroke(m, ctx, effort(m)).id, 'BANANA');
   for (const [metrics, context, power] of [
@@ -123,7 +133,7 @@ test('banana refinement cannot steal forehand, high, deep, long, soft or non-cur
 });
 
 test('chop block requires fast topspin together and never steals tap BLOCK, soft DROP or long CHOP', () => {
-  const gesture = lib.trainingLessonView(lib.TRAIN_STEPS.find(s => s.id === 'CHOP_BLOCK')).gesture;
+  const gesture = extra.CHOP_BLOCK;
   const { prefix: m } = trace(gesture), ctx = { ball: { x: 0, y: .95, z: .92 }, incomingTop: 285, ballSpeed: 9 };
   assert.equal(lib.classifyStroke(m, ctx, effort(m)).id, 'CHOP_BLOCK');
   for (const [metrics, context, power] of [

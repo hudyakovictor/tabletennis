@@ -79,11 +79,12 @@ const UI = {
   },
   hud({ back = false, title = '' } = {}) {
     const L = leagueOf(S.rating), N = nextLeague(S.rating);
+    const firstName = String(S.name || t('hud.near')).trim().split(/\s+/)[0].replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
     const p = N ? (S.rating - L.min) / (N.min - L.min) : 1;
     const left = back
       ? `<button class="ib" data-act="back" aria-label="${t('common.back')}">${Art.icon('back', { c: '#fff' })}</button><div class="h2 hud-title">${title}</div>`
       : `<button class="hud-me" data-act="profile" aria-label="${t('hud.profile')}">
-          <span class="hud-name"><b>${S.name.split(' ')[0]}</b><span>${t('hud.level', { n: S.level })} · ${leagueName(L)}</span></span>
+           <span class="hud-name"><b>${firstName}</b><span>${t('hud.level', { n: S.level })} · ${leagueName(L)}</span></span>
           <span class="hud-bar"><i style="--p:${p}"></i></span>
         </button>`;
     /* Компактный HUD: ник+прогресс слева, валюты справа, без отдельных бейджей */

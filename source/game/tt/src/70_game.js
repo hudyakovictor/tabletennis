@@ -508,7 +508,7 @@ class Game {
       ? score[0] >= target - 1 && score[0] > score[1] ? 1 : score[1] >= target - 1 && score[1] > score[0] ? -1 : 0 : 0;
     return { schema: 1, matchId: this._matchId || '', seq: this._hudSeq || 0,
       rallyId: this._rallyId || 0, serveId: this._serveId || 0, visible, free: !!this.freePlay,
-      staminaEnabled: this.staminaEnabled(), phase: this.state, score, target, server: this.server,
+      staminaEnabled: this.staminaEnabled(), phase: this.state, score, target, server: this.server, opponentRating: this.ai?.L?.elo,
       rally: this.rally, paused: !!this.paused, matchPoint,
       players: [1, -1].map(side => ({ side, ...this.getStaminaState(side) })),
       contacts: [0, 1].map(i => {
@@ -680,6 +680,7 @@ class Game {
   }
   get playerActiveFace() { return this._equippedRacket === 'r-pan' ? 1 : this._playerFace === -1 ? -1 : 1; }
   startTraining(options = {}) {
+    if (!findStroke(options.strokeId ?? 'DRIVE')) return false;
     this.lobbyScene?.stop();
     this.setSessionKind('practice');
     this.stopTraining();
@@ -691,6 +692,8 @@ class Game {
     this.network.disconnect();
     this.demoMode = false;
     this.freePlay = false;
+    this._idleStill = false; this._pointBall = null; this._matchId = null;
+    this.clearCordCaptureBoost();
     this.setSlowmoAllowed(true);
     this.timeScale = this.targetTimeScale = 1; this.slowmoUntil = 0;
     this.resetPaddle(true);
@@ -703,6 +706,7 @@ class Game {
     this.ui && this.ui.trainShow(this.training);
     if (typeof document !== 'undefined' && document.body) document.body.classList.add('is-playing');
     this._syncMatchHud(true);
+    return true;
   }
   stopTraining() {
     if (this.training) this.training.quit();
@@ -1121,11 +1125,15 @@ class Game {
         if (lh === 0) { this.awardPoint(-server, 'ОШИБКА ПОДАЧИ'); return; }
       } else if (this.serveBounces === 2) {
         if (side !== -server) { this.awardPoint(-server, 'ОШИБКА ПОДАЧИ'); return; }
-        if (this.netTouched) { this.letServe(); return; }
+        if (this.netTouched) {
+          if (this.training) this.training.onFault(0, 'LET'); else this.letServe();
+          return;
+        }
         this.isServeBall = false;      // serve is good, normal rally from here
         this.rallyBounces.length = 0;
         this.rallyBounces.push(side);  // ...and the receiver's half HAS been touched
       }
+      this.training?.onBounce(side, lh);
       return;
     }
 
@@ -1144,7 +1152,7 @@ class Game {
     const onRecv = this.rallyBounces.filter((s) => s === -lh).length;
     if (onRecv >= 2) {
       this.awardPoint(lh, lh > 0 ? 'ОЧКО! СОПЕРНИК НЕ ДОСТАЛ' : 'ВЫ НЕ ДОСТАЛИ МЯЧ');
-    }
+    } else this.training?.onBounce(side, lh);
   }
 
   /** A ball that has stopped on the table is out of play. Resolved by the

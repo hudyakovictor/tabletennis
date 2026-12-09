@@ -1,229 +1,47 @@
-/* =====================================================================
-   SCREENS
-   ===================================================================== */
+/* Club match desk. The open space between the masthead and controls is the live table. */
+.screen[data-id=hub]{padding-bottom:0}
+.hub-content{min-height:0;display:flex;flex-direction:column;align-items:center;padding:0 14px calc(var(--sab) + var(--tgb) + 80px)}
+.club-mast,.club-deck{width:min(100%,500px);flex:none}
+.club-mast{margin:clamp(14px,3vh,30px) 0 max(24px,7vh);text-shadow:0 2px 16px #07131c}
+.club-brand{display:flex;align-items:center;gap:9px;font:800 10px/1.2 var(--body);letter-spacing:.16em;text-transform:uppercase;color:#d7efe0}
+.club-brand i{display:block;width:25px;height:10px;transform:skew(-24deg);background:repeating-linear-gradient(90deg,var(--club-mint) 0 5px,transparent 5px 8px)}
+.club-brand:after{content:'';width:42px;height:1px;background:#cad7c77a}
+.club-mast h1{margin:5px 0 0;color:#f5f8ed;font:900 clamp(32px,8.5vw,49px)/1.12 var(--display);letter-spacing:-.065em}
+.club-deck{margin-top:auto;display:grid;gap:8px;padding:0 10px 4px;border:1px solid #a9c5ba38;border-radius:14px;background:linear-gradient(130deg,#192b2cf7,#0c171dfc 80%);box-shadow:0 14px 32px #050c11a3}
+.club-level{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;padding:0 4px;color:#bbcbc6;font-size:12px;letter-spacing:.01em}
+.club-level select{min-height:44px;max-width:55%;font:800 13px var(--body);color:#f2f6ed;background:transparent;border:0;cursor:pointer;color-scheme:dark}
+.club-level option{background:#18292d;color:#eef5ea}
+.club-primary{position:relative;isolation:isolate;overflow:hidden;display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:105px;width:100%;padding:14px 16px;text-align:left;border-radius:9px;color:#14271d;background:linear-gradient(105deg,#d2f5a6 0%,#b5ef92 65%,#8fd99c)}
+.club-primary-copy{display:grid;gap:4px;min-width:0;position:relative;z-index:1}
+.club-primary-copy small{font:800 10px/1.2 var(--body);letter-spacing:.11em;text-transform:uppercase;color:#35513a}
+.club-primary-copy b{font:900 clamp(21px,6.3vw,30px)/1.12 var(--display);letter-spacing:-.055em}
+.club-primary-copy>span{font:700 12px/1.3 var(--body);color:#2f4c38}
+.club-route{position:absolute;right:0;bottom:0;height:100%;width:auto;z-index:-1;stroke:#284a39;stroke-width:1.5;opacity:.24}.club-route circle{fill:#284a39;stroke:none}
+.club-go{display:grid;place-items:center;width:42px;height:42px;flex:none;border-radius:50%;background:#162d25;color:#d8f9bd}.club-go svg{width:18px;height:18px}
+.club-modes,.club-tools{display:grid;align-items:stretch;gap:6px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.club-modes button{display:flex;align-items:center;gap:9px;min-height:62px;padding:9px 10px;text-align:left;border:1px solid #afcdbe40;border-radius:8px;background:#223336;color:#f1f5ec}
+.club-modes svg{width:22px;height:22px;color:#bfdbc5;flex:none}
+.club-modes span{min-width:0}.club-modes b,.club-modes small{display:block}.club-modes b{font-size:14px;line-height:1.2}.club-modes small{margin-top:2px;font-size:11px;line-height:1.25;color:#bfd0c9}
+.club-tools{gap:2px;grid-template-columns:repeat(3,minmax(0,1fr));border-top:1px solid #9fbeb52b}
+.club-tools button{min-height:46px;display:flex;align-items:center;justify-content:center;gap:5px;flex-wrap:wrap;align-content:center;font-size:12px;color:#d6e4dc}
+.club-tools svg{width:15px;height:15px;flex:none}.club-tools i{font:800 10px/1.3 var(--body);color:var(--club-amber)}
+.club-deck button:focus-visible,.club-deck select:focus-visible{outline:2px solid var(--club-amber);outline-offset:1px}
+.club-deck button:active,.club-deck .pressed{transform:translateY(1px);filter:brightness(.92)}
+@media(hover:hover){.club-deck button:hover{filter:brightness(1.08)}}
+@media(max-width:360px){.hub-content{padding-inline:8px}.club-modes button{padding:8px;gap:6px}.club-modes svg{width:18px;height:18px}.club-tools button{font-size:11px}.club-tools svg{width:13px}.club-go{width:34px;height:34px}}
+@media(max-height:620px){.club-mast{margin-block:8px 14px}.club-mast h1{font-size:30px}.club-primary{min-height:82px}}
+@media(min-width:680px) and (max-height:550px){.hub-content{position:relative;align-items:flex-end;justify-content:safe center;padding-inline:20px}.club-mast{position:absolute;top:12px;left:20px;width:40%;margin:0}.club-mast h1{font-size:28px}.club-deck{width:min(52%,440px);margin-top:0;gap:4px}.club-primary{min-height:64px;padding-block:8px}.club-modes button{min-height:48px}}
 
-/* ---------- HUB: signal-arena deck ----------
-   Композиция 3+2: три режима сверху, две компактные вторичные карточки в
-   настоящей двухколоночной нижней строке. Акценты: teal — свободная игра,
-   дозированное золото — рейтинг, нейтраль — тренировка. */
-.screen[data-id=hub]{
-  padding-bottom:0;
-  --hk-teal:#3ce6d2; --hk-teal-soft:rgba(60,230,210,.22);
-  --hk-gold:#ffc93a; --hk-coral:#ff7a5c;
-  --hk-ink:rgba(212,231,246,.72); --hk-line:rgba(140,185,220,.16);
-}
-.hub-content{min-height:0;display:flex;flex-direction:column;padding-bottom:calc(var(--sab) + var(--tgb) + 88px)}
-
-/* Сцена: живой стол остаётся главным. Сверху только CSS-слои — canvas,
-   iframe и камера не затронуты. */
-.hero{position:relative;flex:0 0 clamp(170px,42vh,320px);min-height:150px;max-height:320px;isolation:isolate}
-
-.hero-mark{position:absolute;right:7px;top:50%;z-index:2;writing-mode:vertical-rl;white-space:nowrap;pointer-events:none;
-  transform:translateY(-50%);font:800 8.5px/1 var(--body);letter-spacing:.42em;color:rgba(188,236,231,.30)}
-
-/* Палуба управления прижата к низу: между столом и карточками остаётся воздух */
-.playzone{position:relative;z-index:3;flex:none;display:flex;flex-direction:column;gap:12px;width:100%;max-width:620px;container-type:inline-size;
-  margin:auto auto 0;padding:14px 12px 10px;border-radius:26px 26px 0 0;
-  background:radial-gradient(120% 80% at 6% 100%,rgba(28,190,175,.18),transparent 62%),
-    radial-gradient(110% 70% at 102% 96%,rgba(255,100,80,.12),transparent 66%),
-    linear-gradient(180deg,rgba(6,10,24,.74) 0%,rgba(6,10,24,.9) 26%,rgba(5,8,20,.96) 100%)}
-
-
-/* Строка-разделитель «Режимы / лига / рейтинг» удалена из главного экрана. */
-.zone-head{display:flex;align-items:center;gap:8px;min-height:16px;padding:0 4px}
-.zone-head b{font:800 9.5px/1 var(--body);letter-spacing:.2em;text-transform:uppercase;color:rgba(214,238,246,.82);white-space:nowrap;
-  text-shadow:0 1px 2px rgba(2,5,14,.85)}
-.zh-dot{flex:none;width:5px;height:5px;border-radius:50%;background:var(--hk-teal);box-shadow:0 0 8px rgba(60,230,210,.9)}
-.zh-line{flex:1;height:1px;min-width:8px;background:linear-gradient(90deg,rgba(140,190,215,.24),rgba(140,190,215,.04))}
-.zh-meta{position:relative;display:flex;align-items:center;gap:5px;height:44px;margin:-14px 0;padding:0 2px;min-width:0;
-  font:800 9.5px/1 var(--body);letter-spacing:.06em;color:rgba(222,238,248,.8);text-shadow:0 1px 2px rgba(2,5,14,.85)}
-.zh-meta .zm-badge{flex:none;width:18px;height:18px;opacity:.92}
-.zh-meta .zm-badge svg{width:100%;height:100%;display:block}
-.zh-meta .zm-t{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-.zh-meta .zm-go{flex:none;font:800 14px/1 var(--body);color:rgba(150,225,231,.72);transform:translateY(-1px)}
-.zh-meta:active{color:#dff6ff}
-.zh-meta:focus-visible{outline:2px solid #9be8ff;outline-offset:1px;border-radius:9px}
-
-.play-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:0;width:100%}
-.grid-row2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:0;width:100%}
-
-/* Карточки. Два цвета — обе пары взяты из гаммы самих стикеров iconideas
-   (синий корпуса сундука #3054B2 и золото фурнитуры #FDD039): верхний ряд —
-   три режима игры в синем, нижний ряд — задания и подарок в золоте.
-   Размер иконки задаёт --mbi: в три раза против прежних 40/46/32 px.
-   Верхний ряд: стикер сверху, снизу только заголовок (описаний нет).
-   Нижний ряд: стикер слева, справа заголовок тем же шрифтом и описание меньше. */
-.modebtn{--h:auto;--accent:#4C7FE0;--lip:#060d24;--mbi:120px;position:relative;isolation:isolate;display:flex;flex-direction:column;
-  align-items:flex-start;justify-content:space-between;gap:6px;height:auto;min-height:176px;padding:0;overflow:hidden;
-  border-radius:17px;text-align:left;text-shadow:none;
-  background:radial-gradient(120% 85% at 30% -12%,color-mix(in srgb,var(--accent) 34%,transparent),transparent 62%),
-    linear-gradient(180deg,#16264a 0%,#0a1024 100%);
-  box-shadow:inset 0 1px 0 rgba(205,230,255,.14),inset 0 0 0 1px rgba(110,160,235,.34),
-    0 5px 0 var(--lip),0 16px 24px -14px rgba(0,0,0,.9);
-  transition:transform .16s var(--spring),box-shadow .16s var(--spring)}
-.modebtn::before{content:"";position:absolute;inset:0;z-index:0;border-radius:inherit;pointer-events:none;opacity:.34;
-  background-image:radial-gradient(circle at 1px 1px,rgba(170,215,235,.22) 1px,transparent 1.3px);background-size:11px 11px;
-  -webkit-mask-image:linear-gradient(180deg,#000 0%,transparent 62%);mask-image:linear-gradient(180deg,#000 0%,transparent 62%)}
-.modebtn::after{content:"";position:absolute;left:11px;right:11px;top:0;z-index:1;height:2px;border-radius:0 0 3px 3px;pointer-events:none;
-  background:linear-gradient(90deg,transparent,var(--accent),transparent);opacity:.7}
-/* СТИКЕР идёт во всю ширину карточки (padding снят), поэтому три колонки на
-   390 px дают 118 px вместо прежних 40 — ровно втрое без переполнения. */
-.modebtn .mb-i{position:relative;z-index:1;width:min(var(--mbi),100%);height:auto;aspect-ratio:1;margin:0 auto;flex:none;display:grid;place-items:center}
-.modebtn .mb-i::before{content:"";position:absolute;inset:-9px;z-index:-1;border-radius:50%;pointer-events:none;
-  background:radial-gradient(circle,color-mix(in srgb,var(--accent) 26%,transparent),transparent 70%)}
-.modebtn .mb-i svg,.modebtn .mb-i img{width:100%;height:100%;display:block;object-fit:contain;border-radius:0;filter:drop-shadow(0 6px 10px rgba(0,0,0,.5))}
-.modebtn .mb-t{position:relative;z-index:1;display:block;flex:none;min-width:0;width:100%;padding:6px 9px 12px;text-align:left}
-/* Все пять заголовков — одним шрифтом (Manrope 900): Unbounded на 10–12 px в
-   трёх колонках не влезает даже целиком («Рейтинговый матч»), а здесь строки
-   совпадают по высоте и не расползаются на узких экранах.
-   Кегль тянется по ширине палубы (cqw) и сидит на .mb-t: заголовок берёт 1em,
-   описание — .84em, т.е. всегда чуть меньше заголовка при любой ширине.
-   Считаем по самому длинному слову: в Manrope 900 капс «ТРЕНИРОВКА» занимает
-   7,65 ширины шрифта, колонка карточки — (100cqw - 40)/3 минус 18 px полей;
-   знаменатель 24 вместо 22,95 оставляет запас на букву «Я» и жирину.
-   min-height держит две строки, чтобы плашки верхнего ряда оставались
-   одинаковыми. */
-.modebtn .mb-t{font-size:clamp(9.4px, calc((100cqw - 94px) / 24), 12.5px)}
-.modebtn b{display:block;font:900 1em/1.15 var(--body);letter-spacing:0;
-  text-transform:uppercase;color:#eaf4ff;text-shadow:0 1px 0 rgba(0,0,0,.32);min-height:2.3em}
-
-[hidden]{display:none!important}
-.modebtn small{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin-top:.28em;
-  font:700 .84em/1.2 var(--body);letter-spacing:0;text-transform:none;color:rgba(198,222,246,.72);min-height:0}
-
-/* Вторичные карточки: та же золотая группа и крупные стикеры, но ряд —
-   иконка слева, текст справа. */
-.modebtn.sec{--accent:#FDD039;--lip:#2a1c02;--mbi:76px;flex-direction:row;align-items:center;justify-content:flex-start;gap:10px;
-  min-height:112px;height:auto;padding:10px 11px;border-radius:16px;
-  background:radial-gradient(120% 85% at 30% -12%,color-mix(in srgb,var(--accent) 34%,transparent),transparent 62%),
-    linear-gradient(180deg,#3a2a0e 0%,#1a1206 100%);
-  box-shadow:inset 0 1px 0 rgba(255,240,200,.16),inset 0 0 0 1px rgba(253,208,57,.34),0 4px 0 var(--lip),0 12px 20px -12px rgba(0,0,0,.85)}
-.modebtn.sec::before{opacity:.2}
-.modebtn.sec::after{left:11px;right:11px;top:0;bottom:auto;height:2px;opacity:.8}
-.modebtn.sec .mb-i::before{inset:-6px}
-.modebtn.sec .mb-i{margin:0}
-.modebtn.sec .mb-t{flex:1 1 auto;width:auto;min-width:0;padding:0}
-.modebtn.sec b{color:#fff2cf;min-height:0}
-.modebtn.sec small{margin-top:.22em;color:rgba(255,236,190,.72)}
-/* Готовый подарок: та же золотая группа, но свечение и оправа сильнее —
-   состояние читается без отдельного цвета и без новой заливки. */
-.modebtn.mode-gift.ready{background:radial-gradient(130% 120% at 16% -10%,rgba(253,208,57,.4),transparent 62%),
-    linear-gradient(180deg,#33290f 0%,#191307 100%);
-  box-shadow:inset 0 1px 0 rgba(255,238,196,.22),inset 0 0 0 1px rgba(255,201,58,.6),0 4px 0 var(--lip),0 14px 24px -12px rgba(255,180,40,.5)}
-.modebtn.mode-gift.ready .mb-i::before{background:radial-gradient(circle,rgba(255,201,58,.38),transparent 70%)}
-.modebtn.mode-gift.ready small{color:#FFE28A}
-.modebtn .dot{top:7px;right:7px}
-
-/* Нажатие, фокус, экономия */
-.modebtn.pressed,.modebtn:active{transform:translateY(3px);
-  box-shadow:inset 0 0 0 1px rgba(150,190,225,.16),0 2px 0 var(--lip),0 8px 14px -10px rgba(0,0,0,.8)}
-.modebtn.mode-free.pressed,.modebtn.mode-free:active{transform:translateY(3px);
-  box-shadow:inset 0 0 0 1px rgba(110,160,235,.5),0 2px 0 var(--lip),0 8px 16px -10px rgba(40,90,190,.55)}
-.modebtn:focus-visible,.mode-chip:focus-visible{outline:2px solid #9be8ff;outline-offset:3px}
-body.q-low .modebtn{background:linear-gradient(180deg,#101733,#0a0f22);box-shadow:inset 0 0 0 1px rgba(150,190,225,.16),0 3px 0 #03060f}
-body.q-low .modebtn::before,body.q-low .hero::before{display:none}
-body.q-low .playzone{background:linear-gradient(180deg,rgba(6,10,24,0),rgba(5,8,20,.9))}
-
-/* Узкие телефоны: те же три колонки, меньше декор — без «перелома» ширины.
-   Иконки по-прежнему втрое против старой сетки (36/40/28 → 108/120/84),
-   но width уже не задан жёстко: max-width карточки сама режет квадрат. */
-@media(max-width:360px){
-  .playzone{gap:12px;padding:12px 10px 8px}
-  .play-grid,.grid-row2{gap:6px}
-  .modebtn{--mbi:108px;min-height:162px}
-  .modebtn .mb-t{padding:5px 8px 10px}
-  .modebtn.sec{--mbi:64px;min-height:96px;padding:9px 9px;gap:8px}
-  .zh-meta{font-size:9px}
-  .zh-meta .zm-badge{width:16px;height:16px}
-  .hero-mark{display:none}
-}
-/* Широкая палуба (планшет/desktop-колонка): те же карточки, но крупнее
-   заголовки. Считаем по ширине палубы, а не окна: на desktop приложение
-   живёт в узкой колонке и медиазапрос окна соврал бы. */
-@container (min-width:421px){
-  .modebtn.sec{--mbi:88px;min-height:124px}
-}
-@media(max-height:700px){.hero{flex:0 0 34vh;min-height:150px}}
-@media(max-height:500px) and (min-width:600px){
-  .hero{flex:0 0 82px;min-height:82px;max-height:82px}
-  .playzone{gap:8px;padding:10px 12px 8px}
-  .modebtn{--mbi:102px;min-height:158px}
-  .modebtn.sec{--mbi:70px;min-height:100px}
-  .hero-mark{display:none}
-}
-
-/* Наследие: чип режима и большая кнопка «В бой» больше не рисуются в хабе */
-.mode-chip{display:flex;align-items:center;gap:10px;height:46px;padding:0 14px 0 6px;border-radius:16px;background:rgba(5,7,22,.72);box-shadow:inset 0 0 0 1px rgba(255,201,58,.28),0 8px 18px rgba(0,0,0,.4);text-align:left;transition:transform .2s var(--spring)}
-.mode-chip.pressed{transform:scale(.96)}
-.mode-chip .mi{width:34px;height:34px;padding:6px;border-radius:12px;background:linear-gradient(180deg,rgba(255,201,58,.3),rgba(255,140,0,.15))}
-.mode-chip small{display:block;font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--ink3)}
-.mode-chip b{display:block;font:900 14px/1.1 var(--display);text-transform:uppercase}
-.mode-chip .chev{color:#FFC93A;font-size:14px;margin-left:4px}
-.b3.play{width:100%;max-width:330px;animation:breathe 2.6s ease-in-out infinite}
-.b3.play .ic,.b3.play svg{width:34px;height:34px}
-.b3.play.pressed{animation:none}
-@keyframes breathe{0%,100%{transform:scale(1)}50%{transform:scale(1.035)}}
-.screen:not(.live) .b3.play{animation:none}
-/* панель «Подарки и сундуки» */
-.gf-gift{display:flex;align-items:center;gap:12px}
-.gf-art{flex:none}
-.gf-art.big svg{width:46px;height:46px}
-.gf-t{flex:1;min-width:0}
-.gf-t b{display:block;font-size:14.5px}
-.gf-t small{display:block;font-size:11.5px;color:var(--ink3);margin-top:2px}
-.gf-row{display:flex;align-items:center;gap:12px}
-.slots{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding:16px 12px 0}
-.slot{position:relative;height:96px;border-radius:18px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;padding:0 0 8px;
-  background:linear-gradient(180deg,rgba(40,48,110,.85),rgba(18,22,56,.92));box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 4px 0 #080A22;transition:transform .14s var(--spring)}
-.slot.pressed{transform:translateY(3px)}
-.slot .sc{position:absolute;top:-10px;left:50%;transform:translateX(-50%)}
-.slot b{font:900 10.5px/1 var(--display);text-transform:uppercase;position:relative;z-index:1}
-.slot .skip{display:flex;align-items:center;gap:2px;font:900 10px/1 var(--display);color:var(--ink2);margin-top:4px}
-.slot.empty{background:transparent;box-shadow:inset 0 0 0 2px rgba(255,255,255,.08);border:0;justify-content:center;font-size:10px;text-align:center;color:var(--ink3);text-transform:uppercase;letter-spacing:.1em;font-weight:800}
-.slot.ready{background:linear-gradient(180deg,#4A3A9E,#24196A)}
-.slot.ready .sc{animation:readybob 1.4s var(--out) infinite}
-@keyframes readybob{0%,100%{transform:translateX(-50%) translateY(0) scale(1)}12%{transform:translateX(-50%) translateY(-6px) scale(1.06,.95) rotate(-4deg)}24%{transform:translateX(-50%) translateY(0) rotate(3deg)}36%{transform:translateX(-50%) rotate(0)}}
-.slot.ready .open{color:#3A1A00;background:linear-gradient(180deg,#FFE066,#FFA41B);padding:5px 8px;border-radius:9px;box-shadow:0 2px 0 #A85300}
-.slot.unl b{color:#9BE8FF}
-.slot.lock{filter:saturate(.6)}
-
-/* sheet contents */
-.modes{display:flex;flex-direction:column;gap:10px}
-.mcard{--a:#FFC93A;display:flex;align-items:center;gap:12px;padding:14px;border-radius:20px;text-align:left;
-  background:linear-gradient(110deg,color-mix(in srgb,var(--a) 26%,#1A1F4A),#161A40 70%);box-shadow:inset 0 1px 0 rgba(255,255,255,.15),inset 0 0 0 1px color-mix(in srgb,var(--a) 25%,transparent),0 5px 0 #080A22;
-  opacity:0;animation:rise .55s var(--spring2) forwards;animation-delay:calc(var(--d) * 60ms + 120ms);transform:translateY(20px)}
-.mcard.coral{--a:#FF4B3E}.mcard.cyan{--a:#2EC9FF}.mcard.violet{--a:#9F6BFF}
-.mcard.on{box-shadow:inset 0 1px 0 rgba(255,255,255,.15),inset 0 0 0 2px var(--a),0 5px 0 #080A22,0 0 24px color-mix(in srgb,var(--a) 40%,transparent)}
-.mcard .mic{width:48px;height:48px;flex:none;padding:11px;border-radius:15px;background:linear-gradient(180deg,color-mix(in srgb,var(--a) 85%,#fff),var(--a));box-shadow:0 3px 0 color-mix(in srgb,var(--a) 50%,#000),inset 0 2px 0 rgba(255,255,255,.5)}
-.mcard .mt{flex:1}.mcard b{display:block;font:900 15px/1.1 var(--display);text-transform:uppercase}.mcard small{display:block;font-size:12px;color:var(--ink2);margin-top:4px}
-.srow{display:flex;align-items:center;gap:12px;padding:12px 14px}
-.srow+.srow{box-shadow:inset 0 1px 0 rgba(255,255,255,.06)}
-.srow .si{width:36px;height:36px;padding:7px;border-radius:12px;background:rgba(46,201,255,.12)}
-.srow .st{flex:1}.srow b{display:block;font-size:14px;font-weight:800}.srow small{display:block;font-size:11.5px;color:var(--ink3);margin-top:2px}
-.sgroup{padding:4px 0}
-.quest{display:flex;align-items:center;gap:12px;padding:12px;margin-bottom:10px}
-.quest .qi{position:relative;width:52px;flex:none;display:flex;flex-direction:column;align-items:center}
-.quest .qi b{font:900 11px/1 var(--display);margin-top:2px}
-.quest .qb{flex:1;min-width:0}.quest .qb>b{display:block;font-size:13.5px;font-weight:800;margin-bottom:8px}
-.chest-sheet{text-align:center;padding:0 4px}
-.chest-sheet .cs-art{display:flex;justify-content:center;margin:-6px 0 4px;animation:bob 2.4s ease-in-out infinite}
-.cs-loot{display:flex;justify-content:center;gap:10px;margin:14px 0 18px}
-.cs-loot span{display:flex;flex-direction:column;align-items:center;gap:4px;padding:10px 12px;border-radius:14px;background:rgba(0,0,0,.3);min-width:86px}
-.cs-loot span svg{width:28px;height:28px}
-.cs-loot b{font:900 11px/1 var(--display)}
-
-/* level up */
-.lvlup{position:absolute;inset:0;display:grid;place-items:center;background:rgba(2,3,10,.78);animation:fadein .3s both}
-.lvlup.out{animation:fadeout .3s both}
+/* Shared sheets: rewards, settings and progression. */
+.gf-gift,.gf-row,.srow,.quest{display:flex;align-items:center;gap:12px}
+.gf-art{flex:none}.gf-art.big svg{width:42px;height:42px}
+.gf-t,.srow .st,.quest .qb{flex:1;min-width:0}.gf-t b,.srow b{display:block;font-size:14px}.gf-t small,.srow small{display:block;margin-top:3px;color:#c2cfcc;font-size:12px}
+.gf-row .b3{flex:none}.sgroup{padding:4px 0}.srow{padding:12px 14px}.srow+.srow{border-top:1px solid #c1d8cb1a}.srow .si{flex:none;width:36px;height:36px;padding:7px;border-radius:9px;background:#2b4141}
+.quest{padding:12px;margin-bottom:10px}.quest .qi{width:52px;flex:none;display:grid;justify-items:center}.quest .qi b{font:900 11px/1 var(--display)}.quest .qb>b{display:block;font-size:14px;margin-bottom:8px}
+.chest-sheet{text-align:center;padding:0 4px}.chest-sheet .cs-art{display:flex;justify-content:center;margin:0 0 6px}.cs-loot{display:flex;justify-content:center;gap:8px;margin:14px 0 18px}.cs-loot span{flex:1;display:grid;justify-items:center;gap:5px;padding:10px 5px;border-radius:8px;background:#0003}.cs-loot svg{width:26px;height:26px}.cs-loot b{font:800 11px/1.3 var(--body)}
+.modes{display:grid;gap:8px}.mcard{display:flex;align-items:center;gap:10px;padding:11px;text-align:left;border:1px solid #405457;border-radius:10px;background:var(--club-panel)}.mcard.on{border-color:var(--club-mint)}.mcard .mic{width:32px;flex:none}.mcard .mt{flex:1}.mcard b,.mcard small{display:block}.mcard small{margin-top:3px;color:#bfd0c9;font-size:12px}
+.lvlup{position:absolute;inset:0;display:grid;place-items:center;background:#091316e8;animation:fadein .2s both}.lvlup.out{animation:fadeout .2s both}
 @keyframes fadein{from{opacity:0}}@keyframes fadeout{to{opacity:0}}
-.lu-rays{position:absolute;left:50%;top:44%;width:900px;height:900px;margin:-450px 0 0 -450px;background:repeating-conic-gradient(from 0deg,rgba(120,220,255,.17) 0 8deg,transparent 8deg 22deg);border-radius:50%;
-  -webkit-mask:radial-gradient(circle,#000 0,transparent 60%);mask:radial-gradient(circle,#000 0,transparent 60%);animation:spin 18s linear infinite}
-@keyframes spin{to{transform:rotate(360deg)}}
-.lu-in{position:relative;text-align:center;display:flex;flex-direction:column;align-items:center;gap:16px}
-.lu-cap{font:900 22px/1 var(--display);letter-spacing:.02em;color:#FFE28A;text-shadow:0 3px 0 #7A3A00;animation:popin .5s var(--spring) both}
-.lu-badge{width:150px;height:150px;display:grid;place-items:center;border-radius:40px;transform:rotate(45deg);background:linear-gradient(135deg,#9BF6FF,#1A6CF0);box-shadow:0 10px 0 #0A3F8A,inset 0 4px 0 rgba(255,255,255,.6),0 0 60px rgba(46,201,255,.6);animation:lubadge .8s var(--spring) .15s both}
-.lu-badge span{transform:rotate(-45deg);font:900 64px/1 var(--display);color:#fff;text-shadow:0 5px 0 #0A3F8A}
-@keyframes lubadge{from{transform:rotate(45deg) scale(0)}to{transform:rotate(45deg) scale(1)}}
-.lu-rew{display:flex;align-items:center;gap:6px;font:900 20px/1 var(--display);animation:rise .5s var(--spring2) .5s both}
-.lu-rew b{margin-right:12px}
-.lu-in .b3{animation:rise .5s var(--spring2) .7s both;min-width:200px}
+.lu-in{position:relative;display:grid;justify-items:center;gap:15px;text-align:center}.lu-cap{font:900 20px/1.15 var(--display);color:var(--club-amber)}
+.lu-badge{display:grid;place-items:center;width:114px;height:114px;border:2px solid var(--club-mint);border-radius:50%;color:var(--club-mint);background:#233a32}.lu-badge span{font:900 40px/1 var(--display)}
+.lu-rew{display:flex;align-items:center;gap:7px;font:800 17px/1 var(--body)}.lu-rew b{margin-right:9px}.lu-in .b3{min-width:200px}

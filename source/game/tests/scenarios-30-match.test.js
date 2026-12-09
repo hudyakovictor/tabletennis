@@ -232,7 +232,7 @@ test('26. a match through 10:10: serve rotation, advantage, set point — 10:10 
     analyst: { analyse() { return null; } }, ai: { onPointEnd() {}, setHandicap() {}, setPressure() {}, levelIndex: 1 },
     director: { onPoint() { return 1; }, streak: 0 }, shotJournal: null,
     moments: { endRally() { return null; } }, emitter: null,
-    setState(s) { this.state = s; }, shakeIt() {}, msg() {}, buzz() {}, logInput() {},
+    setState(s) { this.state = s; }, shakeIt() {}, msg(text) { this.caption = text; }, buzz() {}, logInput() {},
     addMark() {}, emitParticles() {}, equip: {},
   });
   const play = (who) => {
@@ -241,7 +241,10 @@ test('26. a match through 10:10: serve rotation, advantage, set point — 10:10 
     return `${g.score[0]}:${g.score[1]} srv=${g.server}/${g.servesLeft}`;
   };
   for (let i = 0; i < 10; i++) play(1);
-  for (let i = 0; i < 10; i++) play(-1);
+  for (let i = 0; i < 9; i++) play(-1);
+  assert.match(g.caption, /МАТЧБОЛ$/u, 'at 10:9 the player still holds match point after losing the rally');
+  play(-1);
+  assert.match(g.caption, /ДЬЮС$/u);
   assert.deepEqual(g.score, [10, 10]);
   const deuceServe = g.servesLeft;
   assert.equal(deuceServe, 1, 'serve did not switch to one point each at 10:10');
@@ -257,6 +260,7 @@ test('26. a match through 10:10: serve rotation, advantage, set point — 10:10 
   assert.match(seq[3], /^13:11/);
   assert.equal(notWon, 0, 'the match ended on a one-point lead');
   assert.equal(g.matchWinner, 1, `the match did not end on a two-point lead: ${seq[seq.length - 1]}`);
+  assert.doesNotMatch(g.caption, /МАТЧБОЛ|ДЬЮС/u, 'the winning point cannot advertise another match point');
   assert.deepEqual(g.score, [13, 11]);
   /* Every deuce point changes the server. */
   assert.ok(seq.every(r => /srv=(-?1)\/1$/.test(r)), `deuce serve rotation broke: ${seq.join(' ')}`);

@@ -26,6 +26,12 @@ body.in-game #screens{pointer-events:none}
 .mx:not(.live) .match-hud-slot{visibility:hidden}
 .mx .match-actions{opacity:0;pointer-events:none;transform:translateY(-14px);transition:opacity .4s,transform .5s var(--spring2)}
 .mx.live .match-actions{opacity:1;pointer-events:auto;transform:none}
+.match-break{display:grid;gap:6px}.match-break>small{color:var(--club-amber);font-weight:800;font-size:10px;letter-spacing:.1em;text-transform:uppercase}
+.match-break h2{margin:0;font:900 26px/1.2 var(--display);letter-spacing:-.045em}.match-break p{margin:0 0 10px;color:#c4d6cd;font-size:13px}
+.match-break button,.match-break summary{min-height:46px;display:flex;align-items:center;gap:8px;padding:8px 14px;text-align:left;border:1px solid #9ab7ac40;border-radius:7px;background:#223337;color:#e6f2eb;font-weight:800;font-size:14px;cursor:pointer}
+.match-break button svg{width:18px;height:18px}.match-break .break-primary{background:var(--club-mint);color:#162921;border:0}.match-break .break-quit{color:#f1b5a6;background:transparent}
+.match-break summary{color:#b5c7c0;font-size:12px;background:none;border:0}.match-break summary:before{content:'+'}.match-break details[open] summary:before{content:'-'}
+.match-break details button{width:100%;margin-block:4px}.match-break :focus-visible{outline:2px solid var(--club-amber);outline-offset:1px}
 /* letterbox */
 .mx-bars i{position:absolute;left:0;right:0;height:13%;background:#000;z-index:6;transition:transform .7s var(--out)}
 .mx-bars i:first-child{top:0;transform:translateY(-101%)}.mx-bars i:last-child{bottom:0;transform:translateY(101%)}
@@ -218,12 +224,7 @@ body.rm .ach-pop .ap-card,body.rm .ach-pop .ap-ic{animation-duration:.01s!import
 #glRecover b{font:900 18px/1.2 var(--display)}#glRecover small{color:var(--ink3);font-size:12px;font-weight:700}
 .glr-ball{width:22px;height:22px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff,#FFB27A 40%,#FF6A3D);box-shadow:0 0 24px rgba(255,122,77,.6);margin-bottom:10px;animation:glrB .7s cubic-bezier(.5,0,.5,1) infinite alternate}
 @keyframes glrB{from{transform:translateY(-22px)}to{transform:translateY(10px) scale(1.1,.9)}}
-#rotate{position:fixed;inset:0;z-index:9999;display:none;place-content:center;justify-items:center;gap:6px;background:#05060F;color:#fff;text-align:center}
-#rotate b{font:900 22px/1.2 var(--display)}#rotate small{color:var(--ink3);font-weight:700}
-.rt-phone{transform-origin:60px 60px;animation:rtTurn 2.4s cubic-bezier(.65,0,.35,1) infinite}
-@keyframes rtTurn{0%,20%{transform:rotate(-90deg)}55%,100%{transform:rotate(0)}}
-@media (orientation:landscape) and (max-height:520px) and (pointer:coarse){#rotate{display:grid}}
-body.rm .rt-phone,body.rm .glr-ball{animation:none}
+body.rm .glr-ball{animation:none}
 
 /* аудит касаний: вся строка настройки переключает тумблер */
 .srow{cursor:pointer;-webkit-tap-highlight-color:transparent}

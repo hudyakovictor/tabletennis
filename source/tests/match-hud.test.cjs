@@ -70,6 +70,24 @@ async function setup(t, { width = 390, height = 844, reducedMotion = true } = {}
   return fixture;
 }
 
+test('the same HUD strip coaches the serve, frees the court on contact, and explains the point', async t => {
+  const { page, errors } = await setup(t);
+  const states = await page.evaluate(() => {
+    const cue = fixture.hud.element.querySelector('.match-hud-cue');
+    const opts = { ...fixture.options, serveCues: true, pointCues: true, reason: REASON };
+    const result = [], record = () => result.push(cue.hidden ? null : [cue.firstElementChild.textContent, cue.lastElementChild.textContent]);
+    fixture.send({}, opts); record(); fixture.send({ phase: 'SERVE_TOSS' }); record();
+    fixture.hit(1, 2); record();
+    fixture.send({ phase: 'POINT', score: [0, 1], result: { id: 3, who: -1, reason: 'АУТ' } }); record();
+    fixture.send({ phase: 'SERVE_READY', server: -1, rallyId: 2, contacts: [null, null], event: { id: 4, type: 'serve', side: -1 }, result: null }); record();
+    fixture.send({ paused: true }); record(); fixture.send({ paused: false }, { ...opts, serveCues: false }); record();
+    return result;
+  });
+  assert.deepEqual(states, [['01','Нажми на стол, чтобы подбросить мяч.'], ['02','Нажми на мяч, когда он опускается.'], null,
+    ['Сопернику','Аут. Целься ближе к центру.'], ['Приём','Ударь после отскока на своей стороне.'], null, null]);
+  assert.deepEqual(errors, []);
+});
+
 test('all strokes share a readable ball, one spin arc and independent flight at 24px', async (t) => {
   const { page, errors } = await setup(t);
   const result = await page.evaluate(async () => {

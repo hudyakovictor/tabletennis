@@ -6,7 +6,7 @@
 
 В папке source/ лежат только исходники; готовый HTML живёт только в play/.
 """
-import base64, re, pathlib, hashlib, sys, glob
+import base64, re, pathlib, hashlib, sys
 
 SOURCE_DIR = pathlib.Path(__file__).resolve().parent
 REPO = SOURCE_DIR.parent
@@ -14,7 +14,7 @@ root = SOURCE_DIR / 'src'
 html = (root/'index.tpl.html').read_text()
 html = html.replace('<!--__PRELOADER__-->', (root/'ui'/'preloader.html').read_text())
 def b64(p): return 'data:font/woff2;base64,' + base64.b64encode((root/p).read_bytes()).decode()
-CSS_ORDER = ['css/base.css','css/screens_hub.css','css/screens_battle.css','css/screens_meta.css','css/screens_misc.css','css/match_hud.css']
+CSS_ORDER = ['css/base.css','css/screens_hub.css','css/screens_battle.css','css/screens_meta.css','css/screens_misc.css','css/match_hud.css','css/academy.css']
 css = '\n'.join((root/f).read_text() for f in CSS_ORDER)
 for k,f in {'__UNB900__':'unb900.woff2','__UNB600__':'unb600.woff2','__MAN600__':'man600.woff2','__MAN800__':'man800.woff2'}.items():
     css = css.replace(k, b64(f))
@@ -22,7 +22,8 @@ import glob
 av = {pathlib.Path(f).stem: 'data:image/webp;base64,'+base64.b64encode(open(f,'rb').read()).decode() for f in sorted(glob.glob(str(root/'av'/'*.webp')))}
 import json
 avjs = 'const AVATARS = ' + json.dumps(av) + ';\n'
-ill = {pathlib.Path(f).stem: 'data:image/webp;base64,'+base64.b64encode(open(f,'rb').read()).decode() for f in sorted(glob.glob(str(root/'ill'/'*.webp')))}
+illustrations = [root/'ill'/'pass_hero.webp', *sorted((root/'ill').glob('shop_*.webp'))]
+ill = {f.stem: 'data:image/webp;base64,'+base64.b64encode(f.read_bytes()).decode() for f in illustrations}
 illjs = 'const ILL = ' + json.dumps(ill) + ';\n'
 # Порядок = слои архитектуры (см. docs/ARCHITECTURE.ru.md): сначала ядро и
 # данные, потом UI-примитивы и сервисы, экраны — последними, boot в конце.

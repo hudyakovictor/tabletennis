@@ -22,19 +22,29 @@ const UNLOCK_MS = { wood: 30 * 60 * 1000, silver: 3 * 3600 * 1000, gold: 8 * 360
 Router.def('hub', {
   mood: 'arena',
   render() {
-    const qr = questReady();
+    const qr = questReady(), left = (S.freeAt || 0) - Date.now();
+    const label = (tag, key) => `<${tag} data-l10n="${key}">${t(key)}</${tag}>`;
     return `${UI.hud()}
     <div class="hub-content scroll">
-    <div class="hero"></div>
-    <div class="playzone">
-      <div class="play-grid">
-        <button class="b3 modebtn mode-free rise" style="--d:2" data-modebtn="free" data-press><span class="mb-i" aria-hidden="true"><img src="${ILL['ic-free']}" alt="" width="120" height="120"></span><span class="mb-t"><b>${t('mode.free')}</b></span></button>
-        <button class="b3 modebtn mode-ranked rise" style="--d:3" data-modebtn="ranked" data-press><span class="mb-i" aria-hidden="true"><img src="${ILL['ic-ranked']}" alt="" width="120" height="120"></span><span class="mb-t"><b>${t('mode.ranked')}</b></span></button>
-        <button class="b3 modebtn mode-practice rise" style="--d:4" data-modebtn="practice" data-press><span class="mb-i" aria-hidden="true"><img src="${ILL['ic-practice']}" alt="" width="120" height="120"></span><span class="mb-t"><b>${t('mode.practice')}</b></span></button>
+    <header class="club-mast">
+      <div class="club-brand"><i aria-hidden="true"></i>${label('span', 'hub.gameName')}</div>
+      ${label('h1', 'hub.matchDesk')}
+    </header>
+    <div class="club-deck">
+      <label class="club-level">${label('span', 'diff.botLevel')}<select data-difficulty>${DIFFS.map(d => `<option value="${d.id}" data-l10n="${d.tk}" ${d.id === S.diff ? 'selected' : ''}>${t(d.tk)}</option>`).join('')}</select></label>
+      <button class="club-primary" data-modebtn="ranked" data-press>
+        <span class="club-primary-copy">${label('small', 'hub.singles')}${label('b', 'mode.ranked')}<span data-match-rules>${t('hub.rules', { n: TARGET.ranked })}</span></span>
+        <svg class="club-route" viewBox="0 0 140 100" fill="none" aria-hidden="true"><path d="M-18 105L50 30l66 59 36-42M-6 113l56-63m20 15l32-35m10 39l22-24"/><path d="M32 79Q84-4 115 21" stroke-dasharray="3 5"/><circle cx="117" cy="22" r="5"/></svg>
+        <span class="club-go" aria-hidden="true">${Art.icon('play', { fill: 'currentColor' })}</span>
+      </button>
+      <div class="club-modes">
+        <button data-modebtn="free" data-press>${Art.icon('paddle', { fill: 'none' })}<span>${label('b','mode.free')}${label('small','hub.warmup')}</span></button>
+        <button data-modebtn="practice" data-press>${Art.icon('target', { fill: 'none' })}<span>${label('b','mode.practice')}${label('small','hub.drills')}</span></button>
       </div>
-      <div class="grid-row2">
-        <button class="b3 modebtn mode-quest sec rise" style="--d:5" data-act="quests" data-press>${qr ? `<span class="dot">${qr}</span>` : ''}<span class="mb-i" aria-hidden="true"><img src="${ILL['ic-quests']}" alt="" width="120" height="120"></span><span class="mb-t"><b>${t('hub.quests')}</b></span></button>
-        <button class="b3 modebtn mode-gift sec rise ${(S.freeAt || 0) <= Date.now() ? 'ready' : ''}" style="--d:6" data-act="gifts" data-press data-gift-status="${giftStatus((S.freeAt || 0) - Date.now())}"><span class="mb-i" aria-hidden="true"><img src="${ILL['ic-gift']}" alt="" width="120" height="120"></span><span class="mb-t"><b>${t('hub.gift')}</b></span></button>
+      <div class="club-tools">
+        <button data-act="quests" data-press>${Art.icon('quest', { fill: 'none' })}${label('span', 'hub.quests')}<i data-quests-ready ${qr ? '' : 'hidden'}>${qr}</i></button>
+        <button data-act="gifts" data-press title="${giftStatus(left)}">${Art.icon('gift', { fill: 'none' })}${label('span', 'hub.gift')}<i data-gift-ready ${left > 0 ? 'hidden' : ''}>+40</i></button>
+        <button data-act="online" data-press>${Art.icon('users', { fill: 'none' })}${label('span', 'hub.invitePlay')}</button>
       </div>
     </div>
     </div>`;
@@ -61,23 +71,41 @@ Router.def('hub', {
       </button>
     </div>`;
   },
-  /* Панель подарка: ежедневный бонус + все сундуки одним списком */
-  giftsSheet(btn) {
+  settleChests(now = Date.now()) {
+    let changed = false;
+    for (const c of S.chests) if (c?.state === 'unlocking' && Number.isFinite(c.endsAt) && c.endsAt <= now) {
+      c.state = 'ready'; delete c.endsAt; changed = true;
+    }
+    if (changed) save();
+  },
+  giftsSheet() {
+    this.settleChests();
     const left = (S.freeAt || 0) - Date.now();
     const chestRows = S.chests.map((c, i) => {
       if (!c) return `<div class="gf-row dim"><span class="gf-art">${Art.chest('wood', 34, { ghost: true })}</span><span class="gf-t">${t('hub.slotEmptyHint')}</span></div>`;
-      const C = Art.CHEST[c.kind];
-      const st = c.state === 'ready' ? `<button class="b3 green sm" data-gchest="${i}">${t('common.open')}</button>`
-        : c.state === 'unlocking' ? `<span class="chip num" data-ends="${c.endsAt}">${fmtLeft(c.endsAt - Date.now())}</span>`
-        : `<span class="chip">${Art.chestName(c.kind)}</span>`;
-      return `<div class="gf-row"><span class="gf-art">${Art.chest(c.kind, 40)}</span><span class="gf-t"><b>${Art.chestName(c.kind)} ${t('chest.word')}</b><small>${c.state === 'ready' ? t('chest.ready') : c.state === 'unlocking' ? t('chest.unlocking') : t('chest.queued')}</small></span>${st}</div>`;
+      return `<div class="gf-row"><span class="gf-art">${Art.chest(c.kind, 40)}</span><span class="gf-t"><b>${Art.chestName(c.kind)} ${t('chest.word')}</b><small data-chest-state="${i}"></small></span><button class="b3 dark sm" data-gchest="${i}"></button></div>`;
     }).join('');
     Sheet.open(`<div class="h1" style="margin:4px 4px 14px">${t('hub.giftsTitle')}</div>
       <div class="pnl gf-gift"><span class="gf-art big">${Art.icon('gift', { c: '#FFE9B0' })}</span>
-        <span class="gf-t"><b>${t('hub.dailyGift')}</b><small>${left > 0 ? t('hub.giftIn', { time: fmtLeft(left) }) : t('hub.giftReady')}</small></span>
+        <span class="gf-t"><b>${t('hub.dailyGift')}</b><small data-gift-hint></small></span>
         <button class="b3 ${left > 0 ? 'dark' : 'cyan'} sm" data-gift="1" ${left > 0 ? 'disabled' : ''}>${left > 0 ? t('hub.giftRefresh', { time: fmtLeft(left) }) : t('common.claim')}</button></div>
       <div class="pnl" style="margin-top:10px;display:grid;gap:10px">${chestRows}</div>`, {
       onOpen: (w) => {
+        const gift = w.querySelector('[data-gift]'), hint = w.querySelector('[data-gift-hint]');
+        const refresh = () => {
+          const now = Date.now(), left = (S.freeAt || 0) - now;
+          this.settleChests(now);
+          gift.disabled = left > 0; gift.textContent = t(left > 0 ? 'hub.giftRefresh' : 'common.claim', { time: fmtLeft(left) });
+          hint.textContent = left > 0 ? t('hub.giftIn', { time: fmtLeft(left) }) : t('hub.giftReady');
+          for (const b of w.querySelectorAll('[data-gchest]')) {
+            const c = S.chests[+b.dataset.gchest]; if (!c) continue;
+            const locked = c.state === 'locked', ready = c.state === 'ready';
+            b.disabled = locked && S.chests.some(x => x?.state === 'unlocking');
+            b.textContent = ready ? t('common.open') : locked ? t('hub.startUnlock') : fmtLeft(c.endsAt - now);
+            w.querySelector(`[data-chest-state="${b.dataset.gchest}"]`).textContent = ready ? t('chest.ready') : locked && !b.disabled ? fmtLeft(UNLOCK_MS[c.kind] || UNLOCK_MS.silver) : t(locked ? 'chest.queued' : 'chest.unlocking');
+          }
+        };
+        refresh(); const timer = setInterval(refresh, 1000);
         w.addEventListener('click', (e) => {
           const g = e.target.closest('[data-gift]');
           if (g && Date.now() >= (S.freeAt || 0)) {
@@ -87,19 +115,14 @@ Router.def('hub', {
             Sheet.close(); return;
           }
           const ch = e.target.closest('[data-gchest]');
-          if (ch) { Sheet.close(); Router.go('chest', { data: { kind: S.chests[+ch.dataset.gchest].kind, slot: +ch.dataset.gchest } }); }
+          if (ch && !Router.busy) { this.chestTap(+ch.dataset.gchest); if (Sheet.cur === w) refresh(); }
         });
+        return () => clearInterval(timer);
       }
     });
   },
-  slot(c, i) {
-    if (!c) return `<div class="slot empty rise" style="--d:${4 + i}"><span>${t('chest.slotEmpty')}</span></div>`;
-    const C = Art.CHEST[c.kind];
-    if (c.state === 'ready') return `<button class="slot ready rar ${C.rar} beam rise" style="--d:${4 + i}" data-chest="${i}" data-press><span class="sc">${Art.chest(c.kind, 58)}</span><b class="open">${t('common.open')}</b></button>`;
-    if (c.state === 'unlocking') return `<button class="slot unl rise" style="--d:${4 + i}" data-chest="${i}" data-press><span class="sc">${Art.chest(c.kind, 50)}</span><b class="num" data-ends="${c.endsAt}">${fmtLeft(c.endsAt - Date.now())}</b><span class="skip">${Art.gem(14)}18</span></button>`;
-    return `<button class="slot lock rise" style="--d:${4 + i}" data-chest="${i}" data-press><span class="sc">${Art.chest(c.kind, 50)}</span><b>${Art.chestName(c.kind)}</b><span class="skip">${Art.icon('clock', { c: '#9BE8FF', sw: 2.6 })}${fmtLeft(UNLOCK_MS[c.kind] || UNLOCK_MS.silver)}</span></button>`;
-  },
   mount(el, data) {
+    this.settleChests();
     UI.bindHud(el);
     if (data && data.preloader) {
       el.classList.add('intro-entry');
@@ -114,15 +137,16 @@ Router.def('hub', {
     GameHost.ensure(); GameHost.send('quiet', { on: true }); GameHost.send('lobby'); GameHost.show(true, 'lobby');
     // таймеры: слоты сундуков + кулдаун подарка
     const timer = setInterval(() => {
-      $$('[data-ends]', el).forEach((b) => (b.textContent = fmtLeft(+b.dataset.ends - Date.now())));
-      const giftBtn = el.querySelector('[data-gift-status]');
-      if (giftBtn) {
-        const left = (S.freeAt || 0) - Date.now();
-        giftBtn.classList.toggle('ready', left <= 0);
-        giftBtn.dataset.giftStatus = giftStatus(left);
-      }
+      this.settleChests();
+      const left = (S.freeAt || 0) - Date.now(), qr = questReady();
+      const gift = el.querySelector('[data-gift-ready]'), quest = el.querySelector('[data-quests-ready]');
+      gift.hidden = left > 0; gift.parentElement.title = giftStatus(left);
+      quest.hidden = !qr; if (quest.textContent !== String(qr)) quest.textContent = qr;
       UI.refreshNotifications();
     }, 1000);
+    const level = el.querySelector('[data-difficulty]');
+    const changeLevel = () => { S.diff = diffOf(level.value).id; save(); haptic('select'); };
+    level.addEventListener('change', changeLevel);
     const click = (e) => {
       /* Router.go при busy молча возвращается: тап по плитке во время перехода
        * splash → hub терялся без всякого ответа. Ждём освобождения и повторяем. */
@@ -141,25 +165,17 @@ Router.def('hub', {
       const a = e.target.closest('[data-act],[data-modebtn],[data-chest],[data-f]'); if (!a) return;
       const mb = a.dataset.modebtn;
       if (mb) {
-        const p = FX.pt(a); FX.burst(p.x, p.y, { count: 24, speed: 9 }); haptic('heavy');
         TGX.fullscreen(true);          // иммерсивный режим запрашиваем из жеста — так требует клиент
         MODE = MODES.find((m) => m.id === mb) || MODE;
-        if (mb === 'free') {
-          /* Свободная игра стартует сразу: без радара и VS — только спарринг
-           * без счёта и без последствий для рейтинга. */
+        if (mb === 'ranked' || mb === 'free') {
           BATTLE = { opp: pick(MM_POOL[leagueOf(S.rating).id] || MM_POOL.bronze) };
           goRoute('match');
-          return;
-        }
-        if (mb === 'practice') goRoute('train', { data: { then: 'hub' } });
-        else if (mb === 'career') goRoute('profile');
-        else if (mb === 'ranked') goRoute('match');
-        else goRoute('match');
+        } else if (mb === 'practice') goRoute('train', { data: { then: 'hub' } });
         return;
       }
-      if (a.dataset.chest !== undefined) return this.chestTap(+a.dataset.chest, a);
       if (a.dataset.f !== undefined) return this.friendsSheet();
       const k = a.dataset.act;
+      if (k === 'online') { TGX.fullscreen(true); goRoute('online'); }
       if (k === 'play') {
         const p = FX.pt(a); FX.burst(p.x, p.y, { count: 30, speed: 11 }); haptic('heavy');
         TGX.fullscreen(true);
@@ -178,51 +194,47 @@ Router.def('hub', {
       if (k === 'gifts') this.giftsSheet(a);
     };
     el.addEventListener('click', click);
-    return () => { alive = false; timers.forEach(clearTimeout); clearInterval(timer); el.removeEventListener('click', click); this.el = null; GameHost.show(false); };
+    return () => { alive = false; timers.forEach(clearTimeout); clearInterval(timer); el.removeEventListener('click', click); level.removeEventListener('change', changeLevel); this.el = null; GameHost.show(false); };
   },
   leave() { Preloader.cancel(); },
   refreshLocale(el) {
     UI.refreshHud(el); UI.localize(el);
-    /* Три режима — только заголовок: описаний у них больше нет. */
-    const labels = { free: 'mode.free', ranked: 'mode.ranked', practice: 'mode.practice' };
-    $$('[data-modebtn]', el).forEach((button) => { const key = labels[button.dataset.modebtn]; if (!key) return; button.querySelector('.mb-t b').textContent = t(key); });
-    // Вторичные карточки живут на data-act, а не на data-modebtn, поэтому их
-    // заголовки переводим отдельно — иначе при смене языка они остаются старыми.
-    const qb = el.querySelector('[data-act="quests"] .mb-t b'), gb = el.querySelector('[data-act="gifts"] .mb-t b');
-    if (qb) qb.textContent = t('hub.quests');
-    if (gb) gb.textContent = t('hub.gift');
-    const left = (S.freeAt || 0) - Date.now(), gift = el.querySelector('#freeT');
-    if (gift) { gift.textContent = giftStatus(left); const btn = gift.closest('.modebtn'); if (btn) btn.classList.toggle('ready', left <= 0); }
-    const qr = questReady(), quest = el.querySelector('#questSub');
-    if (quest) quest.textContent = qr ? t('hub.questsReady', { n: qr }) : t('hub.questsSub');
-    const meta = el.querySelector('.zh-meta');
-    if (meta) {
-      const L = leagueOf(S.rating), text = `${leagueName(L)} · ${fmt(S.rating)}`;
-      meta.setAttribute('aria-label', `${text} — ${t('hub.career')}`);
-      const tspan = meta.querySelector('.zm-t'); if (tspan) tspan.textContent = text;
-    }
+    el.querySelector('[data-match-rules]').textContent = t('hub.rules', { n: TARGET.ranked });
+    el.querySelector('[data-act=gifts]').title = giftStatus((S.freeAt || 0) - Date.now());
+    el.querySelector('[data-difficulty]').value = S.diff;
   },
-  chestTap(i, btn) {
+  chestTap(i) {
+    this.settleChests();
     const c = S.chests[i]; if (!c) return;
     if (c.state === 'ready') { Router.go('chest', { data: { kind: c.kind, slot: i } }); return; }
     if (c.state === 'unlocking') {
       Sheet.open(`<div class="chest-sheet"><div class="cs-art">${Art.chest(c.kind, 150)}</div><div class="h1">${Art.chestName(c.kind)} ${t('chest.word')}</div>
         <p class="mut">${t('chest.opensIn')} <b class="num" data-ends="${c.endsAt}">${fmtLeft(c.endsAt - Date.now())}</b></p>
-        <div class="cs-loot"><span>${Art.coin(28)}<b>240–320</b></span><span>${Art.gem(26)}<b>4–8</b></span><span>${Art.icon('paddle', { c: '#D9C6FF' })}<b>${t('chest.rareCard')}</b></span></div>
         <button class="b3 cyan block" data-act="skip"><span class="shine"></span>${t('chest.openNow')} · ${Art.gem(22)} 18</button></div>`, {
-        onOpen: (w) => w.querySelector('[data-act=skip]').addEventListener('click', (e) => { if (!Wallet.spend('gems', 18, FX.pt(e.currentTarget))) return; c.state = 'ready'; save(); Sheet.close(); setTimeout(() => Router.go('chest', { data: { kind: c.kind, slot: i } }), 350); })
+        onOpen: w => {
+          const skip = w.querySelector('[data-act=skip]'), clock = w.querySelector('[data-ends]');
+          const timer = setInterval(() => {
+            this.settleChests(); clock.textContent = fmtLeft(c.endsAt - Date.now());
+            if (c.state === 'ready') { clearInterval(timer); clock.textContent = t('chest.ready'); skip.textContent = t('common.open'); }
+          }, 1000);
+          skip.addEventListener('click', () => {
+            if (Router.busy || S.chests[i] !== c) return;
+            this.settleChests();
+            if (c.state !== 'ready' && !Wallet.spend('gems', 18, FX.pt(skip))) return;
+            c.state = 'ready'; delete c.endsAt; save(); this.chestTap(i);
+          });
+          return () => clearInterval(timer);
+        }
       });
       return;
     }
     // 'locked': тап ЗАПУСКАЕТ открытие, если очередь свободна. Занята — честно объясняем.
     if (S.chests.some((x) => x && x.state === 'unlocking')) {
       toast(t('hub.chestWaitFirst'), 'clock');
-      btn.animate([{ transform: 'translateX(0)' }, { transform: 'translateX(-6px)' }, { transform: 'translateX(6px)' }, { transform: 'translateX(0)' }], { duration: 260 });
       Sfx.error(); return;
     }
     const ms = UNLOCK_MS[c.kind] || UNLOCK_MS.silver;
     c.state = 'unlocking'; c.endsAt = Date.now() + ms; save();
-    btn.outerHTML = this.slot(c, i);   // подменяем слот прямо на месте — он начинает считать
     toast(t('chest.opensInToast', { name: Art.chestName(c.kind) + ' ' + t('chest.word'), time: fmtLeft(ms) }), 'clock');
     haptic('medium');
   },

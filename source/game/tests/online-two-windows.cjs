@@ -75,11 +75,11 @@ async function frameOf(page) {
   try {
     browsers.push(await launch()); browsers.push(await launch());
     const a = await mk(0, `http://localhost:${PORT}/`);
-    await a.waitForSelector('[data-modebtn="ranked"]', { timeout: 40000 });
+    await a.waitForSelector('[data-act="online"]', { timeout: 40000 });
     check('адрес реле берётся с той же страницы', /\/api\/relay$/.test(await a.evaluate(() => GameHost.relayUrl())),
       await a.evaluate(() => GameHost.relayUrl()));
 
-    await clickSel(a, '[data-modebtn="ranked"]');
+    await clickSel(a, '[data-act="online"]');
     await a.waitForSelector('[data-act="create"]', { timeout: 20000 });
     check('плитка «Онлайн» ведёт в лобби', await a.evaluate(() => String(Router.cur)) === 'online');
     check('в простаивающем лобби нет «связь потеряна»',
@@ -96,9 +96,8 @@ async function frameOf(page) {
     // Software WebGL in CI can take longer than a fixed seven-second sleep.
     await Promise.all([a, b].map((p) => p.waitForFunction(() => Net.st === 'match', { timeout: 60000 })));
     await sleep(1200);
-    check('хост и гость в матче',
-      (await lobbyText(a)).includes('хост') && (await lobbyText(b)).includes('гость'),
-      (await lobbyText(a)) + ' || ' + (await lobbyText(b)));
+    const roles = await Promise.all([a,b].map(p => p.$eval('.net-live .net-meta', el => el.textContent)));
+    check('хост и гость в матче', roles[0].includes('хост') && roles[1].includes('гость'), roles.join(' / '));
 
     const fa = await frameOf(a), fb = await frameOf(b);
     /* ловим реальный трафик: сколько state отправил хост и сколько дошло до гостя */
@@ -117,7 +116,7 @@ async function frameOf(page) {
     const roll = (f) => f.evaluate(() => {
       const g = window.__game, n = g.network;
       return { inMatch: n.isInMatch, side: n.side, connected: n.connected, score: g.score.slice(),
-        server: g.server, hud: !!document.documentElement.classList.contains('tt-online'), z: Math.round(g.ball.p.z * 100) / 100,
+        server: g.server, z: Math.round(g.ball.p.z * 100) / 100,
         sentAt: n._lastStateT || 0, sentIn: n._lastInputT || 0, buf: (n._interpBuf || []).length };
     });
     const [ra, rb] = await Promise.all([roll(fa), roll(fb)]);
@@ -126,12 +125,13 @@ async function frameOf(page) {
     check('роли зеркальные', ra.side === -rb.side, `side ${ra.side}/${rb.side}`);
     check('счёт не расходится', ra.score.join(':') === rb.score.slice().reverse().join(':'),
       `${ra.score} против ${rb.score} (у гостя перевёрнут)`);
-    check('табло движка включено у обоих', ra.hud && rb.hud);
-    const liveHud = await fa.evaluate(() => {
-      const score = document.querySelector('#score').getBoundingClientRect();
-      return { right: score.right, width: score.width, names: [...document.querySelectorAll('#score .sb-nm')].map((e) => e.textContent),
-        server: document.querySelector('#score .serve-dot.on')?.dataset.label };
-    });
+    const boards = await Promise.all([a,b].map(p => p.$eval('.net-hud-slot .match-hud', el => {
+      const box = el.getBoundingClientRect();
+      return { right: box.right, width: box.width, visible: !el.hidden && box.height > 0,
+        identities: [...el.querySelectorAll('.match-hud-name')].map(n => n.textContent).join('/') === [S.name, t('hud.far')].join('/'),
+        server: el.querySelector('.match-hud-serve:not([hidden])')?.title };
+    })));
+    check('табло приложения видно у обоих', boards.every(h => h.visible)); const [liveHud] = boards;
     const actions = await a.evaluate(() => {
       const status = document.querySelector('.screen.current .net-live'), box = status.getBoundingClientRect();
       const button = status.querySelector('[data-act=exit]');
@@ -139,10 +139,10 @@ async function frameOf(page) {
         hudVisible: getComputedStyle(document.querySelector('.screen.current .hud')).display !== 'none' };
     });
     check('компактный счёт слева и статус справа не перекрываются',
-      liveHud.width <= 204 && liveHud.right < actions.left && actions.right <= 390 && !actions.hudVisible,
+      liveHud.width <= 280 && liveHud.right < actions.left && actions.right <= 390 && !actions.hudVisible,
       JSON.stringify({ liveHud, actions }));
     check('онлайн показывает участников и подачу, а не сложность бота',
-      liveHud.names.join('/') === 'Ты/Соперник' && liveHud.server === 'Подача');
+      boards.every(h => h.identities && h.server === 'Подача'));
     check('кнопка выхода доступна во время матча', actions.pointerEvents === 'auto');
     /* гость может и сам разыграть очко — хост обязан это поправить своим point */
     await sleep(4000);
@@ -154,8 +154,8 @@ async function frameOf(page) {
       const g = window.__game; g.paused = true; g.score = [2, 1]; g.server = -1; g.ui.syncScore();
       g.network._send({ type: 'point', who: 1, score: [2, 1], server: -1 });
     });
-    await fb.waitForFunction(() => document.querySelector('#ptsA').textContent === '1' &&
-      document.querySelector('#ptsB').textContent === '2' && document.querySelector('#servA').classList.contains('on'), { timeout: 20000 });
+    await b.waitForFunction(() => [...document.querySelectorAll('.net-hud-slot .match-hud-score')].map(n => n.textContent).join(':') === '1:2' &&
+      !!document.querySelector('.net-hud-slot [data-side="1"] .match-hud-serve:not([hidden])'), { timeout: 20000 });
     check('гость видит обновлённые счёт и подачу хоста', true);
     const result = await b.evaluate(() => {
       const online = Router.screens.online;

@@ -7,10 +7,8 @@
  *    attract                    slow orbit over an idle table (menus, VS)
  *    prematch {dur}             fly from the orbit into the playing camera
  *    match {diff,target,free,sessionKind} start a match (free — no score, endless)
- *    train {requestId,mode,lessonId,stroke,target,progress} academy/practice
- *    trainAction {actionId,requestId,sessionId,action,answer?,value?}
- *    previewOpen {requestId,trainRequestId,sessionId,attemptId,source,...}
- *    previewClose {requestId} | previewCommand {requestId,command,value}
+ *    train {requestId,mode:'stroke',strokeId} one playable drill
+ *    trainAction {actionId,requestId,sessionId,action:'retry'|'finish'|'resume'}
  *    pause / resume / quit
  *    outro                      victory orbit after the last point
  *    replay / skipReplay        best rally of the match
@@ -25,9 +23,8 @@
  *    lobbyFrame {requestId,x,y,diameter,phase,handoff,progress} until handoff
  *    lobbyHit {requestId,side,first:true} first incoming paddle contact
  *    ready {calibrationRegistry,calibration}, calibration, settings, slowmo,
- *    state, point, hit, serve, matchEnd, train, trainDone, attempt,
+ *    state, point, hit, serve, matchEnd, train, trainingProgress, trainDone, attempt,
  *    trainActionAck {actionId,requestId,sessionId,accepted}
- *    preview {requestId,active,paused,...} including direct close/Esc
  *    shot, shotresult, shoterror, autoHint, awake, paused, replayEnd, haptic,
  *    net {st, room, side, latency, msg}  — статусы онлайн-лобби
  * ===================================================================== */
@@ -237,29 +234,21 @@
       if (v && !hostCmd && document.visibilityState === 'visible') return undefined;
       const was = !!this.paused; const r = orig(v);
       if (was !== !!this.paused) post('paused', { v: !!this.paused, host: hostCmd,
-        ...(this.training ? { requestId: this.training.options.requestId, sessionId: this.training.sessionId } : {}) });
+        ...(this.training ? { requestId: this.training.requestId, sessionId: this.training.sessionId } : {}) });
       return r;
     });
     const hostPause = (v) => { hostCmd = true; try {
       if (g.lobbyScene?.active) g.lobbyScene.paused = !!v;
       g.setPaused(v);
     } finally { hostCmd = false; } };
-    const applyTrainingAction = (m, skip = false) => {
-      const fresh = Number.isSafeInteger(m.actionId) && m.actionId > trainActionId;
-      if (fresh) trainActionId = m.actionId;
+    const applyTrainingAction = (m) => {
       const trainer = g.training;
       let accepted = false;
-      if (fresh && !g._ttContextLost && trainer && !trainer.finished && !g.preview?.active &&
-          m.requestId === trainRequestId && m.requestId === trainer.sessionId) {
-        accepted = trainer.action(m.action, m.answer ?? m.value) === true;
-        if (accepted) {
-          g.sessionKind = trainer.state === 'result' ? 'practice' : 'practice';
-          refreshGameCalibrationPolicy(g, '_policy'); publishCalibration();
-          if (!skip && !trainer.finished &&
-              ['start', 'retry', 'next', 'stroke', 'target'].includes(m.action)) {
-            wake(); hostPause(false);
-          }
-        }
+      if (!g._ttContextLost && trainer && trainer.phase !== 'done' && !g.preview?.active && m.requestId === trainRequestId &&
+          m.sessionId === trainer.sessionId && Number.isSafeInteger(m.actionId) && m.actionId > trainActionId) {
+        trainActionId = m.actionId;
+        accepted = m.type === 'trainAction' && ['retry', 'resume', 'finish'].includes(m.action) && trainer.action(m.action) === true;
+        if (accepted && m.action !== 'finish') { wake(); hostPause(false); }
       }
       post('trainActionAck', { actionId: m.actionId ?? null, requestId: m.requestId ?? null,
         sessionId: m.sessionId ?? null, accepted });
@@ -281,35 +270,10 @@
           ai: g.ai && g.ai.telemetry ? g.ai.telemetry() : null,
           hasReplay: !!(g.moments && g.moments.best) });
       };
-    const lastTrain = { key: '', stage: '' };
-      wrap(ui, 'trainSync', function (orig, t) {
-        if (lastTrain.stage !== t.state) {
-          lastTrain.stage = t.state;
-          refreshGameCalibrationPolicy(g, '_policy'); publishCalibration();
-        }
-        const r = orig(t);
-        const key = [t.sessionId, t.revision, ET.lang(), ui.inputMode, t.msg, t.attempts > 0].join('|');
-        if (key !== lastTrain.key) {
-          lastTrain.key = key;
-          post('train', Object.assign(t.snapshot(), { requestId: t.sessionId, sessionId: t.sessionId, mode: t.mode }));
-        }
-        return r;
-      });
-      ui.trainProgress = t => post('trainingProgress', { requestId: t.sessionId, sessionId: t.sessionId,
-        mode: t.mode, id: t.strokeId, profile: t.progress, stage: t.state,
-        attempts: t.attempts, correct: t.passed ? 1 : 0, practicePassed: t.passed, quizPassed: false,
-        validated: false });
-      wrap(ui, 'trainDone', function (orig, t) {
-        const r = orig(t); post('trainDone', Object.assign(t.snapshot(), { requestId: t.sessionId, sessionId: t.sessionId, mode: t.mode })); return r;
-      });
-      wrap(ui, 'trainHide', function (orig) { return orig(); });
+      ui.trainSync = trainer => post('train', trainer.snapshot());
+      ui.trainProgress = trainer => post('trainingProgress', trainer.snapshot());
+      ui.trainDone = trainer => post('trainDone', trainer.snapshot());
     }
-    // the coach sentence changes with the game state (toss, ball held…): resync each frame cheaply
-    wrap(g, 'update', function (orig, dt) {
-      const r = orig(dt);
-      if (this.training && ui && ui.trainSync) ui.trainSync(this.training);
-      return r;
-    });
 
     /* ------------------------ zone telemetry ------------------------ *
      * One record per real attempt (a press on an incoming ball or on the
@@ -503,8 +467,8 @@ const showTip = (text) => { if (text) tip = { text, until: g.time + 4.6 }; };
     if (glCanvas) glCanvas.addEventListener('webglcontextlost', (e) => {
       e.preventDefault(); if (g._ttContextLost) return;
       const trainer = g.training;
-      const recovery = { state: stateName(g.state), lobby, training: trainer ? trainer.state : null,
-        requestId: trainer?.sessionId, sessionId: trainer?.sessionId,
+      const recovery = { state: stateName(g.state), lobby, training: trainer?.phase || null,
+        requestId: trainer?.requestId, sessionId: trainer?.sessionId,
         inMatch: !lobby && !trainer && [GS.SERVE_READY, GS.SERVE_TOSS, GS.RALLY, GS.POINT].includes(g.state),
         score: (g.score || [0, 0]).slice(), server: g.server, resume: g.captureMatchResume?.() };
       g._ttSleeping = true; g._ttContextLost = true;
@@ -661,7 +625,11 @@ const showTip = (text) => { if (text) tip = { text, until: g.time + 4.6 }; };
       const m = e.data;
       if (e.source !== window.parent || !m || m.__tt !== 1) return;
       if (g._ttContextLost && !['trainAction', 'skipStep'].includes(m.type)) return;
-      if (m.type === 'train' && (!Number.isSafeInteger(m.requestId) || m.requestId <= trainRequestId)) return;
+      if (['previewOpen', 'previewCommand', 'previewClose'].includes(m.type)) return;
+      if (m.type === 'train') {
+        if (!Number.isSafeInteger(m.requestId) || m.requestId <= trainRequestId) return;
+        if (m.mode !== 'stroke' || !findStroke(m.strokeId)) { post('trainError', { requestId:m.requestId }); return; }
+      }
       if (m.type === 'lobby' && m.intro === true && !Number.isSafeInteger(m.requestId)) return;
       // only commands that need a visible, running arena wake it; 'attract'/'quit' just set the scene
       // behind a hidden layer (menus, matchmaking) and must not restart full-rate rendering there
@@ -728,19 +696,20 @@ const showTip = (text) => { if (text) tip = { text, until: g.time + 4.6 }; };
           g.cancelPendingCapture();
           if (g.preview?.active) g.preview.close(false);
           leaveLobby();
-          g.sessionKind = m.sessionKind === 'check' || m.resume && m.resume.stage === 'check' ? 'check' : 'practice';
+          g.sessionKind = 'practice';
           g.inspectSlowmoRequested = false; g.inspectSlowmo = false;
           refreshGameCalibrationPolicy(g, '_policy');
           g.audio.init(); g.audio.resume();
-          g.startTraining(m);
+          setCine(null); hostPause(false); g.startTraining(m);
           refreshGameCalibrationPolicy(g); publishCalibration();
-          if (cine.mode === 'attract') setCine('prematch', 1.2);
           break;
         case 'trainAction':
           applyTrainingAction(m);
           break;
         case 'inputMode': if (ui && ui.setInputMode) ui.setInputMode(m.pointerType); break;
-        case 'pause': hostPause(true); break;
+        case 'pause':
+          if (m.requestId !== undefined && (m.requestId !== g.training?.requestId || m.sessionId !== undefined && m.sessionId !== g.training?.sessionId)) break;
+          hostPause(true); break;
         case 'resume': if (!g.training && !g.preview?.active) hostPause(false); break;
         case 'quit':
           g.cancelPendingCapture();
@@ -750,7 +719,7 @@ const showTip = (text) => { if (text) tip = { text, until: g.time + 4.6 }; };
         case 'live': cine.mode = null; break;
         case 'replay': if (!g.playBestMoments()) post('replayEnd', {}); break;
         case 'skipReplay': g.skipReplay(); break;
-        case 'skipStep': applyTrainingAction(m, true); break;
+        case 'skipStep': applyTrainingAction(m); break;
         case 'hint':
           autoHint = false; g.hintRequested = !!m.on;
           refreshGameCalibrationPolicy(g, '_policy'); g.training?.refreshHelp?.(); publishCalibration(); break;
@@ -786,7 +755,6 @@ const showTip = (text) => { if (text) tip = { text, until: g.time + 4.6 }; };
           break;
         case 'locale': if (typeof ET !== 'undefined') {
           ET.set(m.lang); applyStaticTexts(); post('trainingCatalog', { catalog: trainingCatalog() });
-          if (g.training) { g.training.localize(); g.training.sync(); }
           g.preview?.localize();
         } break;
         case 'cal': {
@@ -801,8 +769,7 @@ const showTip = (text) => { if (text) tip = { text, until: g.time + 4.6 }; };
     post('ready', { rules: Object.assign({}, MATCH_RULES), trainingCatalog: trainingCatalog(),
       strokeCatalog: typeof STROKES === 'undefined' ? [] : Object.values(STROKES).map(({ id, col }) => ({ id, col })),
       calibrationRegistry: CALIBRATION_REGISTRY, calibration: calibrationState(g),
-      calibrationPreferences: g.savedCalibrationPreferences || {},
-      steps: TRAIN_STROKES.map((s) => ({ id: s.id, title: ET('stroke.' + s.id, s.ru, s.en) })) });
+      calibrationPreferences: g.savedCalibrationPreferences || {} });
   };
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);

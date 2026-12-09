@@ -1,17 +1,13 @@
 Router.def('match', {
   full: true, mood: 'battle', game: true,
   render() {
-    const o = PEOPLE[BATTLE.opp]; const T = TARGET[MODE.id] || 11;
-    const free = MODE.id === 'free';
-    const text = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
     return `<div class="mx cine">
       <div class="mx-bars"><i></i><i></i></div>
       <div class="m-vig"></div>
       <div class="match-hud-slot"></div>
       <div class="match-actions pe">
-        ${UI.notificationButton('m-notifications')}
-        <button class="ib m-slowmo" data-act="slowmo" aria-label="${t('match.slowmo')}" title="${t('match.slowmo')}" aria-pressed="false">${Art.icon('clock', { c: 'currentColor', fill: 'none', sw: 2 })}<span>${t('match.slowmo')}</span></button>
         <button class="ib m-pause" data-act="pause" aria-label="${t('match.pause')}" title="${t('match.pause')}">${Art.icon('pause', { c: 'currentColor', fill: 'none', sw: 2.6 })}</button>
+        <button class="ib m-slowmo" data-act="slowmo" aria-label="${t('match.slowmo')}" title="${t('match.slowmo')}" aria-pressed="false" hidden>${Art.icon('clock', { c: 'currentColor', fill: 'none', sw: 2 })}<span>${t('match.slowmo')}</span></button>
       </div>
       <button class="ib m-diag-shot pe" data-act="diag-mark" ${GameHost.debug ? '' : 'hidden'} aria-label="${t('debug.mark')}"><span aria-hidden="true">●</span> ${t('debug.mark')}</button>
       ${devBtn()}
@@ -30,11 +26,7 @@ Router.def('match', {
     GameHost.ensure(); GameHost.show(true); GameHost.send('quiet', { on: true }); GameHost.send('mute', { on: !S.sfx });
     this.off = GameHost.on((m) => this.onMsg(m));
     el.querySelector('[data-act=pause]').addEventListener('click', () => this.pause());
-    el.querySelector('[data-act=notifications]').addEventListener('click', () => {
-      if (!this.st.live || this.st.over || Sheet.cur) return;
-      GameHost.send('pause'); UI.openNotifications({ readOnly: true }); this.watchSheets();
-    });
-    el.querySelector('[data-act=diag-mark]').addEventListener('click', diagnosticMarkFrame);
+    el.querySelector('[data-act=diag-mark]')?.addEventListener('click', diagnosticMarkFrame);
     /* The engine confirms the effective inspector state and mode restrictions. */
     const smBtn = el.querySelector('[data-act=slowmo]');
     smBtn.addEventListener('click', () => {
@@ -50,34 +42,37 @@ Router.def('match', {
     const button = this.el && this.el.querySelector('.m-slowmo'); if (!button) return;
     const inspector = GameHost.inspector;
     button.disabled = !GameHost.calibrationReady || !inspector?.allowed;
+    button.hidden = button.disabled;
     button.classList.toggle('on', !!inspector?.effective); button.setAttribute('aria-pressed', String(!!inspector?.effective));
   },
   hudOptions() {
     return { t, strokeCatalog: GameHost.strokeCatalog || [], names: this.identities,
-      reducedMotion: effectiveReducedMotion(), reason: REASON };
+      reducedMotion: effectiveReducedMotion(), serveCues: !!S.hint, pointCues: true, reason: REASON };
   },
   refreshLocale(el) {
     I18n.localizeDOM(el, this.render()); this.syncSlowmo();
     if (this.hudSnapshot) this.hud.update(this.hudSnapshot, this.hudOptions());
-    const title = el.querySelector('.m-final b');
-    if (title && this.result) title.textContent = t(this.result.win ? 'result.win' : 'result.lose');
     const replay = el.querySelector('.mx-replay .rec');
-    if (replay && this.result) replay.innerHTML = `<i></i>${t('match.replay', { n: this.result.stats.maxRally })}`;
+    if (replay && this.result) {
+      replay.innerHTML = `<i></i>${t('match.replay', { n: this.result.stats.maxRally })}`;
+      el.querySelector('.mx-replay [data-a=skip]').textContent = t('result.summary');
+    }
     return true;
   },
   later(fn, ms) { const t = setTimeout(() => this.alive && fn(), ms); this.timers.push(t); return t; },
   async intro() {
     const el = this.el, st = this.st, mx = el.querySelector('.mx');
     const valid = () => this.alive && this.st === st && !st.over;
-    GameHost.send('prematch', { dur: 0.3 });
-    for (let i = 0; i < 8; i++) { await sleep(40); if (!valid()) return; }
+    if (!effectiveReducedMotion()) {
+      GameHost.send('prematch', { dur: .24 });
+      await sleep(240); if (!valid()) return;
+    }
     /* Вход в матч без зрелищных задержек: нет плашек, отсчёта и эффектов. */
-    const free = MODE.id === 'free';
     GameHost.send('match', { diff: clamp(Math.round(S.diff ?? 1), 0, 3), trend: aiTrend(), target: TARGET[MODE.id] || 11, hint: !!S.hint, free: MODE.id === 'free' });
     if (st.paused) GameHost.send('pause');
+    GameHost.send('live');
     GameHost.send('quiet', { on: false });
     mx.classList.remove('bars', 'cine'); mx.classList.add('live'); st.live = true;
-    await sleep(40); if (!valid()) return;
   },
   onMsg(m) {
     if (this.alive && (this.st.live || this.hudSnapshot) && !this.st.over && m.type === 'calibrationPending') this.presentation.recover();
@@ -105,7 +100,7 @@ Router.def('match', {
          * стикеры ("ИДЕАЛЬНО!", км/ч) — визуальная плата ровно там, где глаз
          * держит мяч. Вердикт и подпись уже есть в самой игре (след мяча +
          * сообщение). Каламбур в руке (haptic) остаётся — он не тратит взгляд. */
-        if (m.sweet >= .8) { st.perfect++; haptic('heavy'); }
+        if (m.sweet >= .8) st.perfect++;
         if (m.stroke === 'SMASH' || m.kmh >= 70) st.smash++;
       }
       else st.oppHits++;
@@ -114,11 +109,7 @@ Router.def('match', {
       st.maxRally = Math.max(st.maxRally, m.rally || 0);
       const win = m.who > 0; st.p = m.score[0]; st.o = m.score[1]; st.seq.push(win ? 1 : -1);
       if (st.server > 0) { st.servePts++; if (win) st.serveWon++; }
-      if (win) {
-        Sfx.point(); haptic('success');
-      } else {
-        Sfx.lose(); haptic('error');
-      }
+      // The engine owns point audio and relays its haptic; do not play a second verdict.
     }
     if (m.type === 'paused' && m.v && !m.host && !Sheet.cur && !st.over) this.pause(true);
     /* В свободной игре движок матч не завершает — но если придёт, показывать
@@ -130,24 +121,25 @@ Router.def('match', {
     this.st.paused = true;
     GameHost.send('pause');
     const free = MODE.id === 'free';
-    Sheet.open(`<div class="h1" style="margin:4px 4px 6px">${t('match.pause')}</div><p class="dim" style="margin:0 4px 16px;font-size:12.5px">${free ? t('match.freePause') : t('match.pauseScore', { p: this.st.p, o: this.st.o })}</p>
-      <div style="display:grid;gap:12px"><button class="b3 green block" data-a="resume"><span class="shine"></span>${Art.icon('play', { c: '#fff' })}${t('common.resume')}</button>
-      <button class="b3 dark block" data-a="screenshot">${t('debug.screenshot')}</button>
-      <button class="b3 dark block" data-a="diagnostics">${t('debug.title')}</button>
-      <button class="b3 dark block" data-a="train">${Art.icon('target', { c: '#fff' })}${t('match.training')}</button>
-      <button class="b3 dark block" data-a="settings">${Art.icon('gear', { c: '#fff' })}${t('nav.settings')}</button>
-      <button class="b3 coral block sm" data-a="quit">${free ? t('match.exitFree') : t('match.surrender')}</button></div>`, {
+    Sheet.open(`<div class="match-break"><small>${t(free ? 'mode.free' : 'hub.singles')}</small><h2>${t('match.pause')}</h2>
+      <p>${free ? t('match.freePause') : t('match.pauseScore', { p: this.st.p, o: this.st.o })}</p>
+      <button class="break-primary" data-a="resume">${Art.icon('play')}${t('common.resume')}</button>
+      <button data-a="settings">${Art.icon('gear')}${t('nav.settings')}</button>
+      ${free ? `<button data-a="train">${Art.icon('target')}${t('match.training')}</button>` : ''}
+      <button data-a="notifications">${Art.icon('bell')}${t('notices.title')}</button>
+      <details><summary>${t('debug.title')}</summary><button data-a="screenshot">${t('debug.screenshot')}</button><button data-a="diagnostics">${t('debug.title')}</button></details>
+      <button class="break-quit" data-a="quit">${free ? t('match.exitFree') : t('match.surrender')}</button></div>`, {
       onOpen: (w) => w.addEventListener('click', (e) => {
         const a = e.target.closest('[data-a]'); if (!a) return;
         if (a.dataset.a === 'resume') Sheet.close();
         if (a.dataset.a === 'settings') openSettings();
+        if (a.dataset.a === 'notifications') UI.openNotifications({ readOnly: true });
         if (a.dataset.a === 'screenshot') diagnosticsSheet({ focusScreenshot: true });
         if (a.dataset.a === 'diagnostics') diagnosticsSheet();
         if (a.dataset.a === 'train') { this.st.over = true; Sheet.close(true); Router.go('train', { data: { then: 'hub' } }); }
         if (a.dataset.a === 'quit') {
-          Sheet.close(true);
-          if (free) this.exitFree();
-          else this.finish({ won: false, quit: true, score: [this.st.p, this.st.o] });
+          if (free) { Sheet.close(true); this.exitFree(); }
+          else confirmSheet(t('match.confirmQuit'), t('match.quitCost'), t('match.surrender'), () => this.finish({ won: false, quit: true, score: [this.st.p, this.st.o] }));
         }
       })
     });
@@ -173,7 +165,7 @@ Router.def('match', {
     if (this._mo) { this._mo.disconnect(); this._mo = null; }
     const el = this.el, mx = el.querySelector('.mx'), valid = () => this.alive && this.st === st; const win = !!m.won;
     const res = { win, me: m.score ? m.score[0] : st.p, op: m.score ? m.score[1] : st.o, opp: BATTLE.opp,
-      quit: !!m.quit, names: this.identities.slice(), presentation: this.presentation.freeze(m),
+      quit: !!m.quit, oppRating: this.hudSnapshot?.opponentRating, names: this.identities.slice(), presentation: this.presentation.freeze(m),
       /* Длительность и режим — факты для сервера: он проверяет правдоподобие
        * и сам считает рейтинг, а не верит присланному «я выиграл». */
       durationMs: Math.max(0, Date.now() - (BATTLE.t0 || Date.now())),
@@ -188,18 +180,13 @@ Router.def('match', {
     if (!m.quit) { ZoneStats.logMatch(res.coach, win); res.unlocked = Career.record(st, win, res.coach);
       res.quests = Daily.tick(res, win);                          // миссии дня, закрытые ЭТИМ матчем
     }
-    if (m.quit) { Router.go('result', { data: res }); return; }
+    if (m.quit || effectiveReducedMotion()) { Router.go('result', { data: res }); return; }
     GameHost.send('outro');
     mx.classList.add('cine', 'bars'); mx.classList.remove('live');
-    await sleep(700); if (!valid()) return;
-    const b = document.createElement('div'); b.className = 'm-final ' + (win ? 'win' : 'lose');
-    b.innerHTML = `<div><b class="h-display">${win ? t('result.win') : t('result.lose')}</b><small class="num">${res.me} : ${res.op}</small></div>`; mx.appendChild(b);
-    win ? (Sfx.win(), haptic('success'), flash('#FFE680', .45), FX.confetti(FX.W / 2, FX.H * .42, 120, 1.2)) : (Sfx.lose(), haptic('error'));
-    await sleep(2300); if (!valid()) return;
+    await sleep(220); if (!valid()) return;
     if (m.hasReplay) {
-      b.classList.add('out');
       const r = document.createElement('div'); r.className = 'mx-replay';
-      r.innerHTML = `<span class="rec"><i></i>${t('match.replay', { n: res.stats.maxRally })}</span><button class="b3 dark sm pe" data-a="skip">${t('common.next')} ›</button>`; mx.appendChild(r);
+      r.innerHTML = `<span class="rec"><i></i>${t('match.replay', { n: res.stats.maxRally })}</span><button class="b3 dark sm pe" data-a="skip" data-l10n="result.summary">${t('result.summary')}</button>`; mx.appendChild(r);
       const done = new Promise((ok) => {
         const finish = this.replayResolve = () => { this.replayOff?.(); this.replayOff = null; this.replayResolve = null; ok(); };
         this.replayOff = GameHost.on((x) => { if (x.type === 'replayEnd') finish(); });

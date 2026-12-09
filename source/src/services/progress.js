@@ -34,6 +34,7 @@ const Progress = {
         matchId: id,
         mode: m.mode || 'career',
         playerScore: m.me, opponentScore: m.op,
+        ...(m.quit ? { forfeit: true } : {}),
         durationMs: Math.round(m.durationMs),
         opponentRating: m.oppRating, opponentName: m.oppName,
         bestRally: m.bestRally || 0,

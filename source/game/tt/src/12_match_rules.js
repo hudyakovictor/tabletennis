@@ -76,7 +76,7 @@ const MATCH_RULES = Object.freeze(Object.defineProperties(Object.assign({
   footworkHeight: .40,         // m above table: ideal descending contact height
 }, (typeof globalThis !== 'undefined' && globalThis.__TT_RULES) || {}), {
   serveTossMinRise: { enumerable: true, get() { return globalThis.__TT_RULES?.serveTossMinRise ?? STROKE_CONFIG.serve.tossMinRise; } },
-  serveCaptureRadius: { enumerable: true, get() { return MATCH_RULES.captureRadius; } },
+  serveCaptureRadius: { enumerable: true, get() { return globalThis.__TT_RULES?.serveCaptureRadius ?? STROKE_CONFIG.serve.captureRadius; } },
 }));
 
 const GRACE_RULES = Object.freeze({

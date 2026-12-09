@@ -405,7 +405,7 @@ function reportFixture(raw = {}) {
 
 for (const [win, quit, me, op] of [[true, false, 11, 7], [false, false, 7, 11], [false, true, 9, 2]]) {
   test(`report ${quit ? 'surrender while leading' : win ? 'win' : 'loss'} uses authoritative outcome and commits before actions`, async () => {
-    const f = reportFixture(), before = plain(f.S), d = { win, quit, me, op, opp: 0, names: ['Player <b>One</b>', 'Entire Opponent Name'],
+    const f = reportFixture(), before = plain(f.S), d = { win, quit, me, op, opp: 0, oppRating: 1400, names: ['Player <b>One</b>', 'Entire Opponent Name'],
       stats: { hits: 99, perfect: 5, maxRally: 3, acc: 81, winners: 9 }, presentation: f.makeSummary().freeze(), durationMs: 5000, mode: 'career' };
     const preview = f.result.render(d);
     assert.deepEqual(plain(f.S), before); assert.equal(d.applied, undefined);
@@ -414,9 +414,10 @@ for (const [win, quit, me, op] of [[true, false, 11, 7], [false, false, 7, 11], 
     assert.ok(preview.includes('Player &lt;b&gt;One&lt;/b&gt;') && preview.includes('Entire Opponent Name'));
     assert.doesNotMatch(preview, /Accuracy|Winners|81%|res-ill|medals|res-sheet/);
     const el = f.mount(d);
-    assert.equal(d.applied, true); assert.equal(f.S.xp, before.xp + (win ? 180 : 60));
+    assert.equal(d.applied, true); assert.equal(f.S.xp, before.xp + (quit ? 0 : win ? 180 : 60));
     assert.equal(f.S.coins, before.coins + (win ? 90 : 0)); assert.equal(f.S.gems, before.gems);
-    assert.equal(f.S.rating, Math.max(0, before.rating + f.ratingDelta(before.rating, f.PEOPLE[0].r, win)));
+    assert.equal(f.S.rating, Math.max(0, before.rating + f.ratingDelta(before.rating, d.oppRating, win)));
+    assert.equal(f.trace.progress[0][1].oppRating, d.oppRating); assert.equal(f.trace.progress[0][1].quit, quit);
     assert.equal(f.S.wins, win ? 1 : 0); assert.equal(f.S.losses, win ? 0 : 1); assert.deepEqual(plain(f.S.form), [win ? 1 : 0]);
     assert.equal(el.innerHTML.includes('res-reward'), win); assert.equal(el.innerHTML.includes('Match surrendered'), quit);
     assert.equal((el.innerHTML.match(/class="res-scroll scroll"/g) || []).length, 1);
@@ -549,7 +550,7 @@ test('report absent outcome cannot invent a winner, a reward or a defeat sound f
 });
 
 test('match accepts only HUD contact metrics, retains recovery and freezes the same presentation before outro', async () => {
-  const f = reportFixture(); f.mountMatch();
+  const f = reportFixture({ rm: false }); f.mountMatch();
   const start = { schema: 1, matchId: 'accepted-match', seq: 1, rallyId: 1, phase: 'SERVE_READY', rally: 0,
     score: [0, 0], contacts: [null, null], event: { id: 1, type: 'serve', side: 1 } };
   f.match.onMsg({ type: 'hud', snapshot: start });
@@ -574,9 +575,18 @@ test('match accepts only HUD contact metrics, retains recovery and freezes the s
   assert.deepEqual(f.trace.routes.map(r => r.id), ['result']); assert.equal(f.trace.routes[0].data.presentation, frozen);
 });
 
+test('reduced motion goes straight to the frozen report even if a replay exists', async () => {
+  const f = reportFixture({ rm: true }); f.mountMatch();
+  await f.match.finish({ won: true, score: [11, 8], stats: {}, hasReplay: true });
+  assert.deepEqual(f.trace.routes.map(r => r.id), ['result']);
+  assert.ok(Object.isFrozen(f.trace.routes[0].data.presentation));
+  assert.ok(!f.trace.host.includes('replay') && !f.trace.host.includes('outro'));
+  await f.advance(17000); assert.equal(f.trace.routes.length, 1); assert.equal(f.host.subs.size, 0);
+});
+
 for (const completion of ['replayEnd', 'synchronous-replayEnd', 'skip', 'timeout']) {
   test(`match frozen result survives ${completion}, duplicate end and locale refresh without duplicate rewards`, async () => {
-    const f = reportFixture(); const el = f.mountMatch(), st = f.match.st;
+    const f = reportFixture({ rm: false }); const el = f.mountMatch(), st = f.match.st;
     st.p = 11; st.o = 7; st.maxRally = 4;
     const end = { won: true, score: [11, 7], stats: { shots: 2 }, ai: { shots: 1 }, bestRally: 4, hasReplay: true };
     if (completion === 'synchronous-replayEnd') f.host.onCommand = type => { if (type === 'replay') for (const fn of [...f.host.subs]) fn({ type: 'replayEnd' }); };
@@ -605,7 +615,7 @@ for (const completion of ['replayEnd', 'synchronous-replayEnd', 'skip', 'timeout
 }
 
 for (const at of [0, 1000, 3000]) test(`match early navigation at ${at}ms cannot finish over a later mount`, async () => {
-  const f = reportFixture(); const old = f.mountMatch();
+  const f = reportFixture({ rm: false }); const old = f.mountMatch();
   const pending = f.match.finish({ won: true, score: [11, 7], stats: {}, hasReplay: true });
   await f.advance(at); f.Router.go('hub'); f.mountMatch();
   await f.advance(20000); await pending;
@@ -623,8 +633,8 @@ test('match surrender while leading uses won, bypasses outro and leaves daily re
   assert.equal(surrendered.win, false); assert.equal(surrendered.quit, true); assert.equal(surrendered.me, 9); assert.equal(surrendered.op, 2);
   assert.equal(surrendered.quests, undefined); assert.equal(surrendered.unlocked, undefined); assert.deepEqual(plain(f.S), before);
   assert.ok(!f.trace.host.includes('outro') && !f.trace.host.includes('replay'));
-  f.mount(surrendered); assert.equal(f.S.coins, before.coins); assert.equal(f.S.xp, before.xp + 60);
-  const g = reportFixture({ daily: before.daily }); g.mountMatch(); g.match.st.hits = 1; g.match.st.maxRally = 8;
+  f.mount(surrendered); assert.equal(f.S.coins, before.coins); assert.equal(f.S.xp, before.xp);
+  const g = reportFixture({ daily: before.daily, rm: false }); g.mountMatch(); g.match.st.hits = 1; g.match.st.maxRally = 8;
   const pending = g.match.finish({ won: true, score: [11, 7], stats: {}, bestRally: 8 });
   const won = g.match.result; assert.deepEqual(plain(won.quests.map(q => q.id)), ['win1', 'hits40', 'rally8']);
   assert.equal(g.Daily.ready(), 3); assert.equal(g.S.coins, 1000); assert.deepEqual(plain(g.S.daily.got), {});

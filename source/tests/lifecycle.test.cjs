@@ -48,7 +48,7 @@ test('a shared disposer/leave function runs once and render failures release the
 });
 
 test('a server repaint during the transition is coalesced rather than lost', async (t) => {
-  const { page, errors } = await pageFixture(t, browser);
+  const { page, errors } = await pageFixture(t, browser, [], { raw: { rm: false } });
   const result = await page.evaluate(async () => {
     const { Router } = fixture; let value = 1, mounts = 0, cleanups = 0, leaves = 0;
     Router.def('live', { live: true, render: () => '<div id="value">' + value + '</div>', mount() { mounts++; return () => cleanups++; }, leave() { leaves++; } });

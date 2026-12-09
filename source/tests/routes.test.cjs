@@ -19,7 +19,8 @@ for (const width of [390, 1280]) test(`free/ranked routes and locale refresh pre
     root.querySelector('[data-modebtn="ranked"]').click();
     return { visits, refreshed, cur: Router.cur, shows: fixture.trace.host.filter(x => x === 'show').length, hides: fixture.trace.host.filter(x => x === 'hide').length };
   });
-  assert.deepEqual(result.visits, [['match', 'free', 0], ['match', 'ranked', 0]]);
+  assert.deepEqual(result.visits.map(([id, mode]) => [id, mode]), [['match', 'free'], ['match', 'ranked']]);
+  assert.ok(result.visits.every(([, , opponent]) => [4, 3, 6].includes(opponent)), 'both opponents come from the current league');
   assert.deepEqual(result.refreshed, { sameRoot: true, sameState: true, sameStack: true, title: 'Quick match' });
   assert.equal(result.cur, 'match'); assert.equal(result.shows, result.hides); assert.deepEqual(errors, []);
 });
@@ -33,6 +34,29 @@ test('an explicit online lobby route remains available in Friends', async (t) =>
     return { cur: fixture.Router.cur, sheet: !!fixture.Sheet.cur };
   });
   assert.deepEqual(result, { cur: 'online', sheet: false }); assert.deepEqual(errors, []);
+});
+
+test('home difficulty persists and a friend match is reachable without visiting another menu', async t => {
+  const { page, errors } = await pageFixture(t, browser, ['hub'], { persisted: true });
+  await page.evaluate(async () => { fixture.Router.def('online', { render: () => '<div>room</div>' }); await fixture.Router.go('hub'); });
+  await page.select('[data-difficulty]', '2');
+  await page.waitForFunction(() => fixture.stored().diff === 2);
+  await page.click('[data-act=online]');
+  assert.equal(await page.evaluate(() => fixture.Router.cur), 'online'); assert.deepEqual(errors, []);
+});
+
+test('winning a locked chest starts a real timer; expiry frees the queue without spending gems', async t => {
+  const { page, errors } = await pageFixture(t, browser, ['hub'], { raw: { chests: [{ kind: 'silver', state: 'locked' }, { kind: 'gold', state: 'locked' }] } });
+  const result = await page.evaluate(async () => {
+    const { Router, S, Sheet } = fixture, gems = S.gems; let opened;
+    Router.def('chest', { render(d) { opened = d; return '<div>chest</div>'; } }); await Router.go('hub');
+    document.querySelector('[data-act=gifts]').click(); const slot = i => Sheet.cur.querySelector(`[data-gchest="${i}"]`);
+    slot(0).click(); const endsAt = S.chests[0].endsAt, blocked = slot(1).disabled;
+    Sheet.close(true); Date.now = () => endsAt + 1; document.querySelector('[data-act=gifts]').click();
+    const freed = !slot(1).disabled, ready = S.chests[0].state; slot(0).click();
+    return { started: Number.isFinite(endsAt), blocked, freed, ready, opened, cost: gems - S.gems };
+  });
+  assert.deepEqual(result, { started: true, blocked: true, freed: true, ready: 'ready', opened: { kind: 'silver', slot: 0 }, cost: 0 }); assert.deepEqual(errors, []);
 });
 
 test('a busy hub route retry belongs to its mount and cannot navigate after disposal', async (t) => {

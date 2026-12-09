@@ -49,7 +49,8 @@ async function pageFixture(t, browser, screens = [], { width = 390, height = 844
     const Progress = { board: null, boardSubs: [], reconcileSeason() {}, watchSeason() {}, boot() {}, leaderboard: async () => null, onBoard(fn) { this.boardSubs.push(fn); return () => { this.boardSubs = this.boardSubs.filter((x) => x !== fn); }; } };
     const GameHost = { ready: true, subs: new Set(), relayUrl: () => '', ensure: () => trace.host.push('ensure'), reload: () => trace.host.push('reload'), send(cmd, data) { trace.host.push(cmd); trace.messages.push({ type: cmd, ...JSON.parse(JSON.stringify(data || {})) }); }, show: (on) => trace.host.push(on ? 'show' : 'hide'), on(fn) { this.subs.add(fn); return () => this.subs.delete(fn); } };
     ${leagues}
-    const MM_POOL = { bronze: [0] }; let BATTLE = {opp:0};
+    ${read('screens/battle_common.js')}
+    let BATTLE = {opp:0};
     const listenerRecords = new WeakMap(), addListener = EventTarget.prototype.addEventListener, removeListener = EventTarget.prototype.removeEventListener;
     const listenerKey = (event, options) => event + ':' + !!(typeof options === 'boolean' ? options : options && options.capture);
     EventTarget.prototype.addEventListener = function(event, fn, options) { const map = listenerRecords.get(this) || new Map(), key = listenerKey(event,options), set = map.get(key) || new Set(); set.add(fn); map.set(key,set); listenerRecords.set(this,map); return addListener.call(this,event,fn,options); };

@@ -53,7 +53,8 @@ const Sheet = {
     $('#sheets').appendChild(w); this.cur = w;
     const session = this.session = { focus, onClose, cleanups: [], frames: [], inert: [] };
     const on = (target, event, fn, options) => { target.addEventListener(event, fn, options); session.cleanups.push(() => target.removeEventListener(event, fn, options)); };
-    session.frames.push(requestAnimationFrame(() => session.frames.push(requestAnimationFrame(() => { if (this.cur === w) w.classList.add('open'); }))));
+    if (effectiveReducedMotion()) w.classList.add('open');
+    else session.frames.push(requestAnimationFrame(() => session.frames.push(requestAnimationFrame(() => { if (this.cur === w) w.classList.add('open'); }))));
     on(w.querySelector('.scrim'), 'click', () => { if (this.cur === w) this.close(); });
     // свайп вниз для закрытия
     const sh = w.querySelector('.sheet'); let y0 = null, dy = 0;
@@ -88,7 +89,7 @@ const Sheet = {
     session.cleanups.forEach((fn) => { try { fn(); } catch (e) { console.error(e); } });
     if (typeof UI !== 'undefined' && UI.dispose) UI.dispose(w);
     session.inert.forEach(([el, inert]) => { el.inert = inert; });
-    if (instant) w.remove(); else { w.classList.add('closing'); w.style.pointerEvents = 'none'; setTimeout(() => w.remove(), 300); }
+    if (instant || effectiveReducedMotion()) w.remove(); else { w.classList.add('closing'); w.style.pointerEvents = 'none'; setTimeout(() => w.remove(), 300); }
     TGX.back(Router.stack.length > 1);
     if (reason !== 'replace' && reason !== 'route' && session.focus && session.focus.isConnected && !session.focus.closest('[inert]')) session.focus.focus({ preventScroll: true });
     try { session.onClose && session.onClose(w, reason); } catch (e) { console.error(e); }
@@ -121,6 +122,7 @@ const Router = {
       const prev = this.cur; const prevD = prev && this.screens[prev];
       const host = $('#screens');
       if (mode === 'auto') mode = (this.TABS.includes(id) && this.TABS.includes(prev)) ? 'tab' : (d.full || (prevD && prevD.full) ? 'wipe' : 'push');
+      if (effectiveReducedMotion()) mode = 'instant';
       if (mode === 'wipe') await Wipe.cover();
       const el = document.createElement('section'); el.className = 'screen'; el.dataset.id = id;
       el.innerHTML = d.render(data);
@@ -147,7 +149,8 @@ const Router = {
       this._mount(id, el, data);
       TGX.back(this.stack.length > 1 && !this.TABS.includes(id));
       Dev.mark(id);
-      setTimeout(() => { if (oldEl) oldEl.remove(); }, mode === 'wipe' ? 0 : 500);
+      if (mode === 'instant' || mode === 'wipe') oldEl?.remove();
+      else if (oldEl) setTimeout(() => oldEl.remove(), 500);
       if (mode === 'wipe') await Wipe.reveal();
     } finally {
       this.busy = false;
@@ -194,11 +197,11 @@ const Wipe = {
   cover() {
     const w = this.el || (this.el = $('#wipe'));
     w.className = 'on in'; Sfx.whoosh(); haptic('medium');
-    return sleep(S.rm ? 10 : 520);
+    return sleep(240);
   },
   reveal() {
     const w = this.el; w.className = 'on outw';
-    return sleep(S.rm ? 10 : 560).then(() => { w.className = ''; });
+    return sleep(240).then(() => { w.className = ''; });
   }
 };
 

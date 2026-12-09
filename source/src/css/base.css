@@ -17,6 +17,7 @@
   --gold:#FFC93A; --gold2:#FFE680; --goldD:#B86A00;
   --violet:#9F6BFF; --violetD:#5320C9;
   --green:#3BF5A0; --greenD:#0A9B5C;
+  --club-mint:#b8f68e; --club-amber:#ffc46e; --club-panel:#101e24; --club-line:#405457;
   --r-common:#93A6CC; --r-rare:#33B6FF; --r-epic:#B061FF; --r-leg:#FFB21E;
   --display:"Unb", "Arial Black", system-ui, sans-serif;
   --body:"Man", -apple-system, "SF Pro Text", Roboto, system-ui, sans-serif;
@@ -31,6 +32,7 @@
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;background:var(--bg0);color:var(--ink);font-family:var(--body);font-weight:600;-webkit-font-smoothing:antialiased;overflow:hidden;overscroll-behavior:none;user-select:none;-webkit-user-select:none;touch-action:manipulation}
 button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer}
+[hidden]{display:none!important}
 svg{display:block}
 .num{font-variant-numeric:tabular-nums}
 
@@ -86,30 +88,15 @@ body.in-tg{--sat:0px;--sab:0px} /* внутри Telegram env() дублируе�
 .sec-title{display:flex;align-items:center;justify-content:space-between;margin:22px 16px 10px}
 .sec-title .h2{display:flex;align-items:center;gap:8px}
 
-/* ---------------- 3D candy buttons ---------------- */
-.b3{--c1:#FFE066;--c2:#FFB01F;--c3:#FF8A00;--lip:#A85300;--fg:#3A1A00;--h:56px;
-  position:relative;display:inline-flex;align-items:center;justify-content:center;gap:10px;height:var(--h);padding:0 26px;border-radius:18px;
-  font-family:var(--display);font-weight:900;font-size:17px;letter-spacing:.01em;text-transform:uppercase;color:var(--fg);
-  background:linear-gradient(180deg,var(--c1) 0%,var(--c2) 52%,var(--c3) 100%);
-  box-shadow:0 6px 0 var(--lip),0 14px 26px -4px rgba(0,0,0,.55),inset 0 2px 0 rgba(255,255,255,.7),inset 0 -4px 0 rgba(0,0,0,.12);
-  transform:translateY(0);transition:transform .14s var(--spring),box-shadow .14s var(--spring),filter .2s;isolation:isolate;overflow:visible;text-shadow:0 1px 0 rgba(255,255,255,.35)}
-.b3::before{content:"";position:absolute;inset:3px 4px 50% 4px;border-radius:14px 14px 40% 40%/14px 14px 12px 12px;background:linear-gradient(180deg,rgba(255,255,255,.55),rgba(255,255,255,.04));z-index:-1;pointer-events:none}
-.b3 .shine{position:absolute;inset:0;border-radius:inherit;overflow:hidden;pointer-events:none}
-.b3 .shine::after{content:"";position:absolute;top:-20%;bottom:-20%;width:38%;left:-60%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.75),transparent);transform:skewX(-18deg);animation:shine 3.4s var(--out) infinite}
-@keyframes shine{0%,62%{left:-60%}100%{left:130%}}
-.b3.pressed,.b3:active{transform:translateY(5px);box-shadow:0 1px 0 var(--lip),0 6px 12px -4px rgba(0,0,0,.55),inset 0 2px 0 rgba(255,255,255,.6),inset 0 -2px 0 rgba(0,0,0,.12)}
-.b3.coral{--c1:#FF9A6B;--c2:#FF4B3E;--c3:#E01E36;--lip:#7E0A1A;--fg:#fff;text-shadow:0 2px 0 rgba(120,10,20,.45)}
-.b3.cyan{--c1:#9BF6FF;--c2:#2EC9FF;--c3:#1A86F0;--lip:#0A3F8A;--fg:#fff;text-shadow:0 2px 0 rgba(10,50,120,.45)}
-.b3.green{--c1:#9DFFB9;--c2:#2EE07A;--c3:#10B45A;--lip:#07603A;--fg:#fff;text-shadow:0 2px 0 rgba(5,80,40,.45)}
-.b3.violet{--c1:#D3B5FF;--c2:#9F6BFF;--c3:#7337F0;--lip:#3B158C;--fg:#fff;text-shadow:0 2px 0 rgba(50,10,120,.45)}
-.b3.dark{--c1:#3A4380;--c2:#252B5C;--c3:#1B2048;--lip:#0B0E26;--fg:#fff;text-shadow:none}
-.b3.dark::before{opacity:.25}
-.b3.sm{--h:40px;font-size:13px;padding:0 16px;border-radius:13px;box-shadow:0 4px 0 var(--lip),0 8px 16px -4px rgba(0,0,0,.5),inset 0 2px 0 rgba(255,255,255,.6),inset 0 -3px 0 rgba(0,0,0,.12)}
-.b3.sm.pressed,.b3.sm:active{transform:translateY(3px);box-shadow:0 1px 0 var(--lip),inset 0 2px 0 rgba(255,255,255,.6)}
-.b3.sm::before{border-radius:10px 10px 30% 30%/10px 10px 8px 8px}
-.b3.xl{--h:74px;font-size:24px;border-radius:24px;padding:0 34px;box-shadow:0 8px 0 var(--lip),0 20px 40px -6px rgba(0,0,0,.6),inset 0 3px 0 rgba(255,255,255,.7),inset 0 -5px 0 rgba(0,0,0,.14)}
-.b3.xl.pressed,.b3.xl:active{transform:translateY(7px);box-shadow:0 1px 0 var(--lip),0 8px 14px -4px rgba(0,0,0,.6),inset 0 3px 0 rgba(255,255,255,.6)}
-.b3.xl::before{border-radius:20px 20px 40% 40%/20px 20px 14px 14px}
+/* Match-desk controls share the same sizing in the lobby, academy and sheets. */
+.b3{--surface:var(--club-amber);--fg:#292114;--h:52px;position:relative;display:inline-flex;align-items:center;justify-content:center;gap:8px;
+  min-height:var(--h);padding:10px 20px;border:1px solid #f5ffef30;border-radius:9px;color:var(--fg);background:var(--surface);font:800 16px/1.25 var(--body);
+  box-shadow:0 2px 0 #050e1470;isolation:isolate;transition:transform .12s,filter .12s}
+.b3 .shine{display:none}.b3.pressed,.b3:active{transform:translateY(1px);filter:brightness(.92)}
+@keyframes spin{to{transform:rotate(360deg)}}
+.b3.coral{--surface:#f3ad98;--fg:#321e19}.b3.cyan{--surface:#a4dfde;--fg:#102a2d}
+.b3.green{--surface:var(--club-mint);--fg:#15291c}.b3.violet{--surface:#cbb7e8;--fg:#2d2137}.b3.dark{--surface:#26393d;--fg:#edf5ee}
+.b3.sm{--h:44px;font-size:13px;padding:7px 12px}.b3.xl{--h:64px;font-size:21px;padding-inline:24px}
 .b3.block{display:flex;width:100%}
 .b3[disabled]{filter:grayscale(.9) brightness(.7);pointer-events:none}
 .b3 .ic{width:22px;height:22px}
@@ -126,8 +113,7 @@ body.in-tg{--sat:0px;--sab:0px} /* внутри Telegram env() дублируе�
 @keyframes dotpop{0%,80%,100%{transform:scale(1)}88%{transform:scale(1.25)}}
 
 /* ---------------- panels ---------------- */
-.pnl{position:relative;border-radius:22px;background:linear-gradient(180deg,rgba(46,54,118,.78) 0%,rgba(22,26,64,.88) 100%);
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.14),inset 0 0 0 1px rgba(255,255,255,.05),0 14px 30px -10px rgba(0,0,0,.7)}
+.pnl{position:relative;border-radius:13px;background:linear-gradient(145deg,#243638,#15252c);box-shadow:inset 0 0 0 1px #b6cec433,0 8px 20px -12px #0009}
 .pnl.inset{background:linear-gradient(180deg,rgba(6,8,24,.72),rgba(12,15,40,.6));box-shadow:inset 0 2px 6px rgba(0,0,0,.6),inset 0 -1px 0 rgba(255,255,255,.06)}
 .chip{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 10px;border-radius:12px;font-size:11px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;background:rgba(255,255,255,.08);color:var(--ink2)}
 .chip.gold{background:linear-gradient(180deg,rgba(255,201,58,.28),rgba(255,140,0,.18));color:#FFE28A;box-shadow:inset 0 0 0 1px rgba(255,201,58,.35)}
@@ -182,12 +168,12 @@ body.in-tg{--sat:0px;--sab:0px} /* внутри Telegram env() дублируе�
 #nav .navbg{position:absolute;left:10px;right:10px;bottom:calc(var(--sab) + var(--tgb) + 10px);height:60px;border-radius:19px;
   background:rgba(13,23,36,.96);box-shadow:inset 0 0 0 1px rgba(196,220,235,.13),0 10px 28px rgba(0,0,0,.42)}
 #nav .tab{position:relative;z-index:1;flex:1;height:60px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;color:#94a7b4;transition:color .2s}
-#nav .tab.on{color:#d9f6ff}
-#nav .tab .glow{position:absolute;inset:7px 10%;border-radius:13px;background:rgba(127,206,224,.13);opacity:0;transition:opacity .2s}
+#nav .tab.on{color:var(--club-mint)}
+#nav .tab .glow{position:absolute;top:4px;width:22px;height:2px;border-radius:2px;background:var(--club-mint);opacity:0;transition:opacity .2s}
 #nav .tab.on .glow{opacity:1}
 #nav .tab .ti{position:relative;width:22px;height:22px}
 #nav .tab .tl{position:relative;max-width:100%;padding:0 2px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;
-  font:800 8.5px/1 var(--body);letter-spacing:.04em;text-transform:uppercase;opacity:.66;transition:opacity .2s}
+  font:800 10px/1.1 var(--body);letter-spacing:.02em;opacity:1}
 #nav .tab.on .tl{opacity:1}
 #nav .tab:focus-visible,.notice-button:focus-visible,.hud-me:focus-visible{outline:2px solid #9be8ff;outline-offset:2px}
 
@@ -219,15 +205,12 @@ body.in-tg{--sat:0px;--sab:0px} /* внутри Telegram env() дублируе�
 #wipe{position:absolute;inset:0;z-index:80;pointer-events:none;overflow:hidden;visibility:hidden}
 #wipe.on{visibility:visible}
 #wipe i{position:absolute;left:-60%;width:220%;height:46%;transform:translateX(-120%) skewY(-12deg);}
-#wipe i:nth-child(1){top:-6%;background:linear-gradient(90deg,#FF4B3E,#FF7A4D)}
-#wipe i:nth-child(2){top:30%;background:linear-gradient(90deg,#0A0D22,#141A3E);box-shadow:0 0 0 6px #2EE6FF}
-#wipe i:nth-child(3){top:66%;background:linear-gradient(90deg,#1A86F0,#2EE6FF)}
-#wipe.in i{animation:wipeIn .42s var(--in) forwards}
-#wipe.in i:nth-child(2){animation-delay:.05s}
-#wipe.in i:nth-child(3){animation-delay:.1s}
-#wipe.outw i{transform:translateX(0) skewY(-12deg);animation:wipeOut .5s var(--out) forwards}
-#wipe.outw i:nth-child(2){animation-delay:.04s}
-#wipe.outw i:nth-child(3){animation-delay:.08s}
+#wipe i:nth-child(1){top:-6%;background:#17322e}
+#wipe i:nth-child(2){top:30%;background:#112323;box-shadow:0 2px 0 var(--club-mint)}
+#wipe i:nth-child(3){top:66%;background:#112323}
+#wipe.in i{animation:wipeIn .2s var(--in) forwards}
+#wipe.outw i{transform:translateX(0) skewY(-12deg);animation:wipeOut .2s var(--out) forwards}
+#wipe i:nth-child(2){animation-delay:.02s}#wipe i:nth-child(3){animation-delay:.04s}
 @keyframes wipeIn{from{transform:translateX(-120%) skewY(-12deg)}to{transform:translateX(0) skewY(-12deg)}}
 @keyframes wipeOut{from{transform:translateX(0) skewY(-12deg)}to{transform:translateX(120%) skewY(-12deg)}}
 
@@ -249,7 +232,7 @@ body.in-tg{--sat:0px;--sab:0px} /* внутри Telegram env() дублируе�
 .sheet-wrap .scrim{position:absolute;inset:0;background:rgba(2,3,10,.62);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);opacity:0;transition:opacity .3s}
 .sheet-wrap.open .scrim{opacity:1}
 .sheet{position:relative;max-height:88%;display:flex;flex-direction:column;border-radius:30px 30px 0 0;padding:10px 16px calc(var(--sab) + var(--tgb) + 18px);
-  background:linear-gradient(180deg,#252C68 0%,#141838 40%,#0E1130 100%);box-shadow:inset 0 1.5px 0 rgba(255,255,255,.16),0 -20px 60px rgba(0,0,0,.6);
+  background:linear-gradient(155deg,#213539,#101c24 60%);box-shadow:inset 0 1px 0 #81999066,0 -18px 48px #0008;
   transform:translateY(105%);transition:transform .55s var(--spring2)}
 .sheet-wrap.open .sheet{transform:none}
 .sheet-wrap.closing .sheet{transition:transform .28s var(--in);transform:translateY(105%)}

@@ -18,11 +18,11 @@ function fixture(width = 390, height = 844, dpr = 2) {
     createElement: () => ({ width: 1, height: 1, getContext: () => ctx }) };
   const window = { __TT_EMBED: false, addEventListener: (type, fn) => events.set(type, fn),
     parent: { postMessage: m => messages.push(JSON.parse(JSON.stringify(m))) } };
-  const lib = load(['10_math.js', '20_gl.js', '30_physics.js', '56_rig.js', '57_camera.js',
-    '60_scene.js', '70_game.js', '44_miss_shots.js'],
+  const lib = load(['10_math.js', '20_gl.js', '30_physics.js', '40_swipe.js', '56_rig.js', '57_camera.js',
+    '60_scene.js', '64_training_simple.js', '70_game.js', '44_miss_shots.js'],
   ['Game', 'LobbyExhibition', 'PaddleRig', 'PH', 'GS', 'V3', 'Q', 'M4', 'rigViewProj', 'Scene', 'arenaImageTex'], {
     window, document, Image: class { constructor() { images.push(this); } },
-    setTimeout: () => 1, clearTimeout() {}, trainingCatalog: () => ({ version: 1, lessons: [] }), TRAIN_STEPS: [],
+    setTimeout: () => 1, clearTimeout() {},
   });
   const { Game, V3, Q, M4, GS } = lib;
   const canvas = { width: Math.round(width * dpr * 0.88), height: Math.round(height * dpr * 0.88),
@@ -348,7 +348,7 @@ test('real embed bridge trusts only its parent, wakes for preparation and preser
     const eye = { ...f.g.camPos };
     if (type === 'train') {
       send(type); assert.equal(f.controller().active, true, 'invalid training intent cannot cancel the lobby');
-      send(type, { requestId: 1, mode: 'course' });
+      send(type, { requestId: 1, mode: 'stroke', strokeId: 'DRIVE' });
     } else send(type);
     assert.equal(f.controller().active, false, type);
     if (type === 'prematch') {

@@ -122,18 +122,26 @@ Router.def('online', {
     }
     const wait = Net.st === 'assigned' || Net.st === 'waiting';
     const open = Net.st === 'idle' || Net.st === 'error' || Net.st === 'closed' || Net.st === 'peerleft' || Net.st === 'lobby';
-    const note = netEsc(Net.st === 'error' && Net.err ? Net.err : t('net.st.' + Net.st));
-    body.innerHTML = head(`<span class="chip ${wait ? 'gold' : ''}">${Net.ping} ${t('net.ms')}</span>`) +
+    const note = Net.st === 'error' && Net.err ? Net.err : t('net.st.' + Net.st);
+    const ping = `${Net.ping || '—'} ${t('net.ms')}`;
+    // A status poll must not replace the focused input or dismiss the mobile keyboard.
+    if (open && body.dataset.lang === I18n.lang && body.querySelector('#netIn')) {
+      body.querySelector('.net-note').textContent = note;
+      body.querySelector('[data-latency]').textContent = ping;
+      body.querySelector('.net-code').textContent = Net.code || '— · — · — · — · —'; return;
+    }
+    body.dataset.lang = I18n.lang;
+    body.innerHTML = head(`<span data-latency class="chip ${wait ? 'gold' : ''}">${ping}</span>`) +
       `<div class="pnl net-card rise" style="--d:1">
         <div class="cap">${t('net.roomCap')}</div>
         <div class="net-code num">${Net.code || '— · — · — · — · —'}</div>
-        <div class="net-note">${note}</div>
+         <div class="net-note">${netEsc(note)}</div>
         ${wait ? `<button class="b3 gold" data-act="invite">${t('net.invite')}</button>
           <button class="b3 dark" data-act="leave">${t('net.leave')}</button>` : ''}
         ${open ? `<button class="b3 gold" data-act="create">${t('net.create')}</button>
           <div class="net-join"><input class="net-in num" id="netIn" maxlength="5" inputmode="text"
             autocapitalize="characters" autocomplete="off" spellcheck="false"
-            placeholder="${t('net.codePh')}"><button class="b3 dark" data-act="join">${t('net.join')}</button></div>` : ''}
+             aria-label="${t('net.codePh')}" placeholder="${t('net.codePh')}"><button class="b3 dark" data-act="join">${t('net.join')}</button></div>` : ''}
       </div>
       <div class="pnl inset net-relay rise" style="--d:2"><span>${Art.icon('info', { c: '#9BE8FF' })}</span>
         <p>${t('net.relay')} <b class="num">${netEsc(relay ? relay.replace(/^wss?:\/\//, '') : t('net.relayNone'))}</b></p></div>`;

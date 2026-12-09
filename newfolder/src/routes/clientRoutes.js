@@ -937,6 +937,7 @@ async function handleClientRoute(db, req, pathname, urlObj, body, clientIp) {
 
     const playerScore = asInt(body.playerScore);
     const opponentScore = asInt(body.opponentScore);
+    const forfeit = body.forfeit === true;
     const durationMs = asInt(body.durationMs);
     const opponentRating = Math.min(3000, Math.max(100, asInt(body.opponentRating) ?? 1000));
     const mode = /^[a-z_]{3,24}$/.test(String(body.mode || '')) ? String(body.mode) : 'career';
@@ -945,12 +946,16 @@ async function handleClientRoute(db, req, pathname, urlObj, body, clientIp) {
     const reasons = [];
     const badScore = (v) => v === null || v < 0 || v > PROGRESS_LIMITS.maxScore;
     if (badScore(playerScore) || badScore(opponentScore)) reasons.push('SCORE_INVALID');
-    if (!reasons.length) reasons.push(...scoreReasons(playerScore, opponentScore));
-    if (!reasons.length && (durationMs === null || durationMs < PROGRESS_LIMITS.minMatchMs || durationMs > PROGRESS_LIMITS.maxMatchMs)) {
+    if (!reasons.length) {
+      if (!forfeit) reasons.push(...scoreReasons(playerScore, opponentScore));
+      else if (Math.max(playerScore, opponentScore) >= 11 && Math.abs(playerScore - opponentScore) >= 2) reasons.push('MATCH_ALREADY_FINISHED');
+    }
+    const minDurationMs = forfeit ? 1 : PROGRESS_LIMITS.minMatchMs;
+    if (!reasons.length && (durationMs === null || durationMs < minDurationMs || durationMs > PROGRESS_LIMITS.maxMatchMs)) {
       reasons.push('DURATION_INVALID');
     }
     if (reasons.length) {
-      return { status: 422, json: { error: 'IMPLAUSIBLE_RESULT', reasons, minDurationMs: PROGRESS_LIMITS.minMatchMs } };
+      return { status: 422, json: { error: 'IMPLAUSIBLE_RESULT', reasons, minDurationMs } };
     }
 
     const matchId = clientMatchId || `mt_${crypto.randomBytes(8).toString('hex')}`;
@@ -977,14 +982,14 @@ async function handleClientRoute(db, req, pathname, urlObj, body, clientIp) {
     }
 
     const current = ensureProgress(db, auth.sub);
-    const win = playerScore > opponentScore;
+    const win = !forfeit && playerScore > opponentScore;
     const flags = matchFlags(db, auth.sub, { playerScore, opponentScore, durationMs });
     const ratingBefore = current.rating;
     const ratingDelta = eloDelta(ratingBefore, opponentRating, win);
     const ratingAfter = Math.max(0, ratingBefore + ratingDelta);
     const bestRally = Math.min(
       PROGRESS_LIMITS.maxBestRally,
-      Math.max(current.best_rally, asInt(body.bestRally) ?? 0)
+      Math.max(current.best_rally, forfeit ? 0 : asInt(body.bestRally) ?? 0)
     );
     const now = new Date().toISOString();
 

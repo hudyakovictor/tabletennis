@@ -350,6 +350,17 @@ describe('Game client API — CORS, auth and progress', () => {
       assert.equal(second.status, 200, second.text);
       assert.ok(second.json.trust.flags.includes('REPEATED_RESULT'));
     });
+
+    it('a surrender records the live score as a loss, even when leading, and cannot rewrite a finished set', async () => {
+      const game = { matchId: 'mt_forfeit_001', playerScore: 2, opponentScore: 1, durationMs: 12000, forfeit: true, bestRally: 200 };
+      const res = await clientCall('POST', '/api/client/v1/matches', game);
+      assert.equal(res.status, 200, res.text); assert.equal(res.json.result.win, false); assert.ok(res.json.result.ratingDelta < 0);
+      assert.ok(res.json.progress.bestRally < 200, 'an abandoned set does not establish a record');
+      const replay = await clientCall('POST', '/api/client/v1/matches', game);
+      assert.equal(replay.json.replay, true); assert.equal(replay.json.progress.losses, res.json.progress.losses);
+      const complete = await clientCall('POST', '/api/client/v1/matches', { ...game, matchId: 'mt_finished_0001', playerScore: 11 });
+      assert.equal(complete.status, 422); assert.ok(complete.json.reasons.includes('MATCH_ALREADY_FINISHED'));
+    });
   });
 
   describe('Leaderboard and config', () => {

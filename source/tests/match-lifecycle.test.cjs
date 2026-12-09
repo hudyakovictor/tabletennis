@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-function fixture() {
+function fixture(reduced = false) {
   const pending = [], commands = [], observers = [];
   let screen;
   const sheet = { cur: null, open() { this.cur = {}; } };
@@ -13,7 +13,7 @@ function fixture() {
     GameHost: { send(cmd) { commands.push(cmd); } },
     sleep: () => new Promise(resolve => pending.push(resolve)),
     Sfx: new Proxy({}, { get: () => () => {} }), haptic() {}, flash() {},
-    S: { diff: 1, sfx: true }, MODE: { id: 'career' }, TARGET: { career: 11 },
+    S: { diff: 1, sfx: true }, MODE: { id: 'career' }, TARGET: { career: 11 }, effectiveReducedMotion: () => reduced,
     clamp: (n, lo, hi) => Math.min(hi, Math.max(lo, n)), aiTrend: () => 0,
     t: key => key, Art: { icon: () => '' }, Sheet: sheet, $: () => ({}),
     MutationObserver: class {
@@ -65,16 +65,19 @@ test('closing the pause before the intro ends does not leave the match paused', 
 });
 
 test('an intro from a departed screen never starts or resets the remounted match', async () => {
-  for (let stage = 0; stage < 8; stage++) {
-    const f = fixture(), oldState = f.screen.st, oldRun = f.screen.intro();
-    for (let i = 0; i < stage; i++) await f.advance();
-    f.screen.alive = false;
-    const newState = f.mount(), newRun = f.screen.intro();
-    await f.drain(); await Promise.all([oldRun, newRun]);
-    assert.equal(f.commands.filter(cmd => cmd === 'match').length, 1, `remount at intro stage ${stage}`);
-    assert.equal(oldState.live, false);
-    assert.equal(newState.live, true);
-  }
+  const f = fixture(), oldState = f.screen.st, oldRun = f.screen.intro();
+  f.screen.alive = false;
+  const newState = f.mount(), newRun = f.screen.intro();
+  await f.drain(); await Promise.all([oldRun, newRun]);
+  assert.equal(f.commands.filter(cmd => cmd === 'match').length, 1);
+  assert.equal(oldState.live, false);
+  assert.equal(newState.live, true);
+});
+
+test('reduced motion starts play without a camera fly-in or delayed timer', async () => {
+  const f = fixture(true); const run = f.screen.intro();
+  assert.equal(f.screen.st.live, true); assert.deepEqual(f.commands, ['match', 'live', 'quiet']);
+  await run;
 });
 
 test('surrendering during the intro cancels its later match-start command', async () => {

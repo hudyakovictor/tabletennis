@@ -400,15 +400,16 @@ function classifyBaseStroke(m, ctx, sp01) {
   if (latMag > C.sideLatThreshold && Math.abs(u) < C.horizontalUMax &&
       Math.abs(m.curl || 0) <= C.sideCurlThreshold &&
       (m.compactFlick || (m.pathLen ?? m.dist ?? 0) >= C.minGesture.rally.path)) return STROKES.SIDE;
-  /* ДУГА «С» = БОКОВАЯ ЗАКРУТКА (упрощённое надёжное распознавание).
-   * Достаточно заметного изгиба пути (curl >= 0.38 / arcSens и straightness <= 0.94)
-   * при длине пути >= 0.035, без жёстких требований к bend/turnCoherence. */
+  // bend and curl measure the traced shape in CSS pixels. Normalized-axis
+  // straightness flattens the same arc on a tall phone, so keep it for power only.
   {
     const arcSens = clamp(Number.isFinite(ctx.arcSens) ? ctx.arcSens : 1, ...C.arcSensRange);
-    const lobLift = slow && u > C.liftUMin && Math.abs(m.curl) < 0.75 / arcSens;
+    const turn = Math.abs(m.curl || 0);
+    const lobLift = slow && u > C.liftUMin && turn < C.arcStrongCurlThreshold / arcSens;
     const pathLen = m.pathLen ?? m.dist ?? 0;
-    const straight = m.straightness ?? 1;
-    if (!lobLift && pathLen >= 0.035 && Math.abs(m.curl) >= 0.38 / arcSens && straight <= 0.94) {
+    const bend = m.bend ?? 1 / Math.max(.001, m.straightness ?? 1);
+    const bent = bend >= C.arcBendMin;
+    if (coherentTurn && !lobLift && bent && pathLen >= C.minGesture.rally.path && turn >= C.arcCurlThreshold / arcSens) {
       return m.curl < 0 ? STROKES.HOOK : STROKES.FADE;
     }
   }
@@ -433,7 +434,7 @@ function classifyBaseStroke(m, ctx, sp01) {
     return STROKES.PUSH;
   }
   // a clearly curved sideways gesture = sidespin
-  if (coherentTurn && latMag > C.sideLatThreshold && Math.abs(m.curl) > C.sideCurlThreshold) return (r > 0) ? STROKES.HOOK : STROKES.FADE;
+  if (coherentTurn && latMag > C.sideLatThreshold && Math.abs(m.curl) > C.sideCurlThreshold) return m.curl < 0 ? STROKES.HOOK : STROKES.FADE;
   // upward gestures = topspin family
   if (u > C.liftUMin) {
     if (slow && hAboveTable < C.lobHeightMax) {

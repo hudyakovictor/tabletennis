@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { load } = require('../game/tests/helpers.cjs');
 
 const read = file => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
 const stateSource = read('src/core/state.js'), audioSource = read('src/core/audio.js');
@@ -21,14 +22,13 @@ function classes() {
   return { contains: key => values.has(key), add: key => values.add(key), remove: key => values.delete(key),
     toggle(key, on) { if (on === undefined) on = !values.has(key); on ? values.add(key) : values.delete(key); return on; } };
 }
-const academyCatalog = { version: 1, skills: [{ id: 'tap' }, { id: 'LOOP' }],
-  lessons: [{ id: 'CONTACT', skills: ['tap'] }, { id: 'TOPSPIN', skills: ['LOOP'] }] };
+const GS = { MENU: 0, SERVE_READY: 1, SERVE_TOSS: 2, RALLY: 3, POINT: 4 };
+const drills = load(['10_math.js', '30_physics.js', '40_swipe.js', '64_training_simple.js', '65_train_simple.js'],
+  ['STROKES', 'ET', 'PH', 'V3', 'Q', 'SimpleTrainer', 'findStroke', 'trainingCatalog'], { GS });
+const drill = (strokeId = 'DRIVE') => ({ mode: 'stroke', strokeId });
 const masteredTraining = { version: 1, lastLesson: 'CONTACT', lessons: {
   CONTACT: { mastered: true, practiced: true, attempts: 7, correct: 6 },
   TOPSPIN: { mastered: true, practiced: true, attempts: 7, correct: 6 } } };
-const trainSnapshot = (requestId, overrides = {}) => ({ type: 'train', requestId, sessionId: 'host-training', mode: 'course',
-  id: 'CONTACT', stage: 'practice', phase: 'intro', attempts: 0, practicePassed: false, quizPassed: false,
-  attemptReplay: { available: false, attemptId: null, truncated: false }, ...overrides });
 
 function hostFixture(raw = {}) {
   const sent = [], frames = [], listeners = [], motionListeners = [];
@@ -48,7 +48,7 @@ function hostFixture(raw = {}) {
   const api = context.api; api.GameHost.ensure();
   const message = (data, source = api.GameHost.frame.contentWindow) => listeners.forEach(fn => fn({ data: { __tt: 1, ...data }, source }));
   const registry = vm.runInContext('CALIBRATION_REGISTRY', context);
-  const ready = (preferences = {}, trainingCatalog = { version: 1, lessons: [] }) => message({ type: 'ready', rules: { captureRadius: .2 }, calibrationRegistry: plain(registry), calibrationPreferences: preferences, trainingCatalog });
+  const ready = (preferences = {}, trainingCatalog = plain(drills.trainingCatalog())) => message({ type: 'ready', rules: { captureRadius: .2 }, calibrationRegistry: plain(registry), calibrationPreferences: preferences, trainingCatalog });
   const snapshot = () => api.applyGameCalibrations({ settings: {}, sessionKind: api.GameHost.sessionKind, slowmo: { allowed: true } }, api.S.cal);
   return { ...api, sent, frames, ready, message, snapshot, body, query, motionListeners, localStorage };
 }
@@ -73,14 +73,16 @@ test('ready sends current settings before mode, discards old hint/cal packets an
 test('ready and iframe reload resync current owned racket selection before mode, not stale equipment packets', () => {
   const f = hostFixture({ v: 9, owned: ['r-pan', 'r-void'], equipped: { racket: 'r-pan', rubber: 'r-void', trail: 't-gold', table: 'tb-neon' } });
   f.GameHost.send('equip', { equipped: { racket: 'r-standard', table: 'tb-neon' } });
-  f.GameHost.send('train', { mode: 'course' }); f.ready();
+  f.GameHost.send('train', drill()); f.ready();
   const packets = f.sent.filter(m => m.type === 'equip');
   assert.equal(packets.length, 1); assert.deepEqual(packets[0].equipped, { racket: 'r-pan' });
   assert.ok(f.sent.indexOf(packets[0]) < f.sent.findIndex(m => m.type === 'train'));
   assert.deepEqual(plain(f.S.owned), ['r-standard', 'r-pan']);
   f.S.equipped.racket = 'r-standard'; f.GameHost.reload();
-  f.GameHost.send('equip', { equipped: { racket: 'r-pan', trail: 't-gold' } }); f.ready();
+  f.GameHost.send('equip', { equipped: { racket: 'r-pan', trail: 't-gold' } });
+  const second = f.GameHost.send('train', drill('SERVE_TOP')); f.ready();
   assert.deepEqual(f.sent.findLast(m => m.type === 'equip').equipped, { racket: 'r-standard' });
+  assert.ok(f.sent.findLastIndex(m => m.type === 'equip') < f.sent.findIndex(m => m.type === 'train' && m.requestId === second));
   const unowned = hostFixture({ v: 9, owned: ['r-void'], equipped: { racket: 'r-pan', table: 'tb-neon' } });
   unowned.GameHost.send('equip', { equipped: { racket: 'r-pan' } }); unowned.ready();
   assert.deepEqual(unowned.sent.findLast(m => m.type === 'equip').equipped, { racket: 'r-standard' });
@@ -185,8 +187,8 @@ test('shell OS listener keeps effective reduced motion active while requested rm
 });
 
 function embedFixture() {
-  const sent = [], listeners = [], networkHandlers = new Map(), glListeners = [], trainStarts = [], previewOpens = [], previewCommands = [], pauses = [];
-  let updates = 0, resizes = 0, captureCancels = 0, trainSequence = 0;
+  const sent = [], listeners = [], networkHandlers = new Map(), glListeners = [], trainStarts = [], pauses = [];
+  let updates = 0, resizes = 0, captureCancels = 0;
   const audio = { levels: { master: .8, effects: .9, music: .25, ambient: .2 }, muted: false, init() {}, resume() {},
     setMuted(on) { this.muted = on; }, setQuiet(on) { this.quiet = on; },
     setLevels(raw) { for (const key of Object.keys(this.levels)) if (Number.isFinite(raw[key])) this.levels[key] = clamp(raw[key], 0, 1); this.volume = this.levels.master; return { ...this.levels }; } };
@@ -194,46 +196,50 @@ function embedFixture() {
   const g = { ui, audio, settings: { targetScore: 11, difficulty: 1, showTrail: true, quality: 'medium' }, sessionKind: 'free',
     time: 0, strokeTime: 0, timeScale: 1, state: 3, server: 1, score: [0, 0], shotId: 1, paused: false,
     hintContact: true, motionQuery: { matches: false }, slowmo: { allowed: true }, career: { active: false }, R: {},
-    ball: { hist: [], live: true, lastHitBy: -1 }, rallyBounces: [1], scene: { mat: { table: { color: [0, 0, 0] } } },
+    ball: { hist: [], live: true, lastHitBy: -1, p: drills.V3.new(), v: drills.V3.new(), w: drills.V3.new(), q: drills.Q.new() },
+    ai: { pos: drills.V3.new(), reset() {} }, aiPaddle: { pos: drills.V3.new() }, rallyBounces: [1], scene: { mat: { table: { color: [0, 0, 0] } } },
     network: { state: 'LOBBY', isInMatch: false, on(type, fn) { networkHandlers.set(type, fn); }, leaveRoom() {}, disconnect() {} },
     swipe: {}, updateCamera() {}, update() { return ++updates; }, render() {}, resize() { resizes++; }, awardPoint() {},
-    startMatch(diff) { this.settings.difficulty = diff; this.training = null; this.slowmo.allowed = true; },
+    startMatch(diff) { this.settings.difficulty = diff; this.training?.quit(); this.slowmo.allowed = true; },
     setAiTrend() {}, trendFromHistory() {},
     setInspectSlowmo(on) { this.inspectSlowmo = on && this.slowmo.allowed; return this.inspectSlowmo; },
-    startTraining(m) {
-      this.training?.quit(); trainStarts.push(plain(m));
-      this.training = { mode: m.mode || 'course', stage: 'practice', phase: 'intro', finished: false,
-        sessionId: 't' + (++trainSequence), revision: 0, options: m, step: 0, S: { id: m.lessonId || 'CONTACT' },
-        attempts: 0, done: 0, practicePassed: false, quizPassed: false, attemptClip: null,
-        action() { return false; }, skip() { return false; },
-        quit() { this.finished = true; this.attemptClip = null; g.training = null; g.ball.live = false; },
-        snapshot() { return { sessionId: this.sessionId, mode: this.mode, id: this.S.id, stage: this.stage, phase: this.phase,
-          attempts: this.attempts, practicePassed: this.practicePassed, quizPassed: this.quizPassed,
-          attemptReplay: { available: !!this.attemptClip, attemptId: this.attemptClip?.attemptId ?? null, truncated: !!this.attemptClip?.truncated } }; },
-        summary() { return { sessionId: this.sessionId, mode: this.mode, courseComplete: false, practiceSet: this.practiceSet }; } };
-    },
+    cancelInput() {}, resetPaddle() {}, setState(s) { this.state = s; },
+    prepServe() { this.ball.live = false; this.ball.lastHitBy = 0; this.setState(GS.SERVE_READY); },
+    startTraining(m) { this.training?.quit(); trainStarts.push(plain(m)); this.training = new drills.SimpleTrainer(this, m); this.training.begin(); },
     setPaused(v) { pauses.push(v); this.paused = v; }, syncAudioQuiet() {} };
-  g.preview = { active: false, error: null,
-    open(options) { previewOpens.push(plain(options)); this.options = options; this.error = null; this.savedPause = g.paused; this.active = true; return true; },
-    close(restore = true) { if (!this.active) return false; this.active = false; if (restore) g.paused = this.savedPause; return true; },
-    command(command, value) { previewCommands.push({ command, value }); return true; },
-    snapshot() { return { source: this.options?.source || 'example', active: this.active }; }, localize() {} };
-  g.openTrainingPreview = options => g.preview.open(options);
   const window = { __TT_EMBED: true, __game: g, parent: { postMessage(m) { sent.push(plain(m)); } }, addEventListener(type, fn) { if (type === 'message') listeners.push(fn); } };
   const document = { readyState: 'complete', visibilityState: 'visible', addEventListener() {}, documentElement: { classList: classes() },
     getElementById: id => id === 'gl' ? { addEventListener(type, fn) { if (type === 'webglcontextlost') glListeners.push(fn); } } : null };
-  const ET = key => key; ET.lang = () => 'ru'; ET.set = () => {};
-  const context = vm.createContext({ window, document, clamp, ET, setTimeout: () => 1, clearTimeout() {},
-    PH: { TABLE_Y: .76 }, GS: { MENU: 0, SERVE_READY: 1, SERVE_TOSS: 2, RALLY: 3, POINT: 4 },
+  const context = vm.createContext({ window, document, clamp, ET: drills.ET, setTimeout: () => 1, clearTimeout() {}, PH: drills.PH, GS,
     MATCH_RULES: { version: 4, captureRadius: .2, contactSideTouchPx: 48, contactSideMousePx: 40, contactBackPx: 120, contactForwardPx: 150 },
-    TRAIN_STEPS: [], trainingCatalog: () => ({ version: 1, lessons: [] }),
+    STROKES: drills.STROKES, findStroke: drills.findStroke, trainingCatalog: drills.trainingCatalog,
     createMissShotCapture: () => ({ setEnabled() {}, setHalf() {}, getHalf: () => 350, request: () => null, cancel() { captureCancels++; }, fail() {} }),
-    V3: {}, TAU: Math.PI * 2 });
+    V3: drills.V3, TAU: Math.PI * 2 });
   vm.runInContext(calSource + '\napplyGameCalibrations(window.__game, {});\n' + embedSource, context);
   const command = (type, data, source = window.parent) => listeners.forEach(fn => fn({ source, data: { __tt: 1, type, ...data } }));
   const loseContext = () => { let prevented = false; glListeners.forEach(fn => fn({ preventDefault() { prevented = true; } })); return prevented; };
-  return { g, ui, audio, sent, command, loseContext, trainStarts, previewOpens, previewCommands, pauses,
+  return { g, ui, audio, sent, command, loseContext, trainStarts, pauses,
     captureCancels: () => captureCancels, query: g.motionQuery, updates: () => updates, resizes: () => resizes, networkHandlers };
+}
+
+// Record the production bridge envelope, ordering and evidence. Only table
+// callbacks are driven here; academy-browser.cjs drives the whole WebGL game.
+function landDrill(g) {
+  const t = g.training;
+  t.onPress(); if (t.stroke.feed) t.onBounce(1, -1);
+  g.ball.live = true; g.ball.lastHitBy = 1; g.shotId++; g.ball.v.z = -4;
+  t.onPlayerHit({}, { stroke: drills.STROKES[t.strokeId] });
+  if (!t.stroke.feed) t.onBounce(1, 1);
+  g.ball.p.z = -.62; t.onBounce(-1, 1);
+}
+function drillPackets(requestId, strokeId = 'DRIVE') {
+  const f = embedFixture(); f.command('train', { ...drill(strokeId), requestId });
+  const t = f.g.training, first = f.sent.find(m => m.type === 'train'); landDrill(f.g);
+  f.command('trainAction', { action: 'finish', actionId: 1, requestId, sessionId: t.sessionId });
+  const packets = f.sent.filter(m => ['train', 'trainingProgress', 'trainDone', 'trainActionAck'].includes(m.type));
+  return { first, flight: packets.find(m => m.phase === 'live' && m.cue === 'flight'),
+    progress: packets.find(m => m.type === 'trainingProgress'), result: packets.find(m => m.type === 'train' && m.phase === 'result'),
+    done: packets.find(m => m.type === 'train' && m.phase === 'done'), end: packets.find(m => m.type === 'trainDone'), ack: packets.at(-1) };
 }
 
 test('the common confirmed-contact record publishes one legacy hit and whiffs do not publish hits', () => {
@@ -291,14 +297,14 @@ test('embed ranked policy preserves requests, ignores obsolete match hint and ac
   assert.equal(f.g.hintContact, false); assert.equal(f.sent.some(m => m.type === 'autoHint' && m.on), false);
 });
 
-test('automatic training check stage refreshes effective policy without erasing saved pace/capture', () => {
-  const f = embedFixture(); f.command('cal', { values: { flytime: 0, captureK: 100 } }); f.command('train', { mode: 'course', sessionKind: 'practice', requestId: 3 });
-  f.g.training.stage = 'check'; f.g.update(.016);
-  const check = f.sent.findLast(m => m.type === 'calibration').calibration;
-  assert.equal(check.sessionKind, 'check'); assert.equal(check.pace, 1); assert.equal(f.g._capCalK, 1);
-  assert.equal(f.g._cal.flytime, 0); assert.equal(f.g._cal.captureK, 1);
-  f.g.training.stage = 'practice'; f.g.update(.016);
-  assert.equal(f.sent.findLast(m => m.type === 'calibration').calibration.pace, 1); assert.equal(f.g._capCalK, 1.3);
+test('practice keeps requested calibration, competitive play locks it and returning to a drill restores it', () => {
+  const f = embedFixture(); f.command('cal', { values: { flytime: 0, captureK: 100 } });
+  const check = (kind, capture) => { const state = f.sent.findLast(m => m.type === 'calibration').calibration;
+    assert.equal(state.sessionKind, kind); assert.equal(state.pace, 1); assert.equal(f.g._capCalK, capture);
+    assert.equal(f.g._cal.flytime, 0); assert.equal(f.g._cal.captureK, 1); };
+  f.command('train', { ...drill(), sessionKind: 'check', requestId: 3 }); check('practice', 1.3);
+  f.command('match', { sessionKind: 'ranked' }); check('ranked', 1);
+  f.command('train', { ...drill('SERVE_NO_SPIN'), requestId: 4 }); check('practice', 1.3);
 });
 
 test('embed stores requested motionOff and propagates OS OR user motion to Game and UI', () => {
@@ -503,230 +509,207 @@ test('camera gesture preferences update the host and are sent on the next sessio
   assert.equal(packet.calibrations.camHeight, 75); assert.equal(packet.calibrations.camZoom, 80);
 });
 
-test('training commands own IDs and only the latest matching acknowledgement is delivered once without resume', () => {
-  const f = hostFixture(); f.ready(); const requestId = f.GameHost.send('train', { mode: 'course' });
-  assert.equal(requestId, 1); assert.deepEqual(plain(f.GameHost.trainingIntent), { requestId, data: { mode: 'course', sessionKind: 'practice' }, sessionId: null });
-  f.message(trainSnapshot(requestId), {}); f.message(trainSnapshot(requestId, { __tt: 0 }));
-  f.message(trainSnapshot(requestId - 1)); f.message(trainSnapshot(requestId, { sessionId: null }));
-  assert.equal(f.GameHost.trainSessionId, null);
-  f.message(trainSnapshot(requestId));
-  assert.deepEqual(plain(f.GameHost.trainingIntent), { requestId, data: { mode: 'course', sessionKind: 'practice', lessonId: 'CONTACT' }, sessionId: 'host-training' });
-  const received = []; f.GameHost.on(m => { if (m.type === 'trainActionAck') received.push(plain(m)); });
-  f.GameHost.send('pause'); const first = f.GameHost.send('trainAction', { action: 'start', actionId: 999 });
-  assert.equal(first, 1); assert.deepEqual(f.sent.at(-1), { __tt: 1, type: 'trainAction', action: 'start', actionId: first, requestId, sessionId: 'host-training' });
-  assert.equal(f.GameHost.send('resume'), false); assert.equal(f.GameHost.paused, true);
-  const current = f.GameHost.send('trainAction', { action: 'pacing', value: 'flow' });
-  const ack = { type: 'trainActionAck', actionId: current, requestId, sessionId: 'host-training', accepted: true };
-  f.message({ ...ack, actionId: first }); f.message(ack, {}); f.message({ ...ack, __tt: 0 });
-  f.message({ ...ack, requestId: requestId - 1 }); f.message({ ...ack, sessionId: 'retired' }); f.message({ ...ack, accepted: 1 });
-  assert.equal(received.length, 0); assert.equal(f.GameHost.paused, true);
-  f.message(ack); f.message({ ...ack, accepted: false });
-  assert.equal(received.length, 1); assert.equal(f.GameHost.mode.data.pacing, 'flow'); assert.equal(f.GameHost.trainingIntent.data.pacing, 'flow'); assert.equal(f.GameHost.paused, true);
-  const rejected = f.GameHost.send('trainAction', { action: 'retry' });
-  f.message({ ...ack, actionId: rejected, accepted: false });
-  assert.equal(received.length, 2); assert.equal(received.at(-1).accepted, false); assert.equal(f.GameHost.paused, true);
-  const skipped = f.GameHost.send('skipStep');
-  assert.equal(skipped, rejected + 1); assert.deepEqual(f.sent.at(-1), { __tt: 1, type: 'skipStep', actionId: skipped, requestId, sessionId: 'host-training' });
-  f.message({ ...ack, actionId: skipped }); assert.equal(received.length, 3);
-  const stale = f.GameHost.send('trainAction', { action: 'start', requestId: 0, sessionId: 'retired' });
-  assert.equal(f.sent.at(-1).requestId, 0, 'explicit stale identities must not be relabelled as current');
-  f.message({ ...ack, actionId: stale, requestId: 0, sessionId: 'retired', accepted: false });
-  assert.equal(received.length, 3); assert.equal(f.sent.some(m => m.type === 'resume'), false);
+test('training owns request/action IDs and only one exact acknowledgement changes a paused session', () => {
+  const f = hostFixture(); f.ready(); const h = f.GameHost, requestId = h.send('train', { ...drill(), requestId: 999 });
+  const { first } = drillPackets(requestId), { sessionId } = first;
+  assert.equal(requestId, 1); assert.equal(h.trainingIntent.sessionId, null);
+  f.message(first, {}); for (const bad of [{ __tt: 0 }, { requestId: 0 }, { sessionId: null }, { strokeId: 'BLOCK' }]) f.message({ ...first, ...bad });
+  assert.equal(h.trainSessionId, null); assert.equal(h.send('trainAction', { action:'resume' }), false);
+  f.message(first); assert.equal(h.trainSessionId, sessionId); const received = [];
+  assert.equal(h.send('pause', { requestId:requestId - 1, sessionId }), false); assert.equal(h.paused, false);
+  h.on(m => { if (m.type === 'trainError') assert.fail('late start error reached the active drill'); });
+  f.message({ type:'trainError', requestId }); f.message({ type:'trainError', requestId:requestId - 1 });
+  h.on(m => { if (m.type === 'trainActionAck') received.push(m); }); h.send('pause');
+  const actionId = h.send('trainAction', { action:'resume', actionId:999 });
+  assert.equal(actionId, 1); assert.deepEqual(f.sent.at(-1), { __tt:1, type:'trainAction', action:'resume', requestId, sessionId, actionId });
+  const ack = { type:'trainActionAck', actionId, requestId, sessionId, accepted:true };
+  const count = f.sent.length;
+  for (const action of ['resume', 'finish', 'retry', 'start', 'pacing']) assert.equal(h.send('trainAction', { action }), false);
+  assert.equal(h.send('resume'), false); assert.equal(h.send('skipStep'), false); assert.equal(f.sent.length, count);
+  f.message(ack, {}); for (const bad of [{ __tt:0 }, { actionId:0 }, { requestId:2 }, { sessionId:'retired' }, { accepted:1 }]) f.message({ ...ack, ...bad });
+  assert.equal(received.length, 0); assert.equal(h.paused, true);
+  f.message({ ...ack, accepted:false }); f.message(ack); assert.equal(received.length, 1); assert.equal(h.paused, true);
+  for (const bad of [{ requestId:0 }, { sessionId:'retired' }]) assert.equal(h.send('trainAction', { action:'resume', ...bad }), false);
+  assert.equal(h.send('trainAction', { action:'resume' }), 2); f.message(ack); assert.equal(h.paused, true);
+  f.message({ ...ack, actionId:2 }); f.message({ ...ack, actionId:2 });
+  assert.equal(received.length, 2); assert.equal(h.paused, false); assert.equal(f.sent.some(m => m.type === 'resume'), false);
 });
 
-test('new training requests retire old snapshots, progress, completion and acknowledgements while course rewards stay one-time', () => {
-  const f = hostFixture({ v: 10, coins: 713, gems: 9, training: masteredTraining }); f.ready({}, academyCatalog);
-  const received = []; f.GameHost.on(m => { if (['train', 'trainingProgress', 'trainDone', 'trainActionAck'].includes(m.type)) received.push(plain(m)); });
-  const oldId = f.GameHost.send('train', { mode: 'course', lessonId: 'CONTACT' }); f.message(trainSnapshot(oldId, { sessionId: 'old' }));
-  const actionId = f.GameHost.send('trainAction', { action: 'continue' });
-  const requestId = f.GameHost.send('train', { mode: 'course', lessonId: 'CONTACT' });
-  assert.equal(requestId, oldId + 1); assert.equal(f.GameHost.trainSnapshot, null); assert.equal(f.GameHost._pendingTrainAction, null);
+test('retired requests, foreign events and replayed successes cannot update the current drill or its save', () => {
+  const f = hostFixture({ coins:713, gems:9, training:masteredTraining }); f.ready(); const h = f.GameHost, received = [];
+  h.on(m => { if (['train', 'trainingProgress', 'trainDone', 'trainActionAck'].includes(m.type)) received.push(m); });
+  const old = drillPackets(h.send('train', drill())); f.message(old.first); h.send('trainAction', { action:'retry' });
+  const run = drillPackets(h.send('train', drill())); assert.equal(run.first.requestId, old.first.requestId + 1);
+  assert.equal(h.trainSnapshot, null); assert.equal(h._pendingTrainAction, null);
   const before = plain(f.S), count = received.length;
-  const progress = { type: 'trainingProgress', requestId, sessionId: 'current', mode: 'course', id: 'CONTACT', stage: 'check',
-    attempts: 4, correct: 3, validated: true, practicePassed: true, quizPassed: true,
-    profile: { lessons: { CONTACT: { attempts: 99, correct: 99, mastered: true } } } };
-  const done = { type: 'trainDone', requestId, sessionId: 'current', mode: 'course', courseComplete: true };
-  f.message(trainSnapshot(oldId, { sessionId: 'old' })); f.message({ ...done, requestId: oldId, sessionId: 'old' });
-  f.message({ ...done, sessionId: 'old' }); f.message({ type: 'trainActionAck', actionId, requestId: oldId, sessionId: 'old', accepted: true });
-  f.message(trainSnapshot(requestId, { mode: 'stroke' })); f.message(trainSnapshot(requestId), {});
-  assert.equal(received.length, count); assert.deepEqual(plain(f.S), before);
-  f.message(trainSnapshot(requestId, { sessionId: 'current' }));
-  f.message(trainSnapshot(requestId, { sessionId: 'old', phase: 'live' }));
-  f.message(progress, {}); f.message({ ...progress, __tt: 0 }); f.message({ ...progress, requestId: oldId });
-  f.message({ ...progress, sessionId: 'old' }); f.message({ ...progress, mode: 'stroke' });
-  f.message({ ...done, requestId: oldId }); f.message({ ...done, sessionId: 'old' }); f.message(done, {});
-  assert.deepEqual(plain(f.S), before); assert.equal(f.GameHost.trainSnapshot.sessionId, 'current');
-  f.message(done); const rewarded = received.at(-1);
-  assert.equal(rewarded.rewarded, true); assert.equal(rewarded.mastered, 2); assert.equal(rewarded.coverage, 100);
-  assert.equal(f.S.coins, 913); assert.equal(f.S.gems, 14);
-  const writes = f.localStorage.writes.length, completedCount = received.length;
-  f.message(done); f.message(progress); f.message({ type: 'trainActionAck', actionId, requestId, sessionId: 'current', accepted: true });
-  assert.equal(received.length, completedCount); assert.equal(f.localStorage.writes.length, writes); assert.equal(f.S.coins, 913);
-  const repeatedId = f.GameHost.send('train', { mode: 'course' }); f.message(trainSnapshot(repeatedId, { sessionId: 'repeat' }));
-  f.message({ ...done, requestId: repeatedId, sessionId: 'repeat' });
-  assert.equal(received.at(-1).rewarded, false); assert.equal(f.S.coins, 913); assert.equal(f.S.gems, 14);
-  f.GameHost.send('quit'); f.message({ ...done, requestId: repeatedId, sessionId: 'repeat' });
-  assert.equal(f.GameHost.trainingIntent, null); assert.equal(f.S.coins, 913);
+  Object.values(old).forEach(m => f.message(m)); Object.values(run).forEach(m => f.message(m, {}));
+  f.message({ ...run.first, mode:'course' }); assert.equal(received.length, count); assert.deepEqual(plain(f.S), before);
+  f.message(run.first); f.message({ ...run.flight, sessionId:old.first.sessionId }); f.message(run.progress);
+  assert.deepEqual(plain(h.trainSnapshot), run.first); assert.deepEqual(plain(f.S), before);
+  f.message(run.flight); const c = received.length;
+  for (const bad of [{ __tt:0 }, { requestId:0 }, { sessionId:'old' }, { mode:'course' }, { strokeId:'LOOP' }, { attemptNo:2 }]) f.message({ ...run.progress, ...bad });
+  assert.equal(received.length, c); assert.deepEqual(plain(f.S), before);
+  f.message(run.progress); f.message(run.progress); f.message(run.result); f.message(run.flight); f.message(run.progress);
+  assert.equal(h.trainSnapshot.phase, 'result'); assert.equal(received.filter(m => m.type === 'trainingProgress').length, 1);
+  assert.equal(f.S.training.lessons.DRIVE.correct, 1); const writes = f.localStorage.writes.length;
+  const actionId = h.send('trainAction', { action:'finish' }); f.message(run.done); f.message(run.end); f.message({ ...run.ack, actionId });
+  const finished = received.length; Object.values(run).forEach(m => f.message(m));
+  assert.equal(received.length, finished); assert.equal(f.localStorage.writes.length, writes);
+  h.send('quit'); f.message(run.end); f.message(run.progress); assert.equal(h.trainingIntent, null);
+  assert.equal(f.S.coins, before.coins); assert.equal(f.S.gems, before.gems); assert.equal(f.S.tutorialRewarded, before.tutorialRewarded);
 });
 
-test('stroke and accuracy sets preserve their separate statistics and cannot import mastery, save or reward even a full-course profile', () => {
-  for (const mode of ['stroke', 'accuracy']) for (const training of [undefined, masteredTraining]) {
+test('rally and serve save one measured landing, preserve historical records and never grant course rewards', () => {
+  for (const strokeId of ['DRIVE', 'SERVE_NO_SPIN']) for (const training of [undefined, masteredTraining]) {
     const f = hostFixture({ v: 10, coins: 713, gems: 9, xp: 251, level: 4, rating: 1420, passXp: 60,
-      ...(training ? { training } : {}) }); f.ready({}, academyCatalog);
+      ...(training ? { training } : {}) }); f.ready();
     const before = plain(f.S), writes = f.localStorage.writes.length, received = [];
     f.GameHost.on(m => { if (m.type === 'trainDone') received.push(plain(m)); });
-    const requestId = f.GameHost.send('train', { mode, setSize: 10 }); f.message(trainSnapshot(requestId, { mode }));
-    const evidence = { type: 'trainingProgress', requestId, sessionId: 'host-training', mode, id: 'CONTACT', stage: 'check', attempts: 4,
-      correct: 4, validated: true, practicePassed: true, quizPassed: true, profile: masteredTraining };
-    f.message(evidence); f.message({ ...evidence, mode: 'course' });
-    const practiceSet = { size: 10, attempted: 10, successful: 6, bestStreak: 3,
-      errors: [{ code: 'TIMING_EARLY', count: 4, correction: 'Wait for contact.' }] };
-    const done = { type: 'trainDone', requestId, sessionId: 'host-training', mode, practiceSet,
-      mastered: 2, total: 44, coverage: 100, mastery: { percent: 100 }, profile: masteredTraining, courseComplete: true, rewarded: true };
-    f.message(done); f.message(done);
-    assert.equal(received.length, 1); assert.deepEqual(received[0].practiceSet, practiceSet);
-    assert.equal(received[0].rewarded, false); assert.equal(received[0].courseComplete, false);
-    for (const key of ['mastered', 'total', 'coverage', 'mastery', 'profile']) assert.equal(Object.hasOwn(received[0], key), false, `${mode}: ${key}`);
+    const run = drillPackets(f.GameHost.send('train', drill(strokeId)), strokeId), ev = run.progress;
+    f.message(run.first); f.message(ev); f.message(run.flight);
+    for (const bad of [{ code:'stroke' }, { strokeId:'BLOCK' }, { shotId:0 }, { shotId:ev.feedback.shotId + 1 }, { speed:NaN },
+      { spin:-1 }, { landing:{ x:0, z:.1 } }, { landing:{ x:Infinity, z:-.3 } }, { bounces:[1] }, { bounces:ev.feedback.bounces.map(String) }]) {
+      f.message({ ...ev, feedback:{ ...ev.feedback, ...bad } });
+    }
+    f.message({ ...ev, attempts:2 }); f.message({ ...ev, correct:0 });
     assert.deepEqual(plain(f.S), before); assert.equal(f.localStorage.writes.length, writes);
-    assert.equal(f.S.v, 10); assert.deepEqual(Object.keys(f.S.training).sort(), ['lastLesson', 'lessons', 'version']);
+    f.message({ ...ev, profile:masteredTraining }); f.message(run.result);
+    f.GameHost.send('trainAction', { action:'finish' }); f.message(run.done);
+    f.message({ ...run.end, mastered:44, coverage:100, profile:masteredTraining, courseComplete:true, rewarded:true }); f.message(run.end);
+    assert.equal(received.length, 1); assert.equal(received[0].correct, 1); assert.equal(received[0].attempts, 1);
+    for (const key of ['mastered', 'coverage', 'profile', 'courseComplete', 'rewarded']) assert.equal(Object.hasOwn(received[0], key), false);
+    const updated = plain(f.S); const actual = updated.training; updated.training = before.training; assert.deepEqual(updated, before);
+    assert.deepEqual(actual, { ...before.training, lastLesson:strokeId, lessons:{ ...before.training.lessons, [strokeId]:{ practiced:true, mastered:false, attempts:1, correct:1 } } });
+    assert.deepEqual(JSON.parse(f.localStorage.entries.get('ttu-v2')).training, actual); assert.equal(f.localStorage.writes.length, writes + 1);
   }
 });
 
-test('host preview identity is separate from training and stale controls, close events and unfinished checks cannot affect the new session', () => {
-  const f = hostFixture(); f.ready(); f.GameHost.send('train', { mode: 'stroke' });
-  const requestId = f.GameHost.send('train', { mode: 'stroke' });
-  const settled = trainSnapshot(requestId, { mode: 'stroke', phase: 'fail', attemptReplay: { available: true, attemptId: 17, truncated: true } });
-  f.message(settled); assert.equal(f.GameHost.openPreview({ source: 'attempt' }), true);
-  const packet = f.sent.findLast(m => m.type === 'previewOpen');
-  assert.notEqual(packet.requestId, requestId); assert.equal(packet.trainRequestId, requestId); assert.equal(packet.sessionId, settled.sessionId); assert.equal(packet.attemptId, 17);
-  const received = []; f.GameHost.on(m => { if (m.type === 'preview') received.push(plain(m)); });
-  const preview = { type: 'preview', requestId: packet.requestId, trainRequestId: requestId, sessionId: settled.sessionId, attemptId: 17, active: true, paused: true };
-  f.message(preview, {}); f.message({ ...preview, __tt: 0 }); f.message({ ...preview, requestId });
-  f.message({ ...preview, trainRequestId: requestId - 1 }); f.message({ ...preview, sessionId: 'old' });
-  assert.equal(f.GameHost.preview.pending, true); assert.equal(received.length, 0);
-  f.message(preview); assert.equal(f.GameHost.preview.active, true);
-  f.GameHost.send('previewCommand', { command: 'rate', value: .25 }); assert.equal(f.sent.at(-1).requestId, packet.requestId);
-  const count = f.sent.length;
-  assert.equal(f.GameHost.send('previewCommand', { requestId, command: 'seek', value: 1 }), false);
-  assert.equal(f.GameHost.send('previewClose', { requestId }), false); assert.equal(f.GameHost.send('resume'), false); assert.equal(f.sent.length, count);
-  f.GameHost.closePreview(); assert.equal(f.sent.at(-1).requestId, packet.requestId);
-  f.message({ ...preview, active: false }); f.message({ ...preview, active: false, paused: false });
-  assert.equal(received.length, 2); assert.equal(f.GameHost.paused, true, 'a duplicate close cannot undo a pause');
-  assert.equal(f.GameHost.openPreview({ source: 'attempt', attemptId: 16 }), false);
-  assert.equal(f.GameHost.openPreview({ source: 'example', sessionId: 'old' }), false);
-  assert.equal(f.GameHost.openPreview({ source: 'example' }), true);
-  const nextId = f.GameHost.send('train', { mode: 'course' }); assert.equal(f.GameHost.preview, null);
-  f.message({ ...preview, active: false, paused: true }); f.message({ type: 'paused', requestId, sessionId: settled.sessionId, v: true });
-  assert.equal(f.GameHost.paused, false); assert.equal(received.length, 2);
-  f.message(trainSnapshot(nextId, { sessionId: 'check', stage: 'check', phase: 'live', attempts: 3 }));
-  assert.equal(f.GameHost.openPreview({ source: 'example' }), false);
-  f.message(trainSnapshot(nextId, { sessionId: 'check', stage: 'check', phase: 'review', attempts: 3 }));
-  assert.equal(f.GameHost.openPreview({ source: 'example' }), false);
-  f.message(trainSnapshot(nextId, { sessionId: 'check', stage: 'check', phase: 'review', attempts: 4 }));
-  assert.equal(f.GameHost.openPreview({ source: 'example' }), true);
-  assert.equal(f.sent.at(-1).trainRequestId, nextId); assert.equal(f.sent.at(-1).attemptId, null);
-  assert.equal(f.sent.some(m => m.type === 'resume'), false);
+test('unsupported preview never opens, pauses or queues commands, even before the frame reports capabilities', () => {
+  const f = hostFixture(), h = f.GameHost, previews = []; h.on(m => { if (m.type === 'preview') previews.push(m); });
+  const blocked = () => {
+    const before = [h.paused, h.q.length, f.sent.length];
+    for (const source of ['example', 'attempt']) {
+      assert.equal(h.canOpenPreview({ source }), false); assert.equal(h.openPreview({ source }), false);
+      assert.equal(h.send('previewOpen', { source }), false);
+    }
+    assert.equal(h.send('previewCommand', { requestId:1, command:'seek' }), false); assert.equal(h.send('previewClose', { requestId:1 }), false);
+    h.closePreview(); f.message({ type:'preview', requestId:1, active:true, paused:!h.paused }); assert.equal(previews.length, 0);
+    assert.deepEqual([h.paused, h.q.length, f.sent.length], before); assert.equal(h.preview, null);
+  };
+  blocked(); f.ready(); blocked(); const run = drillPackets(h.send('train', drill())); f.message(run.first); blocked();
+  h.send('pause'); f.message({ type:'paused', requestId:run.first.requestId, sessionId:'old', v:false }); blocked();
+  assert.equal(h.paused, true); f.message(run.flight); f.message(run.progress); f.message(run.result); blocked();
+  h.send('trainAction', { action:'finish' }); f.message(run.done); f.message(run.end); blocked();
+  f.message({ type:'preview', active:false, paused:false }); assert.equal(h.paused, true);
 });
 
-test('GPU training recovery clears actions, previews and recordings and resends only lesson gates and in-memory options with an intro notice', () => {
-  for (const mode of ['course', 'stroke']) {
-    const f = hostFixture({ v: 10, training: masteredTraining }); f.ready({}, academyCatalog);
-    const before = plain(f.S.training), received = []; f.GameHost.on(m => received.push(plain(m)));
-    const options = { mode, lessonId: 'CONTACT', stroke: 'LOOP', pacing: 'coach', setSize: mode === 'course' ? null : 10,
-      adaptive: true, variation: true, seed: 23 };
-    const requestId = f.GameHost.send('train', options);
-    const snapshot = trainSnapshot(requestId, { mode, stage: mode === 'course' ? 'check' : 'practice', phase: mode === 'course' ? 'live' : 'fail',
-      attempts: mode === 'course' ? 2 : 7, practicePassed: mode === 'course', quizPassed: mode === 'course',
-      attemptReplay: { available: true, attemptId: 12, truncated: false }, practiceSet: { attempted: 7 } });
-    f.message(snapshot); f.GameHost.send('pause');
-    const paceId = f.GameHost.send('trainAction', { action: 'pacing', value: 'flow' });
-    f.message({ type: 'trainActionAck', actionId: paceId, requestId, sessionId: snapshot.sessionId, accepted: true });
-    const pendingId = f.GameHost.send('trainAction', { action: 'retry' });
-    if (mode === 'stroke') assert.equal(f.GameHost.openPreview({ source: 'attempt' }), true);
-    f.S.hint = false; f.S.audioLevels.master = 0; const oldFrame = f.GameHost.frame;
-    f.message({ type: 'glLost', inMatch: false, score: [0, 0], server: 1 });
-    assert.equal(f.frames.length, 2); assert.equal(f.GameHost.ready, false); assert.equal(f.GameHost.trainSnapshot, null);
-    assert.equal(f.GameHost.preview, null); assert.equal(f.GameHost._pendingTrainAction, null); assert.equal(f.GameHost._trainRecovery, null);
-    const recoveredId = f.GameHost.trainRequestId;
-    assert.equal(recoveredId, requestId + 1);
-    assert.deepEqual(plain(f.GameHost.trainingIntent), { requestId: recoveredId, sessionId: null, data: { ...options, pacing: 'flow',
-      sessionKind: snapshot.stage === 'check' ? 'check' : 'practice',
-      resume: { stage: snapshot.stage, practicePassed: snapshot.practicePassed, quizPassed: snapshot.quizPassed } } });
-    f.message({ type: 'trainActionAck', actionId: pendingId, requestId, sessionId: snapshot.sessionId, accepted: true }, oldFrame.contentWindow);
-    f.ready({}, academyCatalog);
-    const train = f.sent.findLast(m => m.type === 'train'), settings = f.sent.findLast(m => m.type === 'settings');
-    assert.ok(f.sent.indexOf(settings) < f.sent.indexOf(train)); assert.equal(settings.hint, false); assert.equal(settings.audioLevels.master, 0);
-    for (const key of ['mode', 'lessonId', 'stroke', 'setSize', 'adaptive', 'variation', 'seed']) assert.equal(train[key], options[key], key);
-    assert.equal(train.pacing, 'flow'); assert.equal(train.requestId, recoveredId);
-    assert.deepEqual(train.resume, { stage: snapshot.stage, practicePassed: snapshot.practicePassed, quizPassed: snapshot.quizPassed });
-    for (const key of ['attempts', 'stats', 'attemptReplay', 'attemptClip', 'practiceSet']) assert.equal(Object.hasOwn(train, key), false, key);
-    assert.deepEqual(received.findLast(m => m.type === 'ready').recovery,
-      { type: 'train', requestId: recoveredId, lessonId: 'CONTACT', phase: 'intro', resetAttempts: true, replayAvailable: false });
-    assert.equal(f.GameHost.paused, true); assert.deepEqual(plain(f.S.training), before);
-    f.message(trainSnapshot(recoveredId, { mode, sessionId: 'recovered', attempts: 0 }));
-    const ackCount = received.filter(m => m.type === 'trainActionAck').length;
-    f.message({ type: 'trainActionAck', actionId: pendingId, requestId, sessionId: snapshot.sessionId, accepted: true });
-    assert.equal(received.filter(m => m.type === 'trainActionAck').length, ackCount);
-    assert.equal(f.GameHost.trainSnapshot.attemptReplay.available, false);
-    assert.equal(f.GameHost.send('trainAction', { action: 'start' }), pendingId + 1);
+test('paired engine and host count input and legal landings across retries without recounting old balls', () => {
+  const f = hostFixture({ training:masteredTraining }), e = embedFixture(), h = f.GameHost; f.ready();
+  let cursor = e.sent.length;
+  const deliver = () => { while (cursor < e.sent.length) f.message(e.sent[cursor++]); };
+  const command = (type, data) => { assert.notEqual(h.send(type, data), false); e.command(type, f.sent.at(-1)); deliver(); };
+  command('train', drill()); const t = e.g.training;
+  t.onPress(); t.onFault(-1, 'miss'); deliver(); assert.equal(h.trainSnapshot.attempts, 1); assert.deepEqual(plain(f.S.training), masteredTraining);
+  command('trainAction', { action:'retry' }); assert.equal(h.trainSnapshot.attemptNo, 2); landDrill(e.g); deliver();
+  const first = e.sent.find(m => m.type === 'trainingProgress'); assert.equal(h.trainSnapshot.phase, 'result');
+  assert.deepEqual(plain(f.S.training.lessons.DRIVE), { practiced:true, mastered:false, attempts:2, correct:1 });
+  command('trainAction', { action:'retry' }); f.message(first); f.message({ ...first, type:'train' });
+  assert.equal(h.trainSnapshot.phase, 'live'); assert.equal(h.trainSnapshot.attemptNo, 3); assert.equal(f.S.training.lessons.DRIVE.correct, 1);
+  landDrill(e.g); deliver(); command('trainAction', { action:'finish' });
+  assert.equal(h.trainSnapshot.phase, 'done'); assert.equal(h.trainSnapshot.attempts, 3); assert.equal(h.trainSnapshot.correct, 2);
+  assert.deepEqual(plain(f.S.training.lessons.DRIVE), { practiced:true, mastered:false, attempts:3, correct:2 });
+  assert.deepEqual(JSON.parse(f.localStorage.entries.get('ttu-v2')).training, plain(f.S.training));
+});
+
+test('GPU recovery preserves only persisted evidence, restarts live drills paused and never reopens completed ones', () => {
+  for (const phase of ['flight', 'result', 'done']) {
+    const f = hostFixture({ training:masteredTraining }); f.ready(); const h = f.GameHost, received = []; h.on(m => received.push(m));
+    const run = drillPackets(h.send('train', drill('SERVE_NO_SPIN')), 'SERVE_NO_SPIN'); f.message(run.first); f.message(run.flight);
+    if (phase !== 'flight') { f.message(run.progress); f.message(run.result); }
+    if (phase === 'done') { h.send('trainAction', { action:'finish' }); f.message(run.done); f.message(run.end); f.message(run.ack); }
+    else { h.send('pause'); assert.ok(h.send('trainAction', { action:phase === 'result' ? 'retry' : 'resume' })); }
+    const before = plain(f.S.training), oldFrame = h.frame.contentWindow; f.S.hint = false; f.S.audioLevels.master = 0;
+    f.sent.length = 0; f.message({ type:'glLost', inMatch:false, training:phase, ...drill('SERVE_NO_SPIN') });
+    assert.equal(f.frames.length, 2); assert.equal(h.ready, false); assert.equal(h.trainSnapshot, null); assert.equal(h._pendingTrainAction, null);
+    assert.equal(h.preview, null); Object.values(run).forEach(m => f.message(m, oldFrame)); f.ready();
+    const notice = received.findLast(m => m.type === 'ready').recovery, settings = f.sent.find(m => m.type === 'settings');
+    assert.equal(settings.hint, false); assert.equal(settings.audioLevels.master, 0); assert.deepEqual(plain(f.S.training), before);
+    const train = f.sent.find(m => m.type === 'train');
+    if (phase === 'done') { assert.equal(train, undefined); assert.equal(notice, undefined); assert.equal(h.mode.type, 'attract'); continue; }
+    const requestId = run.first.requestId + 1;
+    assert.deepEqual(train, { __tt:1, type:'train', ...drill('SERVE_NO_SPIN'), sessionKind:'practice', requestId });
+    assert.ok(f.sent.indexOf(settings) < f.sent.indexOf(train)); assert.ok(f.sent.indexOf(train) < f.sent.findIndex(m => m.type === 'pause'));
+    assert.deepEqual(plain(notice), { type:'train', requestId }); assert.equal(h.paused, true); assert.equal(h.trainingIntent.sessionId, null);
+    const next = drillPackets(requestId, 'SERVE_NO_SPIN'); f.message(next.first, oldFrame); assert.equal(h.trainSnapshot, null);
+    f.message(next.first); f.message(run.ack); f.message(run.progress); assert.equal(h.paused, true); assert.deepEqual(plain(f.S.training), before);
+    assert.equal(h.trainSnapshot.attemptNo, 1); assert.equal(h.trainSnapshot.attempts, 0); assert.equal(h.trainSnapshot.feedback, null);
+    assert.ok(h.send('trainAction', { action:'resume' }) > run.ack.actionId);
   }
 });
 
 test('queued training replacement discards retired actions and a superseded GPU recovery notice before ready', () => {
-  const f = hostFixture(); const oldId = f.GameHost.send('train', { mode: 'course' });
-  f.GameHost.send('trainAction', { action: 'start', sessionId: 'old' }); f.GameHost.send('skipStep', { sessionId: 'old' });
+  const f = hostFixture(); const oldId = f.GameHost.send('train', drill());
+  assert.equal(f.GameHost.send('trainAction', { action:'resume', sessionId:'old' }), false); assert.equal(f.GameHost.send('skipStep'), false);
   assert.equal(f.GameHost.send('previewOpen', { source: 'example', trainRequestId: oldId, sessionId: 'old' }), false);
   assert.equal(f.GameHost.preview, null);
-  const requestId = f.GameHost.send('train', { mode: 'stroke', setSize: 20 }); f.ready();
+  const requestId = f.GameHost.send('train', drill('LOOP')); f.ready();
   assert.deepEqual(f.sent.filter(m => m.type === 'train').map(m => m.requestId), [requestId]);
   assert.equal(f.sent.some(m => ['trainAction', 'skipStep', 'previewOpen'].includes(m.type)), false);
   assert.equal(f.GameHost._pendingTrainAction, null);
-  f.message(trainSnapshot(requestId, { mode: 'stroke' }));
+  f.message(drillPackets(requestId, 'LOOP').first);
   const readyMessages = []; f.GameHost.on(m => { if (m.type === 'ready') readyMessages.push(plain(m)); });
   f.GameHost.recover({ inMatch: false });
   const recoveredId = f.GameHost.trainRequestId; assert.equal(f.GameHost._trainRecoveryNotice.requestId, recoveredId);
-  const newestId = f.GameHost.send('train', { mode: 'accuracy', setSize: 10 }); f.ready();
+  const newestId = f.GameHost.send('train', drill('SERVE_NO_SPIN')); f.ready();
   assert.equal(newestId, recoveredId + 1); assert.equal(readyMessages.at(-1).recovery, undefined);
   assert.deepEqual(f.sent.filter(m => m.type === 'train').map(m => m.requestId), [requestId, newestId]);
-  assert.deepEqual(plain(f.GameHost.trainingIntent), { requestId: newestId, data: { mode: 'accuracy', setSize: 10, sessionKind: 'practice' }, sessionId: null });
+  assert.equal(f.GameHost.trainingIntent.sessionId, null); assert.deepEqual(plain(f.GameHost.trainingIntent.data), drill('SERVE_NO_SPIN'));
+  assert.equal(f.sent.some(m => m.type === 'pause'), false, 'a retired recovery pause cannot affect its replacement');
 });
 
 test('a late GPU journal flush cannot replace a frame that was already reloaded', async () => {
   const f = hostFixture(); f.ready(); let finish;
+  const run = drillPackets(f.GameHost.send('train', drill())); f.message(run.first); f.message(run.flight); f.GameHost.send('pause');
+  const writes = f.localStorage.writes.length;
   f.GameHost.debug = true; f.GameHost.frame.contentWindow.__game = { debugArchive: { flush: () => new Promise(resolve => { finish = resolve; }) } };
   f.message({ type: 'glLost', inMatch: false }); assert.equal(f.GameHost._glRecoveryPending, true);
+  f.message(run.progress); f.message(run.result); f.message({ ...run.first, type:'paused', v:false });
+  assert.equal(f.GameHost.trainSnapshot.phase, 'live'); assert.equal(f.GameHost.paused, true);
+  assert.equal(f.GameHost.send('trainAction', { action:'resume' }), false); assert.equal(f.localStorage.writes.length, writes);
   f.GameHost.reload(); finish(true); await new Promise(resolve => setImmediate(resolve));
   assert.equal(f.frames.length, 2); assert.equal(f.GameHost._glRecoveryPending, false);
 });
 
 test('embed rejects wrong sources, requests, sessions and stale or repeated action IDs without waking or changing pause', () => {
-  const f = embedFixture(); f.command('train', { mode: 'course', requestId: 10 });
-  const t = f.g.training, calls = []; t.action = (action, value) => { calls.push({ action, value }); t.phase = 'wait'; return true; };
+  const f = embedFixture(); f.command('train', { ...drill(), requestId:10 }, {}); f.command('train', { ...drill(), requestId:10, __tt:0 });
+  assert.equal(f.trainStarts.length, 0); f.command('train', { ...drill(), requestId:10 });
+  const t = f.g.training, calls = [], actual = t.action.bind(t); t.action = action => { calls.push(action); return actual(action); };
   f.command('pause'); f.command('sleep');
-  const command = { action: 'start', requestId: 10, sessionId: t.sessionId, actionId: 1 };
+  const command = { action: 'resume', requestId:10, sessionId:t.sessionId, actionId:1 };
   const count = f.sent.length; f.command('trainAction', command, {}); f.command('trainAction', { ...command, __tt: 0 });
   assert.equal(f.sent.length, count);
   for (const actionId of [undefined, null, 0, -1, 1.5, '1', Infinity]) f.command('trainAction', { ...command, actionId });
   f.command('trainAction', { ...command, requestId: 9 }); f.command('trainAction', { ...command, actionId: 2, sessionId: 'old' });
-  f.command('trainAction', { ...command, actionId: 2 }); f.command('trainAction', command);
   assert.equal(calls.length, 0); assert.equal(f.g.paused, true); assert.equal(f.g._ttSleeping, true);
   assert.ok(f.sent.filter(m => m.type === 'trainActionAck').every(m => m.accepted === false));
-  f.command('trainAction', { ...command, actionId: 3 });
+  f.command('trainAction', { ...command, actionId:3 });
   assert.equal(calls.length, 1); assert.equal(f.g.paused, false); assert.equal(f.g._ttSleeping, false);
   assert.deepEqual(f.sent.at(-1), { __tt: 1, type: 'trainActionAck', actionId: 3, requestId: 10, sessionId: t.sessionId, accepted: true });
   assert.deepEqual(f.sent.findLast(m => m.type === 'paused'), { __tt: 1, type: 'paused', v: false, host: true, requestId: 10, sessionId: t.sessionId });
-  f.command('pause'); f.command('sleep'); f.command('trainAction', { ...command, actionId: 3, action: 'retry' });
-  t.action = () => false; f.command('trainAction', { ...command, actionId: 4 });
+  f.command('pause'); f.command('sleep'); f.command('trainAction', command); f.command('trainAction', { ...command, actionId:3 });
+  assert.equal(calls.length, 1); f.command('trainAction', { ...command, actionId:4, action:'retry' });
   assert.equal(f.g.paused, true); assert.equal(f.g._ttSleeping, true); assert.equal(f.sent.at(-1).accepted, false);
-  t.finished = true; t.phase = 'done'; t.action = t.skip = () => { throw Error('completed training cannot be changed'); };
+  t.onFault(-1, 'miss'); f.command('trainAction', { ...command, actionId:5, action:'finish' });
+  assert.equal(t.phase, 'done'); t.action = () => { throw Error('completed training cannot be changed'); };
   let actionId = 5;
-  for (const action of ['start', 'retry', 'restart', 'continue', 'resume']) {
+  for (const action of ['finish', 'retry', 'restart', 'continue', 'resume']) {
     f.command('trainAction', { ...command, actionId: actionId++, action }); assert.equal(f.sent.at(-1).accepted, false);
   }
   f.command('skipStep', { ...command, actionId: actionId++ }); assert.equal(f.sent.at(-1).accepted, false);
   assert.equal(f.g.paused, true); assert.equal(f.g._ttSleeping, true);
-  f.command('train', { mode: 'course', requestId: 11 }); const next = f.g.training;
-  f.command('sleep'); f.command('train', { requestId: 10 }); f.command('train', { requestId: 11 });
+  f.command('train', { ...drill('BLOCK'), requestId:11 }); const next = f.g.training;
+  f.command('pause', { requestId:10, sessionId:t.sessionId }); f.command('pause', { requestId:11, sessionId:t.sessionId }); assert.equal(f.g.paused, false);
+  f.command('pause'); f.command('sleep'); f.command('train', { ...drill(), requestId:10 }); f.command('train', { ...drill(), requestId:11 });
   assert.equal(f.trainStarts.length, 2); assert.equal(f.g.training, next); assert.equal(f.g._ttSleeping, true);
   next.action = () => { throw Error('old identity reached the new Trainer'); };
   f.command('trainAction', { ...command, actionId: actionId++ });
@@ -734,162 +717,88 @@ test('embed rejects wrong sources, requests, sessions and stale or repeated acti
   assert.equal(f.sent.at(-1).accepted, false); assert.equal(f.g.paused, true); assert.equal(f.g._ttSleeping, true);
 });
 
-test('embed uses boolean action results and answer-or-value, and pacing, restart and skip never unpause', () => {
-  const f = embedFixture(); f.command('train', { mode: 'course', requestId: 7 }); const t = f.g.training;
-  let actionId = 0;
-  for (const scenario of [
-    { action: 'start', accepted: true, unpause: true }, { action: 'retry', accepted: true, unpause: true },
-    { action: 'continue', accepted: true, unpause: true }, { action: 'resume', accepted: true, unpause: true },
-    { action: 'answer', value: 'correct', accepted: true, unpause: true },
-    { action: 'answer', answer: 'correct', value: 'ignored', accepted: true, unpause: true },
-    { action: 'pacing', answer: null, value: 'flow', accepted: true, unpause: false },
-    { action: 'restart', accepted: true, unpause: false }, { action: 'answer', answer: 'wrong', accepted: false, unpause: false },
-    { action: 'resume', accepted: false, unpause: false }, { action: 'start', accepted: 1, unpause: false }
-  ]) {
-    t.phase = 'fail'; t.quizPassed = true; f.command('pause');
-    t.action = (action, value) => {
-      assert.equal(action, scenario.action); assert.equal(value, scenario.answer ?? scenario.value);
-      if (scenario.accepted === true && scenario.unpause) t.phase = 'wait';
-      return scenario.accepted;
-    };
-    f.command('trainAction', { requestId: 7, sessionId: t.sessionId, actionId: ++actionId,
-      action: scenario.action, answer: scenario.answer, value: scenario.value });
-    assert.equal(f.sent.at(-1).accepted, scenario.accepted === true); assert.equal(f.g.paused, !scenario.unpause, scenario.action);
-    if (scenario.action === 'pacing') assert.equal(t.phase, 'fail');
-  }
-  let skips = 0; t.skip = () => { skips++; t.phase = 'intro'; return true; }; f.command('pause');
-  const skip = { requestId: 7, sessionId: t.sessionId, actionId: ++actionId };
-  f.command('skipStep', skip); assert.equal(skips, 1); assert.equal(f.sent.at(-1).accepted, true); assert.equal(f.g.paused, true);
-  f.command('skipStep', skip); assert.equal(skips, 1); assert.equal(f.sent.at(-1).accepted, false);
-  t.skip = () => false; f.command('skipStep', { ...skip, actionId: ++actionId }); assert.equal(f.sent.at(-1).accepted, false); assert.equal(f.g.paused, true);
-  f.command('resume'); assert.equal(f.g.paused, true);
-  t.action = () => { t.finished = true; t.phase = 'done'; return true; };
-  f.command('trainAction', { ...skip, actionId: ++actionId, action: 'continue' });
-  assert.equal(f.sent.at(-1).accepted, true); assert.equal(f.g.paused, true, 'an applied continue that finishes cannot restart a ball');
+test('only a boolean accepted live resume or result retry wakes the frame; finish/skip/invalid actions never do', () => {
+  const f = embedFixture(); f.command('train', { ...drill(), requestId:7 }); const t = f.g.training;
+  let actionId = 0; const action = (name, type = 'trainAction') => { f.command(type, { action:name, requestId:7, sessionId:t.sessionId, actionId:++actionId }); return f.sent.at(-1).accepted; };
+  f.command('pause'); f.command('sleep'); const first = plain(t.snapshot());
+  for (const invalid of ['start', 'answer', 'pacing', 'restart', 'continue', 'unknown', 'retry', 'finish']) assert.equal(action(invalid), false);
+  assert.equal(action('resume', 'skipStep'), false); f.command('resume'); assert.equal(f.g._ttSleeping, true); assert.equal(f.g.paused, true); assert.deepEqual(plain(t.snapshot()), first);
+  const real = t.action; t.action = () => 1; assert.equal(action('resume'), false); assert.equal(f.g.paused, true); t.action = real;
+  assert.equal(action('resume'), true); assert.equal(f.g.paused, false); assert.equal(f.g._ttSleeping, false);
+  t.onFault(-1, 'miss'); f.command('pause'); f.command('sleep'); assert.equal(action('resume'), false);
+  assert.equal(action('retry'), true); assert.equal(t.attemptNo, 2); assert.equal(f.g.paused, false); assert.equal(f.g._ttSleeping, false);
+  t.onFault(-1, 'miss'); f.command('pause'); f.command('sleep'); assert.equal(action('finish'), true);
+  assert.equal(t.phase, 'done'); assert.equal(f.g.paused, true); assert.equal(f.g._ttSleeping, true); assert.equal(action('retry'), false);
   f.command('match'); f.command('pause'); f.command('resume'); assert.equal(f.g.paused, false, 'ordinary match resume stays available');
 });
 
-test('embed preview validates training and completed attempts, blocks unfinished checks and guards the separate command/close ID', () => {
-  const f = embedFixture(); f.command('train', { mode: 'course', requestId: 20 }); const t = f.g.training;
-  t.attemptClip = { attemptId: 11, truncated: false }; t.stage = 'check'; t.phase = 'live'; t.attempts = 2;
-  f.command('pause'); f.command('sleep'); let previewId = 0;
-  const open = options => f.command('previewOpen', { requestId: ++previewId, trainRequestId: 20, sessionId: t.sessionId, source: 'example', ...options });
-  const count = f.sent.length;
-  f.command('previewOpen', { requestId: 50, source: 'example' }, {}); f.command('previewOpen', { __tt: 0, requestId: 50, source: 'example' });
-  f.command('previewOpen', { source: 'example' }); assert.equal(f.sent.length, count);
-  open({ trainRequestId: 19 }); open({ sessionId: 'old' }); open({});
-  t.phase = 'review'; t.attempts = 3; open({});
-  t.stage = 'practice'; t.phase = 'fail'; open({ source: 'attempt', attemptId: 10 });
-  t.phase = 'live'; open({ source: 'attempt', attemptId: 11 });
-  assert.equal(f.previewOpens.length, 0); assert.equal(f.g.paused, true); assert.equal(f.g._ttSleeping, true);
-  assert.ok(f.sent.filter(m => m.type === 'preview').every(m => m.active === false && m.opened === false));
-  t.stage = 'check'; t.phase = 'review'; t.attempts = 4; open({}); const activeId = previewId;
-  assert.notEqual(activeId, 20); assert.equal(f.previewOpens.length, 1); assert.equal(f.g.preview.active, true);
-  assert.equal(f.sent.at(-1).requestId, activeId); assert.equal(f.sent.at(-1).trainRequestId, 20); assert.equal(f.sent.at(-1).sessionId, t.sessionId);
-  const controls = f.sent.length, cancels = f.captureCancels();
-  f.command('previewCommand', { requestId: 20, command: 'rate', value: 1 }); f.command('previewCommand', { command: 'rate', value: 1 });
-  f.command('previewCommand', { requestId: activeId, command: 'rate', value: 1 }, {});
-  f.command('previewClose', { requestId: 20 }); f.command('previewClose'); f.command('previewClose', { requestId: activeId }, {});
-  assert.equal(f.sent.length, controls); assert.equal(f.previewCommands.length, 0); assert.equal(f.captureCancels(), cancels); assert.equal(f.g.preview.active, true);
-  f.command('previewCommand', { requestId: activeId, command: 'rate', value: .25 }); assert.deepEqual(f.previewCommands, [{ command: 'rate', value: .25 }]);
-  t.action = t.skip = () => { throw Error('preview changed live training'); };
-  f.command('trainAction', { requestId: 20, sessionId: t.sessionId, actionId: 1, action: 'resume' }); assert.equal(f.sent.at(-1).accepted, false);
-  f.command('skipStep', { requestId: 20, sessionId: t.sessionId, actionId: 2 }); assert.equal(f.sent.at(-1).accepted, false);
-  f.command('resume'); assert.equal(f.g.paused, true); assert.equal(t.attempts, 4); assert.equal(t.attemptClip.attemptId, 11);
-  f.command('previewClose', { requestId: activeId }); assert.equal(f.g.preview.active, false); assert.equal(f.g.paused, true);
-  const closedCount = f.sent.length; f.command('previewClose', { requestId: activeId }); assert.equal(f.sent.length, closedCount);
-  t.action = () => true; f.command('trainAction', { requestId: 20, sessionId: t.sessionId, actionId: 1, action: 'resume' });
-  assert.equal(f.sent.at(-1).accepted, false, 'an action rejected during preview cannot be replayed after close');
-  t.stage = 'practice'; t.phase = 'fail'; open({ source: 'attempt', attemptId: 11 });
-  assert.equal(f.previewOpens.length, 2); assert.equal(f.previewOpens.at(-1).source, 'attempt');
-  const oldPreviewId = previewId; f.command('train', { mode: 'stroke', requestId: 21 });
-  assert.equal(f.g.preview.active, false); assert.equal(t.attemptClip, null); assert.notEqual(f.g.training.sessionId, t.sessionId);
-  f.command('previewCommand', { requestId: oldPreviewId, command: 'rate', value: 1 }); f.command('previewClose', { requestId: oldPreviewId });
-  assert.equal(f.previewCommands.length, 1); assert.equal(f.g.training.phase, 'intro');
-  f.ui.trainSync(f.g.training); f.ui.trainDone(f.g.training);
-  for (const type of ['train', 'trainDone']) {
-    const message = f.sent.findLast(m => m.type === type);
-    assert.equal(message.requestId, 21); assert.equal(message.sessionId, f.g.training.sessionId); assert.equal(message.mode, 'stroke');
-  }
+test('unavailable preview and late replay controls are inert on the engine during live, settled and finished drills', () => {
+  const f = embedFixture(); f.command('train', { ...drill(), requestId:20 }); const t = f.g.training, sessionId = t.sessionId;
+  f.command('pause'); f.command('sleep');
+  const check = () => { const initial = plain(t.snapshot()), sent = f.sent.length, cancels = f.captureCancels();
+    for (const source of ['attempt', 'example']) for (const type of ['previewOpen', 'previewCommand', 'previewClose']) {
+      f.command(type, { requestId:1, trainRequestId:20, sessionId, source, attemptId:1, command:'seek', value:.5 });
+    }
+    assert.deepEqual(plain(t.snapshot()), initial); assert.equal(f.g.paused, true); assert.equal(f.g._ttSleeping, true);
+    assert.equal(f.sent.length, sent); assert.equal(f.captureCancels(), cancels);
+  };
+  check(); t.onFault(-1, 'miss'); check(); f.command('trainAction', { actionId:1, action:'finish', requestId:20, sessionId }); check();
+  f.command('train', { ...drill('BLOCK'), requestId:21 }); assert.notEqual(f.g.training.sessionId, sessionId);
+  const first = f.sent.findLast(m => m.type === 'train'); assert.equal(first.strokeId, 'BLOCK'); assert.equal(first.phase, 'live'); assert.equal(first.requestId, 21);
+  f.command('previewClose', { requestId:1, trainRequestId:20, sessionId }); assert.equal(f.g.paused, false);
 });
 
-test('embed context loss disposes the old attempt and preview and no late action, train or wake can revive them', () => {
-  const f = embedFixture(); f.command('train', { mode: 'course', requestId: 30 }); const t = f.g.training;
-  t.phase = 'fail'; t.attemptClip = { attemptId: 12, truncated: true };
-  f.command('previewOpen', { requestId: 1, trainRequestId: 30, sessionId: t.sessionId, source: 'attempt', attemptId: 12 });
-  const cancels = f.captureCancels(); assert.equal(f.g.preview.active, true); assert.equal(f.loseContext(), true);
-  assert.equal(t.attemptClip, null); assert.equal(t.finished, true); assert.equal(f.g.training, null); assert.equal(f.g.preview.active, false);
+test('embed context loss disposes the live attempt and no late input, action, train or wake can revive it', () => {
+  const f = embedFixture(); f.command('train', { ...drill(), requestId:30 }); const t = f.g.training;
+  t.onPress(); const cancels = f.captureCancels(); assert.equal(f.loseContext(), true);
+  assert.equal(t.phase, 'done'); assert.equal(t.frozen, false); assert.equal(f.g.training, null); assert.equal(f.g.ball.live, false);
   assert.ok(f.captureCancels() > cancels); assert.equal(f.g._ttContextLost, true); assert.equal(f.g._ttSleeping, true);
   const loss = f.sent.findLast(m => m.type === 'glLost');
-  assert.equal(loss.requestId, 30); assert.equal(loss.sessionId, t.sessionId); assert.equal(loss.inMatch, false); assert.equal(loss.training, 0);
-  f.command('trainAction', { requestId: 30, sessionId: t.sessionId, actionId: 1, action: 'start' }); assert.equal(f.sent.at(-1).accepted, false);
+  assert.equal(loss.requestId, 30); assert.equal(loss.sessionId, t.sessionId); assert.equal(loss.inMatch, false); assert.equal(loss.training, 'live');
+  t.onBounce(-1, 1); t.onFault(-1, 'miss');
+  f.command('trainAction', { requestId: 30, sessionId: t.sessionId, actionId: 1, action: 'resume' }); assert.equal(f.sent.at(-1).accepted, false);
   f.command('skipStep', { requestId: 30, sessionId: t.sessionId, actionId: 2 }); assert.equal(f.sent.at(-1).accepted, false);
-  f.command('wake'); f.command('resume'); f.command('train', { requestId: 31 }); f.command('previewOpen', { requestId: 2, source: 'example' });
+  f.command('wake'); f.command('resume'); f.command('train', { ...drill(), requestId:31 }); f.command('previewOpen', { requestId: 2, source: 'example' });
   f.g.update(.016); assert.equal(f.updates(), 0); assert.equal(f.trainStarts.length, 1); assert.equal(f.g.training, null); assert.equal(f.g._ttSleeping, true);
-  f.loseContext(); assert.equal(f.sent.filter(m => m.type === 'glLost').length, 1); assert.equal(f.sent.some(m => m.type === 'trainDone'), false);
+  f.loseContext(); assert.equal(f.sent.filter(m => m.type === 'glLost').length, 1); assert.equal(f.sent.some(m => ['trainDone','trainingProgress'].includes(m.type)), false);
 });
 
-test('preview errors survive graceful close for unavailable fallback and a successful new open clears them without resume', () => {
-  const f = embedFixture(); f.command('train', { mode: 'stroke', requestId: 9 }); const t = f.g.training;
-  f.command('previewOpen', { requestId: 1, trainRequestId: 9, sessionId: t.sessionId, source: 'example' });
-  f.g.preview.error = 'renderer_error'; f.g.preview.close();
-  const closed = f.sent.at(-1);
-  assert.equal(closed.type, 'preview'); assert.equal(closed.requestId, 1); assert.equal(closed.active, false); assert.equal(closed.error, 'renderer_error');
-  assert.equal(closed.trainRequestId, 9); assert.equal(closed.sessionId, t.sessionId); assert.equal(f.g.paused, true);
-  f.command('previewOpen', { requestId: 2, trainRequestId: 9, sessionId: t.sessionId, source: 'example' });
-  assert.equal(f.sent.at(-1).error, null); f.command('previewClose', { requestId: 2 });
-  assert.equal(f.sent.at(-1).error, null); assert.equal(f.g.paused, true); assert.equal(t.phase, 'intro');
-  assert.equal(f.sent.some(m => m.type === 'trainDone' || m.type === 'paused' && m.v === false), false);
+test('invalid starts report their own request error without consuming the active identity, resuming or acquiring a ball', () => {
+  const f = embedFixture(); f.command('train', { ...drill(), requestId:9 }); const t = f.g.training;
+  f.command('pause'); f.command('sleep'); const before = plain(t.snapshot()), offset = f.sent.length;
+  for (const data of [{ ...drill('UNKNOWN') }, { ...drill(), mode:'course' }, { mode:'stroke' }, { mode:'accuracy', strokeId:'DRIVE' }]) {
+    f.command('train', { ...data, requestId:12 }); assert.equal(f.sent.at(-1).type, 'trainError'); assert.equal(f.sent.at(-1).requestId, 12);
+  }
+  assert.deepEqual(plain(t.snapshot()), before); assert.equal(f.trainStarts.length, 1); assert.equal(f.g.paused, true); assert.equal(f.g._ttSleeping, true);
+  assert.equal(f.sent.slice(offset).some(m => ['trainDone', 'trainingProgress', 'awake', 'paused'].includes(m.type)), false);
+  f.command('trainAction', { requestId:9, sessionId:t.sessionId, actionId:1, action:'resume' }); assert.equal(f.sent.at(-1).accepted, true);
+  f.command('train', { ...drill('BLOCK'), requestId:10 }); assert.equal(f.trainStarts.length, 2); assert.equal(f.g.training.strokeId, 'BLOCK');
 });
 
-test('training intent retains detached clean options, latest lesson and pacing but never serialized progress or recording', () => {
-  const f = hostFixture(); const options = { mode: 'course', lessonId: 'CONTACT', pacing: 'coach', adaptive: true, variation: true,
-    resume: { stage: 'check', practicePassed: true, quizPassed: true } };
-  const requestId = f.GameHost.send('train', options), oldIntent = f.GameHost.trainingIntent;
-  assert.deepEqual(plain(oldIntent.data), { ...options, sessionKind: 'check' });
-  assert.notEqual(oldIntent.data.resume, options.resume); assert.notEqual(oldIntent.data, f.GameHost.mode.data);
-  for (const key of ['__tt', 'type', 'requestId', 'progress', 'attemptReplay', 'attemptClip']) assert.equal(Object.hasOwn(oldIntent.data, key), false, key);
-  f.ready({}, academyCatalog);
-  options.resume.quizPassed = false; options.lessonId = 'CONTACT_CHANGED'; options.pacing = 'flow';
-  assert.equal(oldIntent.data.resume.quizPassed, true); assert.equal(oldIntent.data.lessonId, 'CONTACT'); assert.equal(oldIntent.data.pacing, 'coach');
-  f.message(trainSnapshot(requestId, { id: 'TOPSPIN', pacing: 'flow' }));
-  assert.equal(f.GameHost.trainingIntent.sessionId, 'host-training'); assert.equal(f.GameHost.trainingIntent.data.lessonId, 'TOPSPIN');
-  assert.equal(f.GameHost.trainingIntent.data.pacing, 'flow'); assert.notEqual(f.GameHost.trainingIntent.data.resume, oldIntent.data.resume);
-  assert.equal(oldIntent.data.lessonId, 'CONTACT'); assert.equal(oldIntent.data.pacing, 'coach');
-  const actionId = f.GameHost.send('trainAction', { action: 'pacing', value: 'coach' });
-  f.message({ type: 'trainActionAck', requestId, sessionId: 'host-training', actionId, accepted: true });
-  assert.equal(f.GameHost.trainingIntent.data.pacing, 'coach'); assert.equal(f.GameHost.mode.data.pacing, 'coach');
-  f.GameHost.reload(); const count = f.GameHost.trainSnapshot;
-  f.message(trainSnapshot(requestId)); assert.equal(f.GameHost.trainSnapshot, count); assert.equal(f.GameHost.trainingIntent, null);
+test('queued training intent owns its wire envelope and cannot serialize or restore a supplied profile, recording or completion', () => {
+  const f = hostFixture(); const h = f.GameHost, options = { ...drill(), type:'match', __tt:0, requestId:999, sessionId:'retired',
+    resume:{ correct:15 }, attempts:20, profile:masteredTraining, attemptReplay:{ available:true }, courseComplete:true };
+  const requestId = h.send('train', options), expected = { __tt:1, type:'train', ...drill(), sessionKind:'practice', requestId };
+  options.strokeId = 'LOOP'; options.profile = null; assert.deepEqual(plain(h.trainingIntent.data), drill());
+  assert.notEqual(h.trainingIntent.data, h.mode.data); assert.deepEqual(plain(h.mode.data), expected);
+  f.ready(); assert.deepEqual(f.sent.findLast(m => m.type === 'train'), expected); const run = drillPackets(requestId); f.message(run.first);
+  assert.equal(h.trainingIntent.sessionId, run.first.sessionId); assert.equal(h.send('train', { mode:'accuracy', strokeId:'DRIVE' }), false);
+  assert.equal(h.send('train', drill('UNKNOWN')), false); assert.deepEqual(plain(h.trainingIntent.data), drill());
+  const oldFrame = h.frame.contentWindow; h.reload(); f.message(run.progress, oldFrame); f.message(run.first);
+  assert.equal(h.trainSnapshot, null); assert.equal(h.trainingIntent, null); assert.equal(f.S.training.lessons.DRIVE, undefined);
 });
 
-test('completed check done previews remain read-only while incomplete or malformed check counts cannot open either source', () => {
-  const host = hostFixture(); host.ready(); const requestId = host.GameHost.send('train', { mode: 'course' });
-  for (const attempts of [3, undefined, NaN, '4', 4.5]) {
-    host.message(trainSnapshot(requestId, { stage: 'check', phase: 'done', attempts }));
-    assert.equal(host.GameHost.openPreview({ source: 'example' }), false);
-    assert.equal(host.GameHost.openPreview({ source: 'attempt' }), false);
+test('completed drills are read-only; malformed counters and premature completion cannot close a live session', () => {
+  const f = hostFixture(); f.ready(); const h = f.GameHost, run = drillPackets(h.send('train', drill()));
+  const before = plain(f.S.training); f.message(run.first);
+  for (const bad of [{ attempts:NaN }, { attempts:undefined }, { attempts:'1' }, { attempts:1.5 }, { correct:-1 }, { correct:2 }, { attemptNo:0 }]) {
+    f.message({ ...run.result, ...bad }); f.message({ ...run.progress, ...bad });
   }
-  host.message(trainSnapshot(requestId, { stage: 'check', phase: 'done', attempts: 4,
-    attemptReplay: { available: true, attemptId: 15, truncated: false } }));
-  host.message({ type: 'trainDone', requestId, sessionId: 'host-training', mode: 'course', courseComplete: false });
-  assert.equal(host.GameHost.openPreview({ source: 'attempt' }), true);
-  assert.equal(host.sent.at(-1).attemptId, 15); assert.equal(host.GameHost.paused, true);
-  const f = embedFixture(); f.command('train', { mode: 'course', requestId: 8 }); const t = f.g.training;
-  t.stage = 'check'; t.phase = 'done'; t.finished = true; t.attemptClip = { attemptId: 15, truncated: false };
-  t.action = t.skip = () => { throw Error('completed preview must remain read-only'); };
-  let previewId = 0;
-  for (const attempts of [3, undefined, NaN, '4', 4.5]) {
-    t.attempts = attempts;
-    f.command('previewOpen', { requestId: ++previewId, trainRequestId: 8, sessionId: t.sessionId, source: 'example' });
-    assert.equal(f.g.preview.active, false); assert.equal(f.sent.at(-1).opened, false);
-  }
-  t.attempts = 4;
-  for (const source of ['attempt', 'example']) {
-    f.command('previewOpen', { requestId: ++previewId, trainRequestId: 8, sessionId: t.sessionId, source, attemptId: source === 'attempt' ? 15 : null });
-    assert.equal(f.g.preview.active, true); assert.equal(f.g.paused, true);
-    f.command('previewClose', { requestId: previewId }); assert.equal(f.g.preview.active, false); assert.equal(f.g.paused, true);
-  }
-  f.command('trainAction', { requestId: 8, sessionId: t.sessionId, actionId: 1, action: 'restart' });
-  assert.equal(f.sent.at(-1).accepted, false); assert.equal(t.attempts, 4); assert.equal(t.attemptClip.attemptId, 15);
+  f.message(run.end); f.message(run.done); f.message(run.end); assert.equal(h.trainSnapshot.phase, 'live'); assert.deepEqual(plain(f.S.training), before);
+  f.message(run.flight); f.message(run.progress); f.message(run.result); f.message(run.end); assert.equal(h._trainDone, false);
+  h.send('trainAction', { action:'finish' }); f.message(run.done); f.message(run.end); f.message(run.ack); assert.equal(h._trainDone, true);
+  const finished = plain(h.trainSnapshot), writes = f.localStorage.writes.length;
+  for (const action of ['resume','retry','finish','restart','start']) assert.equal(h.send('trainAction', { action }), false);
+  for (const source of ['attempt','example']) assert.equal(h.openPreview({ source }), false);
+  Object.values(run).forEach(m => f.message(m)); assert.deepEqual(plain(h.trainSnapshot), finished); assert.equal(f.localStorage.writes.length, writes);
 });

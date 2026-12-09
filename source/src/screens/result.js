@@ -1,6 +1,6 @@
 function confirmSheet(title, text, ok, fn) {
   Sheet.open(`<div class="h1" style="margin:4px 4px 6px">${title}</div><p class="dim" style="margin:0 4px 16px;font-size:12.5px">${text}</p>
-    <div style="display:grid;gap:12px"><button class="b3 coral block" data-a="ok">${ok}</button><button class="b3 dark block sm" data-a="no">${t('common.stay')}</button></div>`, {
+    <div style="display:grid;gap:12px"><button class="b3 green block" data-a="no">${t('common.stay')}</button><button class="b3 dark block sm" data-a="ok">${ok}</button></div>`, {
     onOpen: (w) => w.addEventListener('click', (e) => { const a = e.target.closest('[data-a]'); if (!a) return; Sheet.close(true); if (a.dataset.a === 'ok') fn(); })
   });
 }
@@ -68,9 +68,10 @@ Router.def('result', {
     let report = this.reports.get(d);
     if (!report) {
       const pending = !d.applied && typeof d.win === 'boolean';
+      const oppRating = Number.isFinite(d.oppRating) ? d.oppRating : ELO_UNKNOWN;
       report = { rating: S.rating, xp: S.xp, xpMax: S.xpMax, level: S.level,
-        delta: pending ? Math.max(0, S.rating + ratingDelta(S.rating, o?.r, d.win)) - S.rating : null,
-        xpGain: pending ? d.win ? 180 : 60 : null,
+        oppRating, delta: pending ? Math.max(0, S.rating + ratingDelta(S.rating, oppRating, d.win)) - S.rating : null,
+        xpGain: pending && !d.quit ? d.win ? 180 : 60 : null,
         loot: pending && d.win ? { coins: 90, chest: (S.chests || []).some(c => !c) } : null,
         names: [d.names?.[0] ?? S.name ?? null, d.names?.[1] ?? o?.s ?? null], levelUp: false, levelUpShown: false, presented: false };
       this.reports.set(d, report);
@@ -91,11 +92,18 @@ Router.def('result', {
     const head = label => `<thead><tr><th scope="col">${t(label)}</th>${names.map(n => `<th scope="col" title="${esc(n)}">${esc(n)}</th>`).join('')}</tr></thead>`;
     const metrics = [['speed', 'avg', 'result.avgSpeed'], ['speed', 'max', 'result.maxSpeed'], ['spin', 'avg', 'result.avgSpin'], ['spin', 'max', 'result.maxSpin']]
       .filter(([key, stat]) => players.some(p => Number.isFinite(p[key][stat])));
+    const strokeRow = id => {
+      const known = strokeIds.includes(id), plane = known ? StrokeIcons.profile(id).plane : 'unknown';
+      const legend = plane === 'unknown' ? 'hud.noSpinDataShort' : plane === 'none' ? 'hud.noSpin' : null;
+      const cells = players.map(p => `<td class="num">${data(p.strokeCoverage === 'missing' ? null : p.byStroke[id] ?? 0, p.strokeCoverage)}</td>`).join('');
+      return `<tr data-stroke="${esc(id)}"><th scope="row"><span class="res-stroke-name" title="${t('hud.staticSpin')}">${StrokeIcons.create(id).outerHTML}<span>${t(known ? 'hud.stroke.' + id : 'hud.unknown')}${legend ? `<small class="res-spin-status">${t(legend)}</small>` : ''}</span></span></th>${cells}</tr>`;
+    };
     const L = leagueOf(report.rating), N = nextLeague(report.rating);
     const outcome = typeof d.win === 'boolean' ? d.win ? 'win' : 'lose' : 'finished';
     return `<div class="res ${outcome}" data-outcome="${outcome}">
       <div class="res-scroll scroll" role="region" tabindex="0" aria-label="${t('result.summary')}"><div class="res-report">
         <header class="res-header">
+          <div class="club-brand res-brand"><i aria-hidden="true"></i>${t('result.summary')}</div>
           <h1 class="res-title h-display">${t('result.' + outcome)}</h1>
           ${d.quit ? `<p class="res-context">${t('result.surrender')}</p>` : ''}
           <div class="res-score" aria-label="${t('match.score')}">
@@ -112,16 +120,16 @@ Router.def('result', {
           ${report.levelUp ? `<button class="res-level-up" data-act="level-up" ${report.levelUpShown ? 'disabled' : ''}>${t('result.levelUpReward', { n: report.level })}</button>` : ''}
         </section>
         <section class="res-section" data-coverage="${summary.coverage}">
-          <table class="res-table"><tbody>
-            <tr><th scope="row">${t('result.hits')}</th><td class="num" data-stat="hits">${data(players[0]?.hits, players[0]?.coverage)}</td></tr>
-            <tr><th scope="row">${t('result.bestRally')}</th><td class="num" data-stat="best-rally">${data(summary.bestRally, summary.bestRallyCoverage)}</td></tr>
-            ${Number.isFinite(players[0]?.speed?.max) ? `<tr><th scope="row">${t('result.maxSpeed')} <small>${t('unit.kmh')}</small></th><td class="num" data-metric="speed-max">${data(players[0].speed.max, players[0].speed.coverage, true)}</td></tr>` : ''}
-          </tbody></table>
+          <div class="res-callouts"><div><small>${t('result.hits')}</small><b data-stat="hits">${data(players[0].hits, players[0].coverage)}</b></div><div><small>${t('result.bestRally')}</small><b data-stat="best-rally">${data(summary.bestRally, summary.bestRallyCoverage)}</b></div></div>
+          <p class="res-note">${t('result.coverage.' + summary.coverage)}</p>
+          ${metrics.length ? `<details class="res-analysis"><summary>${t('result.ballMetrics')}</summary><table class="res-table">${head('result.metric')}<tbody>${metrics.map(([key, stat, label]) => `<tr><th scope="row">${t(label)} <small>${t(key === 'speed' ? 'unit.kmh' : 'hud.rps', { n: '' }).trim()}</small></th>${players.map(p => `<td class="num" data-metric="${key}-${stat}" data-coverage="${p[key].coverage}">${data(p[key][stat], p[key].coverage, true)}</td>`).join('')}</tr>`).join('')}</tbody></table><p class="res-note">${t('result.metricSample')}</p></details>` : ''}
+          ${strokes.length ? `<details class="res-analysis res-strokes"><summary>${t('result.strokes')}</summary><table class="res-table">${head('result.stroke')}<tbody>${strokes.map(strokeRow).join('')}</tbody></table></details>` : `<p class="res-note">${t(summary.coverage === 'complete' ? 'result.noStrokes' : 'result.noStrokeData')}</p>`}
+          ${analysisSheet(d)}
         </section>
-        ${report.loot ? `<section class="res-section res-reward"><div>${Art.coin(22)}<b class="num">+${report.loot.coins}</b>${report.loot.chest ? `<span style="margin-left:auto;display:inline-flex;align-items:center;gap:6px">${Art.chest('silver', 24)}<span>${Art.chestName('silver')}</span></span>` : ''}</div></section>` : ''}
-        ${d.quests?.length ? `<section class="res-section res-quests">${d.quests.map(q => `<p>${esc(q.id && I18n._lookup('mission.' + q.id) ? t('mission.' + q.id) : q.t)}</p>`).join('')}</section>` : ''}
+        ${report.loot ? `<section class="res-section res-reward"><h2>${t('result.reward')}</h2><div>${Art.coin(22)}<b class="num">+${report.loot.coins}</b><span>${t('result.rewardCoins')}</span></div>${report.loot.chest ? `<div>${Art.chest('silver', 24)}<span>${t('result.chestSent')}</span></div>` : ''}</section>` : ''}
+        ${d.quests?.length ? `<section class="res-section res-quests"><h2>${t('result.questDone')}</h2>${d.quests.map(q => `<p>${esc(q.id && I18n._lookup('mission.' + q.id) ? t('mission.' + q.id) : q.t)}<small>${t(q.claimed ? 'result.questClaimed' : 'result.questReady')}</small></p>`).join('')}<p class="res-note">${t('result.questReward')}</p></section>` : ''}
       </div></div>
-      <footer class="res-btns"><button class="b3 dark" data-act="again">${Art.icon('refresh', { c: '#fff' })}${t('result.rematch')}</button><button class="b3 ${d.win ? '' : 'cyan'}" data-act="next">${t('common.next')}</button></footer>
+      <footer class="res-btns"><button class="b3 dark" data-act="next">${t('hub.matchDesk')}</button><button class="b3 green" data-act="again">${Art.icon('refresh', { c: 'currentColor' })}${t('result.rematch')}</button></footer>
     </div>`;
   },
   refreshLocale(el) { I18n.localizeDOM(el, this.render(this.d), '.rs-n'); return true; },
@@ -137,7 +145,7 @@ Router.def('result', {
       ratingNote(S.rating, before);
       if (d.win) { S.wins++; S.streak++; } else { S.losses++; S.streak = 0; }
       S.form = (Array.isArray(S.form) ? S.form : []).concat(d.win ? 1 : 0).slice(-8);
-      S.xp += report.xpGain;
+      S.xp += report.xpGain ?? 0;
       if (S.xp >= S.xpMax) { S.xp -= S.xpMax; S.level++; report.levelUp = true; }
       if (report.loot) {
         S.coins += report.loot.coins;
@@ -152,7 +160,7 @@ Router.def('result', {
       if (typeof Progress !== 'undefined' && d.durationMs > 0) {
         const o = PEOPLE[d.opp] || {};
         Progress.match({ me: d.me, op: d.op, durationMs: d.durationMs, mode: d.mode,
-          oppRating: o.r, oppName: o.s, bestRally: d.stats?.maxRally });
+          oppRating: report.oppRating, oppName: o.s, quit: d.quit === true, bestRally: d.stats?.maxRally });
         if (report.levelUp) Progress.level({ level: S.level, durationMs: d.durationMs, xp: S.xp });
       }
       // The report shows the actual slot assignment and post-rollover XP immediately.

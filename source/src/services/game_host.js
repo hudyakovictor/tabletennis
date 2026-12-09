@@ -60,8 +60,8 @@ const GameHost = {
     const mode = this.mode, paused = this.paused;
     const resume = restoreMatch && mode?.type === 'match' ? this.captureMatchResume() : null;
     if (this.frame) this.frame.remove(); this.frame = null; this.ready = false; this.q = [];
-    this.trainingIntent = null; this.trainSessionId = null; this.trainSnapshot = null;
-    this._pendingTrainAction = null; this._trainDone = false; this._trainRecovery = null; this._trainRecoveryNotice = null;
+    this.trainingCatalog = null; this.trainingIntent = null; this.trainSessionId = null; this.trainSnapshot = null;
+    this._pendingTrainAction = null; this._trainDone = false; this._trainRecoveryNotice = null;
     this.preview = null; this._previewReturn = null;
     this.calibrationReady = false; this.calibration = null; this.calibrationRegistry = []; this.inspector = null;
     this.notify({ type: 'calibrationPending' }); this.ensure();
@@ -125,15 +125,23 @@ const GameHost = {
   mode: null, sticky: {}, paused: false, losses: [],
   send(type, data) {
     if (type === 'resume' && (this.mode?.type === 'train' || this.preview && (this.preview.active || this.preview.pending))) return false;
-    const m = Object.assign({ __tt: 1, type }, data || {});
+    const m = Object.assign({ __tt: 1, type }, type === 'train' ? { mode: data?.mode, strokeId: data?.strokeId }
+      : type === 'trainAction' ? { action: data?.action, requestId: data?.requestId, sessionId: data?.sessionId } : data || {});
+    if (type === 'train' && (m.mode !== 'stroke' || typeof m.strokeId !== 'string' ||
+        this.ready && !this.trainingCatalog?.some(s => s.id === m.strokeId))) return false;
+    if (type === 'skipStep' || type === 'trainAction' && (!['resume', 'retry', 'finish'].includes(m.action) ||
+        !this.trainingIntent?.sessionId || this.trainingIntent.retired || this._trainDone || this._pendingTrainAction ||
+        m.requestId !== undefined && m.requestId !== this.trainingIntent.requestId ||
+        m.sessionId !== undefined && m.sessionId !== this.trainingIntent.sessionId)) return false;
     if (['attract', 'lobby', 'match', 'train', 'quit'].includes(type)) {
       this._pendingTrainAction = null; this._trainRecoveryNotice = null;
-      this.q = this.q.filter(x => !['train', 'trainAction', 'skipStep', 'previewOpen', 'previewCommand', 'previewClose'].includes(x.type));
+      this.q = this.q.filter(x => !(x.type === 'pause' && x.requestId !== undefined) &&
+        !['train', 'trainAction', 'skipStep', 'previewOpen', 'previewCommand', 'previewClose'].includes(x.type));
       this._previewReturn = null;
       if (this.preview && (this.preview.active || this.preview.pending)) this.send('previewClose', { requestId: this.preview.requestId });
       this.preview = null;
       if (type !== 'train') {
-        this.trainingIntent = null; this.trainSessionId = null; this.trainSnapshot = null; this._trainRecovery = null; this._trainDone = false;
+        this.trainingIntent = null; this.trainSessionId = null; this.trainSnapshot = null; this._trainDone = false;
       }
     }
     if (type === 'previewOpen') {
@@ -161,24 +169,27 @@ const GameHost = {
         const selected = typeof MODE !== 'undefined' && MODE && MODE.id;
         m.sessionKind = ['free', 'practice', 'ranked', 'career', 'check', 'online'].includes(m.sessionKind)
           ? m.sessionKind : m.free ? 'free' : ['free', 'practice', 'ranked'].includes(selected) ? selected : 'practice';
-      } else m.sessionKind = type === 'train' ? m.sessionKind === 'check' || m.resume && m.resume.stage === 'check' ? 'check' : 'practice' : 'free';
+      } else m.sessionKind = type === 'train' ? 'practice' : 'free';
       delete m.hint; // Preferences have one source, never a stale copy captured in mode.data.
       this.sessionKind = m.sessionKind;
       if (!m.resume) this.inspector = null;
     }
     if (type === 'train') {
-      m.requestId = ++this.trainRequestId; m.progress = repairTrainingState(S.training);
-      m.mode = ['course', 'stroke', 'accuracy'].includes(m.mode) ? m.mode : 'course';
-      this.trainSessionId = null; this.trainSnapshot = null; this._trainDone = false; this._trainRecovery = null;
-      const { __tt, type: command, requestId, progress, ...options } = m;
-      this.trainingIntent = { requestId: m.requestId, data: structuredClone(options), sessionId: null };
+      m.requestId = ++this.trainRequestId;
+      this.trainSessionId = null; this.trainSnapshot = null; this._trainDone = false;
+      this.trainingIntent = { requestId: m.requestId, data: { mode: m.mode, strokeId: m.strokeId }, sessionId: null, savedAttempts: 0 };
     }
-    if (type === 'trainAction' || type === 'skipStep') {
+    if (type === 'trainAction') {
       m.actionId = ++this.trainActionId;
-      if (m.requestId === undefined) m.requestId = this.trainingIntent?.requestId ?? null;
-      if (m.sessionId === undefined) m.sessionId = this.trainingIntent?.sessionId ?? null;
+      m.requestId = this.trainingIntent.requestId; m.sessionId = this.trainingIntent.sessionId;
       this._pendingTrainAction = { actionId: m.actionId, requestId: m.requestId, sessionId: m.sessionId,
-        action: m.action, value: m.answer ?? m.value };
+        action: m.action };
+    }
+    if (type === 'pause' && this.trainingIntent) {
+      if (this.trainingIntent.retired || m.requestId !== undefined && m.requestId !== this.trainingIntent.requestId ||
+          m.sessionId !== undefined && m.sessionId !== this.trainingIntent.sessionId) return false;
+      m.requestId = this.trainingIntent.requestId;
+      if (this.trainingIntent.sessionId) m.sessionId = this.trainingIntent.sessionId;
     }
     if (['attract', 'lobby', 'match', 'train'].includes(type)) { this.mode = { type, data: { ...m } }; this.paused = false; }
     if (['quiet', 'mute', 'hint', 'quality', 'rm', 'debug'].includes(type)) this.sticky[type] = data || {};
@@ -189,24 +200,35 @@ const GameHost = {
       HostDiagnostics.record('host_command', { command: type, on: data && typeof data.on === 'boolean' ? data.on : null, ready: this.ready });
     if (this.ready && this.frame) this.frame.contentWindow.postMessage(m, '*'); else this.q.push(m);
     if (type === 'train' || type === 'previewOpen') return m.requestId;
-    if (type === 'trainAction' || type === 'skipStep') return m.actionId;
+    if (type === 'trainAction') return m.actionId;
   },
   on(fn) { this.subs.add(fn); return () => this.subs.delete(fn); },
-  canOpenPreview(options) {
-    if (!options || typeof options !== 'object' || Array.isArray(options) ||
-        options.source !== undefined && !['example', 'attempt'].includes(options.source)) return false;
-    if (this.mode?.type === 'train') {
-      const intent = this.trainingIntent, snapshot = this.trainSnapshot;
-      if (!intent?.sessionId || !snapshot ||
-          options.trainRequestId !== undefined && options.trainRequestId !== intent.requestId ||
-          options.sessionId !== undefined && options.sessionId !== intent.sessionId ||
-          snapshot.stage === 'check' && (!['review', 'done'].includes(snapshot.phase) || !Number.isSafeInteger(snapshot.attempts) || snapshot.attempts < 4)) return false;
-      if (options.source === 'attempt' && (!snapshot.attemptReplay?.available ||
-          !['ok', 'fail', 'question', 'review', 'done'].includes(snapshot.phase) ||
-          (options.attemptId === undefined ? snapshot.attemptReplay.attemptId : options.attemptId) !== snapshot.attemptReplay.attemptId)) return false;
-    } else if (options.source === 'attempt' || options.trainRequestId != null || options.sessionId != null) return false;
-    return true;
+  readTrainingCatalog(entries) {
+    if (!Array.isArray(entries)) return null;
+    const seen = new Set();
+    return entries.slice(0, 100).filter(s => {
+      if (!s || typeof s.id !== 'string' || !/^[A-Z][A-Z0-9_]{0,31}$/.test(s.id) || seen.has(s.id) || !['rally', 'serve'].includes(s.type) ||
+          typeof s.title !== 'string' || !s.title || typeof s.desc !== 'string') return false;
+      seen.add(s.id); return true;
+    });
   },
+  saveTrainingResult(m) {
+    const intent = this.trainingIntent, live = this.trainSnapshot, f = m.feedback;
+    if (live?.phase !== 'live' || live.cue !== 'flight' || m.phase !== 'result' || f?.code !== 'counted' || f.strokeId !== m.strokeId ||
+        m.attempts !== live.attempts + 1 || m.correct !== live.correct + 1 || m.attempts <= intent.savedAttempts ||
+        !Number.isFinite(f.landing?.x) || !Number.isFinite(f.landing.z) || f.landing.z >= 0 ||
+        !Number.isSafeInteger(f.shotId) || f.shotId < 1 || f.shotId !== live.shotId || f.shotId !== m.shotId ||
+        !Number.isFinite(f.speed) || f.speed < 0 || !Number.isFinite(f.spin) || f.spin < 0 || !Array.isArray(f.bounces)) return false;
+    const item = this.trainingCatalog?.find(s => s.id === m.strokeId);
+    if (!item || (item.type === 'serve' ? f.bounces.length !== 2 || f.bounces[0] !== 1 : f.bounces.length !== 1) || f.bounces.at(-1) !== -1) return false;
+    const progress = repairTrainingState(S.training), prev = progress.lessons[item.id];
+    progress.lastLesson = item.id;
+    progress.lessons[item.id] = { practiced: true, mastered: prev?.mastered === true,
+      attempts: Math.min(100000, (prev?.attempts || 0) + m.attempts - intent.savedAttempts),
+      correct: Math.min(100000, (prev?.correct || 0) + 1) };
+    intent.savedAttempts = m.attempts; S.training = progress; saveNow(); return true;
+  },
+  canOpenPreview() { return false; }, // The bundled stroke trainer has no replay renderer, including before ready.
   openPreview(options = {}) {
     if (this.preview && (this.preview.active || this.preview.pending) || !this.canOpenPreview(options)) return false;
     this.ensure();
@@ -225,7 +247,7 @@ const GameHost = {
     const now = Date.now(); this.losses = this.losses.filter((t) => now - t < 60000); this.losses.push(now);
     const ov = $('#glRecover'); ov && ov.classList.add('on');
     const mode = this.mode, quiet = this.sticky.quiet, paused = this.paused;
-    const snapshot = mode?.type === 'train' ? this._trainRecovery || this.trainSnapshot : null;
+    const drillFinished = mode?.type === 'train' && this._trainDone;
     const inspect = this.inspector && this.inspector.requested;
     if (this.losses.length >= 3) this._recoveryQuality = 'low';   // temporary GPU relief, not a saved preference
     const resume = m.resume || this.captureMatchResume() || { score: m.score, server: m.server };
@@ -234,17 +256,17 @@ const GameHost = {
     if (quiet) this.send('quiet', quiet);
     if (mode) {
       if (mode.type === 'match' && m.inMatch) this.send('match', Object.assign({}, mode.data, { resume }));
+      else if (drillFinished) this.send('attract');
       else if (mode.type === 'train') {
-        const requestId = this.send('train', { ...mode.data, lessonId: snapshot && snapshot.id || mode.data.lessonId,
-          resume: snapshot ? { stage: snapshot.stage, practicePassed: snapshot.practicePassed === true, quizPassed: snapshot.quizPassed === true } : null });
-        this._trainRecoveryNotice = { type: 'train', requestId, lessonId: snapshot && snapshot.id || mode.data.lessonId,
-          phase: 'intro', resetAttempts: true, replayAvailable: false };
+        const requestId = this.send('train', { mode: 'stroke', strokeId: mode.data.strokeId });
+        this._trainRecoveryNotice = { type: 'train', requestId };
+        this.send('pause'); // The replacement starts at a fresh ball; let the player resume it explicitly.
       }
       else if (mode.type !== 'match') this.send(mode.type, mode.data);
       else this.send('attract');
     }
     if (inspect && mode && (mode.type === 'train' || mode.type === 'match' && m.inMatch)) this.send('slowmo', { on: true });
-    if (paused) this.send('pause');
+    if (paused && mode?.type !== 'train') this.send('pause');
     if (!$('#gamelayer').classList.contains('on')) { this._asleep = true; this.send('sleep'); }
     this._recovering = true;
   },
@@ -264,7 +286,7 @@ window.addEventListener('message', (e) => {
   if (GameHost.debug && typeof HostDiagnostics !== 'undefined' && ['glLost', 'ready', 'paused', 'matchEnd'].includes(m.type))
     HostDiagnostics.record('engine_message', { messageType: m.type, paused: m.type === 'paused' ? !!m.v : null });
   if (m.type === 'glLost') {
-    GameHost._trainRecovery = GameHost.trainSnapshot;
+    if (GameHost.trainingIntent) GameHost.trainingIntent.retired = true;
     GameHost._pendingTrainAction = null;
     if (GameHost._glRecoveryPending) return;
     let flush = null;
@@ -313,7 +335,7 @@ window.addEventListener('message', (e) => {
       if (imported) saveNow();
     }
     GameHost.calibrationReady = false; GameHost.calibration = null;
-    if (m.trainingCatalog && m.trainingCatalog.version === 1) GameHost.trainingCatalog = m.trainingCatalog;
+    GameHost.trainingCatalog = GameHost.readTrainingCatalog(m.trainingCatalog);
     if (GameHost._trainRecoveryNotice) { m = { ...m, recovery: GameHost._trainRecoveryNotice }; GameHost._trainRecoveryNotice = null; }
     if (GameHost._recovering) { GameHost._recovering = false; setTimeout(() => { const ov = $('#glRecover'); ov && ov.classList.remove('on'); }, 350); }
     // Apply a fresh complete settings packet before any queued/recovered mode.
@@ -337,7 +359,8 @@ window.addEventListener('message', (e) => {
   }
   if (m.type === 'paused') {
     if ((GameHost.mode?.type === 'train' || m.requestId !== undefined) &&
-        (GameHost.mode?.type !== 'train' || m.requestId !== GameHost.trainRequestId || m.sessionId !== GameHost.trainSessionId)) return;
+        (GameHost.mode?.type !== 'train' || !GameHost.trainSessionId || GameHost.trainingIntent?.retired || typeof m.v !== 'boolean' ||
+         m.requestId !== GameHost.trainRequestId || m.sessionId !== GameHost.trainSessionId)) return;
     GameHost.paused = !!m.v;
   }
   if (m.type === 'preview') {
@@ -351,45 +374,53 @@ window.addEventListener('message', (e) => {
       if (!back.shown) GameHost.show(false);
     }
   }
-  if (m.type === 'trainingCatalog' && m.catalog && m.catalog.version === 1) GameHost.trainingCatalog = m.catalog;
+  if (m.type === 'trainingCatalog') GameHost.trainingCatalog = GameHost.readTrainingCatalog(m.catalog);
+  if (m.type === 'trainError' && (!GameHost.trainingIntent || GameHost.trainingIntent.retired || GameHost.trainSessionId ||
+      m.requestId !== GameHost.trainingIntent.requestId)) return;
+  if (m.type === 'error' && !GameHost.ready) GameHost.trainingCatalog = [];
   if (m.type === 'trainActionAck') {
     const pending = GameHost._pendingTrainAction, intent = GameHost.trainingIntent;
-    if (GameHost.mode?.type !== 'train' || GameHost._trainDone || !intent?.sessionId || !pending ||
+    if (GameHost.mode?.type !== 'train' || !intent?.sessionId || !pending || GameHost._trainDone && pending.action !== 'finish' ||
         m.actionId !== pending.actionId || m.requestId !== pending.requestId || m.sessionId !== pending.sessionId ||
         m.requestId !== intent.requestId || m.sessionId !== intent.sessionId || typeof m.accepted !== 'boolean') return;
     GameHost._pendingTrainAction = null;
-    if (m.accepted && pending.action === 'pacing' && ['coach', 'flow'].includes(pending.value)) {
-      GameHost.mode.data.pacing = pending.value; intent.data.pacing = pending.value;
-    }
+    if (m.accepted && pending.action !== 'finish') GameHost.paused = false;
   }
   if (['train', 'trainingProgress', 'trainDone'].includes(m.type)) {
-    if (m.requestId !== GameHost.trainRequestId || m.requestId !== GameHost.trainingIntent?.requestId ||
-        GameHost.mode?.type !== 'train' || m.mode !== GameHost.mode.data.mode ||
+    const intent = GameHost.trainingIntent, prev = GameHost.trainSnapshot;
+    if (!intent || intent.retired || m.requestId !== intent.requestId || m.strokeId !== intent.data.strokeId ||
+        GameHost.mode?.type !== 'train' || m.mode !== 'stroke' ||
         typeof m.sessionId !== 'string' || !m.sessionId || m.sessionId.length > 120 ||
-        GameHost._trainDone && (m.type !== 'train' || m.phase !== 'done')) return;
+        GameHost._trainDone || !['live', 'result', 'done'].includes(m.phase) || !Number.isSafeInteger(m.attemptNo) || m.attemptNo < 1 ||
+        !Number.isSafeInteger(m.attempts) || m.attempts < 0 || m.attempts > m.attemptNo ||
+        !Number.isSafeInteger(m.correct) || m.correct < 0 || m.correct > m.attempts) return;
     if (m.type === 'train') {
-      if (GameHost.trainSessionId && GameHost.trainSessionId !== m.sessionId) return;
-      GameHost.trainSessionId = m.sessionId; GameHost.trainSnapshot = m;
-      if (['coach', 'flow'].includes(m.pacing)) GameHost.mode.data.pacing = m.pacing;
-      GameHost.trainingIntent = { requestId: m.requestId, sessionId: m.sessionId,
-        data: structuredClone({ ...GameHost.trainingIntent.data,
-          ...(typeof m.id === 'string' && m.id ? { lessonId: m.id } : {}),
-          ...(['coach', 'flow'].includes(m.pacing) ? { pacing: m.pacing } : {}) }) };
-      if (m.mode === 'course' && S.training.lastLesson !== m.id && GameHost.trainingCatalog &&
-          GameHost.trainingCatalog.lessons.some(s => s.id === m.id)) { S.training.lastLesson = m.id; save(); }
-    } else if (m.sessionId !== GameHost.trainSessionId) return;
-    if (m.type === 'trainingProgress' && applyTrainingProgress(S, m, GameHost.trainingCatalog)) saveNow();
-    if (m.type === 'trainDone') {
-      GameHost._trainDone = true; GameHost._pendingTrainAction = null;
-      if (m.mode === 'course') {
-        const result = trainingMastery(S, GameHost.trainingCatalog);
-        const rewarded = m.courseComplete === true && result.courseComplete && awardTrainingCompletion(S, GameHost.trainingCatalog);
-        m = { ...m, ...result, courseComplete: result.courseComplete, rewarded: !!rewarded };
-        if (rewarded || result.courseComplete) saveNow();
+      if (intent.sessionId && intent.sessionId !== m.sessionId) return;
+      const action = GameHost._pendingTrainAction?.action;
+      if (m.attemptNo !== prev?.attemptNo) {
+        if (m.attemptNo !== (prev?.attemptNo || 0) + 1 || prev && (prev.phase !== 'result' || action !== 'retry') ||
+            m.attempts !== (prev?.attempts || 0) || m.correct !== (prev?.correct || 0) ||
+            !(m.phase === 'live' || m.phase === 'result' && m.feedback?.code === 'feed')) return;
+      } else if (m.phase === 'done') {
+        if (prev.phase !== 'result' || action !== 'finish' || m.attempts !== prev.attempts || m.correct !== prev.correct) return;
+        m = { ...prev, phase: 'done' };
       } else {
-        const { mastered, total, coverage, mastery, profile, ...summary } = m;
-        m = { ...summary, courseComplete: false, rewarded: false };
+        if (prev.phase !== 'live') return;
+        if (m.phase === 'live' && (m.attempts !== prev.attempts || m.correct !== prev.correct ||
+            prev.cue === 'flight' && (m.cue !== 'flight' || m.shotId !== prev.shotId))) return;
+        if (m.phase === 'result' && (!m.feedback || m.attempts < prev.attempts || m.attempts > prev.attempts + 1 ||
+            (m.feedback.code === 'counted' ? m.attempts !== prev.attempts + 1 || m.correct !== prev.correct + 1 ||
+              m.attempts !== intent.savedAttempts || m.shotId !== prev.shotId || m.feedback.shotId !== m.shotId : m.correct !== prev.correct))) return;
       }
+      const { __tt, type, requestId, sessionId, mode, strokeId, phase, cue, attemptNo, attempts, correct, shotId, feedback } = m;
+      m = { __tt, type, requestId, sessionId, mode, strokeId, phase, cue, attemptNo, attempts, correct, shotId, feedback };
+      intent.sessionId = GameHost.trainSessionId = sessionId; GameHost.trainSnapshot = structuredClone(m);
+    } else if (m.sessionId !== intent.sessionId || m.attemptNo !== prev?.attemptNo) return;
+    if (m.type === 'trainingProgress' && !GameHost.saveTrainingResult(m)) return;
+    if (m.type === 'trainDone') {
+      if (m.phase !== 'done' || prev.phase !== 'done' || m.attempts !== prev.attempts || m.correct !== prev.correct) return;
+      m = { ...prev, type: 'trainDone' };
+      GameHost._trainDone = true;
     }
   }
   if (m.type === 'cameraCalibration' && m.values && typeof m.values === 'object') {
@@ -625,12 +656,12 @@ const RulesLink = {
 };
 RulesLink.boot();
 
-/* телефон повернули горизонтально — экран «Поверни телефон» закрывает арену; матч и обучение
-   не должны идти за ним, поэтому ставим их на паузу с обычным листом «Пауза» */
+/* A rotation moves the contact target under the finger. Pause once and let
+   the player resume in the new orientation, rather than covering the court. */
 try {
-  const mqRot = matchMedia('(orientation:landscape) and (max-height:520px) and (pointer:coarse)');
+  const mqRot = matchMedia('(orientation:landscape)');
   const onRot = () => {
-    if (!mqRot.matches || Sheet.cur) return;
+    if (!matchMedia('(pointer:coarse)').matches || Sheet.cur) return;
     const scr = Router.screens[Router.cur];
     if (Router.cur === 'match' && scr && scr.st && scr.st.live && !scr.st.over) scr.pause(true);
     else if (Router.cur === 'train' && scr && scr.alive) scr.onMsg({ type: 'paused', v: true, host: false });

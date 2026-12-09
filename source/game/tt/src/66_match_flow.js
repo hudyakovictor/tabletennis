@@ -78,11 +78,12 @@ function awardMatchPoint(game, who, reason) {
      * НЕ мусором в кадре: серия игрока, дьюс и матчбол названы явно. */
     const streak = game.director.streak;   // + = очки игрока подряд
     const tgt = game.settings.targetScore;
-    const matchPoint = (game.score[0] >= tgt - 1 && game.score[0] > game.score[1]) ||
-                       (game.score[1] >= tgt - 1 && game.score[1] > game.score[0]);
+    const lead = game.score[0] - game.score[1], high = Math.max(...game.score);
+    const decided = high >= tgt && Math.abs(lead) >= 2;
+    const matchPoint = !game.freePlay && !decided && high >= tgt - 1 && lead !== 0;
     let tag = '';
-    if (matchPoint) tag = ET(who > 0 ? ' · МАТЧБОЛ' : ' · МАТЧБОЛ СОПЕРНИКА');
-    else if (deuce) tag = ET(' · ДЬЮС');
+    if (matchPoint) tag = ET(lead > 0 ? ' · МАТЧБОЛ' : ' · МАТЧБОЛ СОПЕРНИКА');
+    else if (deuce && !lead) tag = ET(' · ДЬЮС');
     if (who > 0 && streak >= 3) {
       tag += ET(' · СЕРИЯ ×{n}', { n: streak });
       game.audio.applause(clamp(0.3 + (streak - 2) * 0.25, 0.3, 1.5));  // зал подхватывает серию
@@ -97,10 +98,7 @@ function awardMatchPoint(game, who, reason) {
     game.setState(GS.POINT);
     game.shakeIt(0.5, V3.new(rndSym(1), 1, 0));
 
-    const T = game.settings.targetScore;
-    if ((game.score[0] >= T || game.score[1] >= T) && Math.abs(game.score[0] - game.score[1]) >= 2) {
-      game.matchWinner = game.score[0] > game.score[1] ? 1 : -1;
-    }
+    if (decided) game.matchWinner = lead > 0 ? 1 : -1;
     // network: relay the point to the peer
     if (game.network.isInMatch) {
       game.network._send({ type: 'point', who, reason, score: game.score.slice() });
@@ -108,9 +106,7 @@ function awardMatchPoint(game, who, reason) {
     // career: the decisive perk arms itself on match point and pays out
     // on the player's next shot (see applyHit)
     if (game.career.active && game._careerDecisiveBoost > 0) {
-      const isMatchPoint = (game.score[0] >= T - 1 && game.score[0] > game.score[1]) ||
-                           (game.score[1] >= T - 1 && game.score[1] > game.score[0]);
-      if (isMatchPoint) game._careerDecisiveActive = true;
+      if (matchPoint) game._careerDecisiveActive = true;
     }
     game.ui && game.ui.syncScore();
     if (game.matchHudVisible()) {
