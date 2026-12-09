@@ -2,7 +2,7 @@
  * offline, including the completed season; never reopen season 4 after a rollover. */
 const HARD_SEASON = { n: 4, days: 26, start: Date.UTC(2026, 9, 15), end: Date.UTC(2026, 10, 10) };
 const SEASON_CACHE_KEY = 'ttu-seasons';
-let _serverSeasons = null, _calendarAt = 0;
+let _serverSeasons = null, _calendarAt = 0, _publicCalendar = null;
 
 function setServerSeason(data) {
   if (!data || !Array.isArray(data.events)) return false;
@@ -29,6 +29,7 @@ function setServerSeason(data) {
   }
   _serverSeasons = seasons.sort((a, b) => b.start - a.start || b.n - a.n);
   _calendarAt = at;
+  _publicCalendar = data;
   if (typeof Store !== 'undefined') Store.write(SEASON_CACHE_KEY, data);
   return true;
 }
@@ -84,4 +85,4 @@ function nextSeasonBoundary(now = Date.now()) {
 }
 
 if (typeof Store !== 'undefined') setServerSeason(Store.read(SEASON_CACHE_KEY));
-globalThis.TTSeason = { setServerSeason, currentSeason, seasonNumber, seasonEnd, seasonLeft, seasonOver, seasonLeftText, seasonLeftShort, PASS, currentPass, rolloverNeeded, nextSeasonBoundary, HARD_SEASON };
+globalThis.TTSeason = { get calendar() { return _publicCalendar; }, setServerSeason, currentSeason, seasonNumber, seasonEnd, seasonLeft, seasonOver, seasonLeftText, seasonLeftShort, PASS, currentPass, rolloverNeeded, nextSeasonBoundary, HARD_SEASON };

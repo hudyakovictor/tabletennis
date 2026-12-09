@@ -62,7 +62,8 @@ function tryPlayerHitState(game, p0, inputMetrics = null, inputPad = null) {
     }
     const endpointEligible = serveCtx || (b.lastHitBy === -1 && (game.rallyBounces.some(s => s > 0) || b.p.z >= .50));
     const spad = inputPad || game.staticPad(pad);
-    const captureSample = measureCaptureAllowance(spad, p0, b.p, serveCtx, endpointEligible);
+    const swept = !serveCtx && ownBounce ? bladePlaneCapture(b.p, p0, spad.pos, spad.prevPos, spad.normal) : null;
+    const captureSample = measureCaptureAllowance(spad, p0, b.p, serveCtx, endpointEligible, swept);
     if (captureSample && game.shotJournal) game.shotJournal.observeCapture(sw.gestureId, captureSample, game.time);
     if (!serveCtx && b.v.z < 0 && b.p.z < spad.pos.z - .35) {
       game.debugRecording && game.diagnosticPhysicsGate('moving_away', { capture: captureSample }); return;
@@ -91,7 +92,6 @@ function tryPlayerHitState(game, p0, inputMetrics = null, inputPad = null) {
       const pp = spad.pos;
       const closing = (b.p.x - pp.x) * b.v.x + (b.p.y - pp.y) * b.v.y +
         (b.p.z - pp.z) * b.v.z;
-      const swept = bladePlaneCapture(b.p, p0, pp, spad.prevPos, spad.normal, false);
       const inside = playerInCaptureRange(b.p, pp) || swept.ok;
       const grazing = !inside && (playerGraceRange(b.p, pp) || swept.grace);
       const still = b.v.x * b.v.x + b.v.y * b.v.y + b.v.z * b.v.z < 0.04;
@@ -345,11 +345,11 @@ function tryPlayerHitState(game, p0, inputMetrics = null, inputPad = null) {
     pad.swing = 1;
     const motion = game.paddleMotion || (game.paddleMotion = new PaddleStrokeMotion());
     motion.contact(racket.normal, pad.roll, racket.stroke.id, game.settings.grip,
-      game.settings.hand, forehand, game.settings.followThrough !== false);
+      game.settings.hand, forehand, game.settings.followThrough !== false && !game.reducedMotion, { activeFace: pad.activeFace });
     const impactAngles = paddleFaceAngles(racket.normal);
     pad.pitch = impactAngles.pitch; pad.yaw = impactAngles.yaw; pad.motionStage = 'contact';
     if (game.followThrough) game.followThrough.active = false;
-    game.holdPaddlePose();
+    game.holdPaddlePose(racket.vR);
 
     // Multi-sensory hit feedback (99-level)
     if (game.hitFeedback) {
@@ -365,7 +365,7 @@ function tryPlayerHitState(game, p0, inputMetrics = null, inputPad = null) {
         isNetCord: game.netTouched,
         isEdge: info && info.edge > 0.25,
         side: 1,
-        skipBaseHitAudio: true,
+        skipBaseHitAudio: true, skipBaseHaptic: true, skipScreenFlash: true,
       });
     }
 

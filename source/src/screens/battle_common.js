@@ -46,4 +46,3 @@ const MM_POOL = {
 /* Партии до 11. У свободной игры счёта нет вовсе (движок держит freePlay),
    поэтому target там — только вежливая заглушка для протокола. */
 const TARGET = { ranked: 11, free: 11, practice: 11 };
-const devBtn = () => (DEVMODE ? `<button class="ib mx-dev pe" data-act="dev" aria-label="${t('dev.zone')}">${Art.icon('target', { c: '#9BE8FF', sw: 2.4 })}</button>` : '');

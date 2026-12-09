@@ -183,3 +183,5 @@
 .ac small{font-size:10.5px;font-weight:800;color:var(--ink2)}
 .ac:not(.got) small{color:var(--ink3)}
 .eq .icard{padding-bottom:14px}
+.tour-calendar{padding:8px 14px calc(20px + var(--sab) + var(--tgb))}.tour-heading{display:flex;align-items:center;gap:10px}.tour-heading>svg{flex:none;width:32px;height:32px;color:#ffc888}.tour-heading h1{margin:4px 0;font:italic 900 20px/1.2 var(--display)}
+.tour-calendar [role=status],.tour-calendar li>span{color:var(--arena-muted);font-size:13px}.tour-calendar ul{list-style:none;display:grid;gap:8px;padding:0}.tour-calendar li{display:grid;gap:5px;padding:12px;border:1px solid var(--arena-line);border-radius:8px 3px;background:var(--arena-panel);overflow-wrap:anywhere}.tour-calendar li small{color:var(--arena-violet);font-size:11px;font-weight:800;text-transform:uppercase}.tour-calendar [data-state=active] small{color:#ffc888}

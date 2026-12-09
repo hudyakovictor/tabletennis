@@ -25,7 +25,7 @@ async function setup(t, { width = 390, height = 844, reducedMotion = true } = {}
     const slot = document.createElement('div'); slot.className = 'match-hud-slot'; mx.append(slot);
     const actions = document.createElement('div'); actions.className = 'match-actions pe'; mx.append(actions);
     fixture.actionClicks = 0; fixture.input = [];
-    for (const [label, className] of [['Notices', 'notice-button'], ['Slow-Mo', 'ib m-slowmo'], ['Pause', 'ib m-pause']]) {
+    for (const [label, className] of [['Pause', 'ib m-pause'], ['Slow-Mo', 'ib m-slowmo']]) {
       const button = document.createElement('button'); button.type = 'button'; button.className = className;
       button.setAttribute('aria-label', label); button.textContent = label[0];
       button.addEventListener('click', () => fixture.actionClicks++); actions.append(button);
@@ -457,7 +457,7 @@ for (const [width, height] of [[320, 480], [320, 568], [360, 640], [390, 844], [
       assert.ok(layout.buttons.every(b => b.width >= 44 && b.height >= 44));
       layout.buttons.forEach((b, i) => {
         assert.equal(b.width, 44); assert.equal(b.height, 44);
-        assert.equal(b.x, width - 56 - (width <= 620 ? 0 : (2 - i) * 52));
+        assert.equal(b.x, width - 56 - (width <= 620 ? 0 : (layout.buttons.length - 1 - i) * 52));
         assert.equal(b.y, 12 + (width <= 620 ? i * 52 : 0));
       });
       assert.ok(layout.buttons.every(b => b.x >= layout.hud.right + 8 || b.y >= layout.hud.bottom + 8));

@@ -406,8 +406,8 @@ function settingsFixture(raw = {}) {
     setDebug(on) { return this.debug = on; } };
   const context = vm.createContext({ document, window: { matchMedia: () => query, addEventListener() {} }, localStorage: storage({ v: 8, ...raw }),
     structuredClone, setTimeout: () => 1, clearTimeout() {}, clamp, I18n: { lang: 'ru', LANGS: [], setLang() {} },
-    GameHost: host, Art: { icon: () => '' }, DIFFS: [{ id: 1, tk: 'diff.medium' }], diffOf: () => ({ sk: 'diff.hint' }),
-    t: key => key, $: (selector, w) => w.querySelector(selector), UI: { seg(el, callback) { if (el) segments.set(el.attrs.id, callback); } },
+    GameHost: host, DEVMODE: false, Art: { icon: () => '' }, DIFFS: [{ id: 1, tk: 'diff.medium' }], diffOf: () => ({ sk: 'diff.hint' }),
+    t: key => key, $: (selector, w) => w.querySelector(selector), UI: { sheetHeading:key => key, seg(el, callback) { if (el) segments.set(el.attrs.id, callback); } },
     Sfx: { soft() {}, sync() { audioEvents.push('sync'); } }, haptic() {}, toast() {},
     MissShots: { all: () => [], storage: 'local', captureError: null },
     Router: { refreshLocale() { localizations++; return true; } },

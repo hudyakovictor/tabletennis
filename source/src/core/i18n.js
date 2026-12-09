@@ -50,7 +50,6 @@ const I18n = {
       if (GameHost.frame) GameHost.frame.title = this.t('hub.gameName');
       GameHost.send('locale', { lang });
     }
-    if (typeof Nav !== 'undefined' && Nav.build) Nav.build();
     if (typeof Router !== 'undefined' && !Router.refreshLocale?.()) {
       const active = Router.active;
       if (active && typeof active.d.render === 'function') this.localizeDOM(active.el, active.d.render(active.data));

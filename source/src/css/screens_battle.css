@@ -7,7 +7,7 @@
 /* Training uses the original bottom-left exit button; only match moves it. */
 .m-pause{position:absolute;left:12px;bottom:calc(var(--sab) + 16px);z-index:4;opacity:.85}
 .match-actions{position:absolute;right:12px;top:calc(var(--sat) + var(--tgt) + 12px);z-index:4;display:flex;align-items:flex-start;gap:8px}
-.match-actions .notice-button,.match-actions .ib{width:44px;height:44px;min-width:44px;min-height:44px;border-radius:13px;color:#e1f1fa;background:rgba(7,14,25,.78);
+.match-actions .ib{width:44px;height:44px;min-width:44px;min-height:44px;border-radius:13px;color:#e1f1fa;background:rgba(7,14,25,.78);
   box-shadow:inset 0 0 0 1px rgba(207,231,245,.16),0 6px 20px rgba(0,0,0,.25)}
 .match-actions .m-pause{position:relative;left:auto;bottom:auto;opacity:1}
 .m-slowmo{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:2px}
@@ -31,10 +31,10 @@
 .m-final.lose b{color:#C9D2F5;text-shadow:0 6px 0 #1A1F48;font-size:48px}
 
 /* ---------- RESULT ---------- */
-.res{position:absolute;inset:0;display:flex;flex-direction:column;min-height:0;overflow:hidden;background:linear-gradient(155deg,#203839,#101e25 44%,#0b171c);color:#f3f7ed}
+.res{position:absolute;inset:0;display:flex;flex-direction:column;min-height:0;overflow:hidden;background:radial-gradient(ellipse at 20% 0%,#333a56,transparent 55%),var(--arena-dark);color:var(--arena-light)}
 .res .res-scroll{min-height:0;flex:1;overflow-y:auto;overflow-x:hidden;padding:calc(var(--sat) + var(--tgt) + 14px) 14px 18px;overscroll-behavior:contain;touch-action:pan-y}
 .res-report{width:100%;max-width:460px;margin:0 auto}
-.res-header{padding:10px 0 18px}.res-title{margin:0;font-size:clamp(27px,8vw,36px);line-height:1.2;letter-spacing:-.05em;color:var(--club-mint)}.res-brand{margin-bottom:10px;color:var(--club-amber);text-shadow:none}
+.res-header{padding:10px 0 18px}.res-verdict{display:flex;align-items:center;gap:12px}.res-verdict>span{display:grid;place-items:center;flex:none;width:49px;height:52px;clip-path:polygon(0 0,100% 0,100% 80%,50% 100%,0 80%);background:#49536e;color:#e6eafd}.res-verdict svg{width:27px;height:27px}.res.win .res-verdict>span{background:#ffd08a;color:#4e3321}.res-title{margin:0;font-size:clamp(25px,7vw,34px);font-style:italic;line-height:1.16;letter-spacing:-.04em;color:#ffddb1}.res-brand{color:var(--arena-muted);font:800 10px/1.2 var(--body);letter-spacing:.09em;text-transform:uppercase}
 .res.lose .res-title,.res.finished .res-title{color:#d5e2ef}
 .res-context{margin:5px 0 0;color:#ffb3a6;font-size:12px}
 .res-score{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:10px;margin-top:14px}
@@ -68,7 +68,7 @@
 .rs-legend{display:flex;flex-wrap:wrap;gap:5px 14px;margin-top:9px;font-size:11px;color:#bfd0df}
 .rs-legend i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;vertical-align:-1px}
 .res-btns{position:relative;flex:none;align-self:center;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:12px;width:100%;max-width:488px;padding:12px 14px calc(var(--sab) + var(--tgb) + 12px);border-top:1px solid rgba(177,208,232,.18);background:#080f1d;z-index:2}
-.res-btns .b3{height:auto;min-height:48px;padding:12px 8px;border:1px solid #45605b;border-radius:8px;font:800 14px/1.3 var(--body);text-transform:none;white-space:normal;background:#223438;box-shadow:none;text-shadow:none}.res-btns .b3.green{background:var(--club-mint);color:#16291f;border-color:transparent}.res-btns .b3:before,.res-btns .b3:after{display:none}
+.res-btns .b3{height:auto;min-height:48px;padding:12px 8px;border:1px solid var(--arena-line);border-radius:5px;font:800 14px/1.3 var(--body);white-space:normal;background:var(--arena-panel);box-shadow:none;text-shadow:none}.res-btns .b3.green{background:var(--arena-ember);color:#251710;border-color:transparent}.res-btns .b3:before,.res-btns .b3:after{display:none}
 .res button:focus-visible,.res summary:focus-visible,.res-scroll:focus-visible{outline:2px solid #9be8ff;outline-offset:2px}
 
 /* ---------- CHEST OPEN ---------- */
@@ -114,16 +114,6 @@
 .sg .sga svg{width:52px;height:52px}
 .sg b{font:900 12px/1 var(--display)}
 
-/* Local diagnostics: kept out of the play area unless recording is enabled. */
-.m-diag-shot,.m-diag-open{position:absolute;bottom:calc(var(--sab) + 16px);z-index:4;width:auto;padding:0 11px;display:flex;align-items:center;gap:5px;color:#fff;font:900 10px/1 var(--display);letter-spacing:.03em}
-.m-diag-shot{left:50%;transform:translateX(-50%);border-color:rgba(255,104,92,.65)}
-.m-diag-shot span{color:#ff6860;font-size:11px}
-.m-diag-open{right:12px}
-/* Training already has a skip button at bottom right. Keep diagnostics
-   independently tappable, above the exit control on the opposite side. */
-.tx .m-diag-open{left:12px;right:auto;bottom:calc(var(--sab) + 70px)}
-.m-diag-shot[hidden],.m-diag-open[hidden]{display:none!important}
-.mx:not(.live) .m-diag-shot,.mx:not(.live) .m-diag-open{opacity:0;pointer-events:none}
 .diag-copy{margin:6px 2px 10px;font-size:12px;line-height:1.5}
 .diag-status{margin:8px 0;padding:10px 12px;border:1px solid rgba(125,211,252,.25);border-radius:12px;color:#bce5ff;font-size:11.5px;line-height:1.45;overflow-wrap:anywhere}
 .diag-actions,.diag-report,.diag-preview{display:grid;gap:8px}

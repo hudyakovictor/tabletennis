@@ -15,6 +15,14 @@ const PADDLE_PROFILES = Object.freeze({
       roll: p.roll, follow: p.followTime, recover: p.recoverTime, hold: p.hold });
   },
 });
+// 0 = release, 1 = apex, 2 = contact height on the way down. Both paddles
+// follow the ball's clock, including in slow motion or a held lesson.
+function serveStrokePhase(ball, releaseY, highestY, contactY) {
+  const rise = Math.max(0, ball.v.y);
+  const apex = Math.max(releaseY + .001, highestY || releaseY, ball.p.y + rise * rise / (2 * PH.G));
+  return ball.v.y >= 0 ? smoothstep(releaseY, apex, ball.p.y)
+    : 2 - smoothstep(Math.min(apex - .001, contactY), apex, ball.p.y);
+}
 function paddleStrokeFamily(stroke) {
   if (typeof stroke !== 'string') return 'DRIVE';
   if (stroke.startsWith('SERVE')) return 'SERVE';
@@ -125,7 +133,7 @@ class PaddleStrokeMotion {
     this.profile = paddleGripProfile(grip, stroke, forehand);
     this.start = { ...paddleFaceAngles(normal), roll: Number.isFinite(roll) ? roll : 0 };
     this.hand = hand === 'left' ? -1 : 1;
-    this.rollDirection = this.hand * (grip === 'penhold' ? -1 : 1);
+    this.rollDirection = this.hand * (grip === 'penhold' ? -1 : 1) * (target?.activeFace === -1 ? -1 : 1);
     this.followEnabled = followEnabled;
     this.elapsed = 0; this.fresh = true; this.active = true; this.stage = 'contact';
     this.templateMotion = null;

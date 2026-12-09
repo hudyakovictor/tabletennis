@@ -9,6 +9,7 @@
     "test:browser": "node tests/browser.cjs",
     "test:academy": "node tests/academy-browser.cjs",
     "test:matchdesk": "node tests/matchdesk-browser.cjs",
+    "test:serve-render": "node tests/serve-render-browser.cjs",
     "test:diagnostics": "node tests/diagnostics-browser.cjs",
     "test:missshots": "node tests/missshots-browser.cjs",
     "test:online": "node tests/online-two-windows.cjs",

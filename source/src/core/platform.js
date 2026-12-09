@@ -11,6 +11,7 @@ const TGX = {
     document.documentElement.style.setProperty('--tgt', ((c.top || 0) + (s.top || 0)) + 'px');
     document.documentElement.style.setProperty('--tgb', ((c.bottom || 0) + (s.bottom || 0)) + 'px');
     document.documentElement.style.setProperty('--tglr', ((c.left || 0) + (s.left || 0)) + 'px');
+    document.documentElement.style.setProperty('--tgr', ((c.right || 0) + (s.right || 0)) + 'px');
   },
   telegramEnv() {
     if (this.inTG) return true;
@@ -63,9 +64,9 @@ const TGX = {
     try {
       w.ready(); w.expand();
       if (w.disableVerticalSwipes) w.disableVerticalSwipes();      // свайп-закрытие не должно ронять розыгрыш
-      if (w.setHeaderColor) w.setHeaderColor('#05060F');
-      if (w.setBackgroundColor) w.setBackgroundColor('#05060F');
-      if (w.setBottomBarColor) w.setBottomBarColor('#05060F');
+      if (w.setHeaderColor) w.setHeaderColor('#f6f4f0');
+      if (w.setBackgroundColor) w.setBackgroundColor('#242240');
+      if (w.setBottomBarColor) w.setBottomBarColor('#242240');
       const u = w.initDataUnsafe && w.initDataUnsafe.user;
       if (u && u.first_name) { S.name = (u.first_name + ' ' + (u.last_name || '')).trim(); if (u.username) S.nick = '@' + u.username; }
     } catch (e) {}

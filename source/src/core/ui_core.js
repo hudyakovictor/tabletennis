@@ -56,6 +56,7 @@ const Sheet = {
     if (effectiveReducedMotion()) w.classList.add('open');
     else session.frames.push(requestAnimationFrame(() => session.frames.push(requestAnimationFrame(() => { if (this.cur === w) w.classList.add('open'); }))));
     on(w.querySelector('.scrim'), 'click', () => { if (this.cur === w) this.close(); });
+    on(w, 'click', e => { if (this.cur === w && e.target.closest('[data-sheet-close]')) this.close(); });
     // свайп вниз для закрытия
     const sh = w.querySelector('.sheet'); let y0 = null, dy = 0;
     on(sh, 'pointerdown', (e) => { if (e.target.closest('button,input,select,textarea,a') || (e.target.closest('.sbody') && w.querySelector('.sbody').scrollTop > 0)) return; y0 = e.clientY; dy = 0; sh.style.transition = 'none'; });
@@ -64,7 +65,7 @@ const Sheet = {
     on(sh, 'pointerup', end); on(sh, 'pointercancel', end);
     sh.setAttribute('role', 'dialog'); sh.setAttribute('aria-modal', 'true'); sh.tabIndex = -1;
     const heading = sh.querySelector('.h1,h1,h2'); if (heading) sh.setAttribute('aria-label', heading.textContent);
-    for (const el of [$('#screens'), $('#nav'), $('#gamelayer')].filter(Boolean)) { session.inert.push([el, el.inert]); el.inert = true; }
+    for (const el of [$('#screens'), $('#gamelayer')].filter(Boolean)) { session.inert.push([el, el.inert]); el.inert = true; }
     const focusable = () => $$('button,input,select,textarea,a[href],[tabindex]', sh).filter((el) => !el.matches(':disabled') && el.tabIndex >= 0 && !el.closest('[hidden],[inert]') && el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden');
     const focusFirst = () => (focusable()[0] || sh).focus({ preventScroll: true });
     on(document, 'keydown', (e) => {
@@ -78,7 +79,7 @@ const Sheet = {
     }, true);
     on(document, 'focusin', (e) => { if (this.cur === w && !sh.contains(e.target)) focusFirst(); });
     Sfx.swoosh(); haptic('soft');
-    TGX.back(true);
+    Router.syncBack();
     try { const cleanup = onOpen && onOpen(w); if (typeof cleanup === 'function') session.cleanups.push(cleanup); } catch (e) { console.error(e); }
     if (this.cur === w) focusFirst();
     return w;
@@ -90,7 +91,7 @@ const Sheet = {
     if (typeof UI !== 'undefined' && UI.dispose) UI.dispose(w);
     session.inert.forEach(([el, inert]) => { el.inert = inert; });
     if (instant || effectiveReducedMotion()) w.remove(); else { w.classList.add('closing'); w.style.pointerEvents = 'none'; setTimeout(() => w.remove(), 300); }
-    TGX.back(Router.stack.length > 1);
+    if (reason !== 'replace' && reason !== 'route') Router.syncBack();
     if (reason !== 'replace' && reason !== 'route' && session.focus && session.focus.isConnected && !session.focus.closest('[inert]')) session.focus.focus({ preventScroll: true });
     try { session.onClose && session.onClose(w, reason); } catch (e) { console.error(e); }
   }
@@ -99,7 +100,6 @@ const Sheet = {
 /* ---------- роутер с хореографией переходов ---------- */
 const Router = {
   screens: {}, cur: null, stack: [], busy: false, active: null, repaintPending: false,
-  TABS: ['shop', 'pass', 'hub', 'ranks', 'profile'],
   def(id, d) { this.screens[id] = d; },
   _mount(id, el, data) {
     const d = this.screens[id];
@@ -121,7 +121,7 @@ const Router = {
     try {
       const prev = this.cur; const prevD = prev && this.screens[prev];
       const host = $('#screens');
-      if (mode === 'auto') mode = (this.TABS.includes(id) && this.TABS.includes(prev)) ? 'tab' : (d.full || (prevD && prevD.full) ? 'wipe' : 'push');
+      if (mode === 'auto') mode = d.full || prevD?.full ? 'wipe' : 'push';
       if (effectiveReducedMotion()) mode = 'instant';
       if (mode === 'wipe') await Wipe.cover();
       const el = document.createElement('section'); el.className = 'screen'; el.dataset.id = id;
@@ -130,27 +130,18 @@ const Router = {
       host.appendChild(el);
       this._dispose(true);
       BG.mood(d.mood || 'arena');
-      Nav.show(!d.full); Nav.set(this.TABS.includes(id) ? id : null);
-      if (mode === 'tab' && oldEl) {
-        const dir = this.TABS.indexOf(id) > this.TABS.indexOf(prev) ? 1 : -1;
-        el.animate([{ transform: `translateX(${dir * 38}%)`, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 480, easing: 'cubic-bezier(.16,1,.3,1)' });
-        oldEl.animate([{ transform: 'none', opacity: 1 }, { transform: `translateX(${-dir * 24}%) scale(.96)`, opacity: 0 }], { duration: 340, easing: 'cubic-bezier(.4,0,1,1)', fill: 'forwards' });
-        Sfx.tab();
-      } else if (mode === 'push' && oldEl) {
-        el.animate([{ transform: 'translateY(6%) scale(.97)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 460, easing: 'cubic-bezier(.16,1,.3,1)' });
-        oldEl.animate([{ opacity: 1 }, { opacity: 0, transform: 'scale(1.03)' }], { duration: 260, fill: 'forwards' });
-      }
-      el.classList.add('current'); if (oldEl) oldEl.classList.remove('current');
+      if (mode === 'push' && oldEl) el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200 });
+      el.classList.add('current'); if (oldEl) { oldEl.classList.remove('current'); oldEl.inert = true; }
       requestAnimationFrame(() => el.classList.add('live'));
-      if (replace && this.stack.length) this.stack[this.stack.length - 1] = id;
-      else if (this.TABS.includes(id)) this.stack = [id];
+      if (id === 'hub' || id === 'splash') this.stack = [id];
+      else if (!prev || prev === 'splash') this.stack = ['hub', id];
+      else if (replace && this.stack.length) this.stack[this.stack.length - 1] = id;
       else this.stack.push(id);
       this.cur = id;
       this._mount(id, el, data);
-      TGX.back(this.stack.length > 1 && !this.TABS.includes(id));
+      this.syncBack();
       Dev.mark(id);
-      if (mode === 'instant' || mode === 'wipe') oldEl?.remove();
-      else if (oldEl) setTimeout(() => oldEl.remove(), 500);
+      oldEl?.remove();
       if (mode === 'wipe') await Wipe.reveal();
     } finally {
       this.busy = false;
@@ -186,9 +177,19 @@ const Router = {
   },
   back() {
     if (Sheet.cur) { Sheet.close(); return; }
+    if (this.busy) return;
     const d = this.screens[this.cur]; if (d && d.onBack) { d.onBack(); return; }
     if (this.stack.length > 1) { this.stack.pop(); const id = this.stack.pop(); this.go(id); }
     else if (this.cur !== 'hub') this.go('hub');
+  },
+  // One same-document history entry protects all nested UI. It never encodes
+  // a live match/room as a URL that Forward could accidentally restart.
+  syncBack() {
+    const needed = !!Sheet.cur || this.stack.length > 1;
+    TGX.back(needed);
+    if (TGX.inTG || this.releasingBack || !/^(file|https?):$/.test(location.protocol)) return;
+    if (needed && !history.state?.ttBack) history.pushState({ ttBack: true }, '');
+    else if (!needed && history.state?.ttBack) { this.releasingBack = true; history.back(); }
   }
 };
 
@@ -205,37 +206,10 @@ const Wipe = {
   }
 };
 
-/* ---------- нижняя навигация ---------- */
-const Nav = {
-  /* Четыре вкладки по запросу: Главная / Турниры / Магазин / Настройки.
-   * «Настройки» — кнопка-ярлык, не маршрут: она открывает лист настроек
-   * поверх текущего экрана и не снимает подсветку с активной вкладки.
-   * Баджей-уведомлений на вкладках больше нет: счётчик наград дублировал
-   * колокольчик в HUD и превращал навигацию в рассылку. */
-  items: [
-    { id: 'hub', k: 'nav.hub', i: 'home' },
-    { id: 'pass', k: 'nav.pass', i: 'cup' },
-    { id: 'shop', k: 'nav.shop', i: 'market' },
-    { id: 'settings', k: 'nav.settings', i: 'gear', sheet: true }
-  ],
-  build() {
-    const n = $('#nav'); if (!n) return;
-    n.innerHTML = '<div class="navbg"></div>' + this.items.map((tb) => `
-      <button class="tab" data-tab="${tb.id}" aria-label="${t(tb.k)}" title="${t(tb.k)}" data-silent>
-        <span class="glow"></span><span class="ti" aria-hidden="true">${Art.icon(tb.i, { c: 'currentColor', fill: 'none', sw: 1.9 })}</span><span class="tl" aria-hidden="true">${t(tb.k)}</span>
-      </button>`).join('');
-    if (!this.bound) n.addEventListener('click', (e) => {
-      const b = e.target.closest('.tab'); if (!b) return;
-      haptic('select');
-      /* «Настройки» — лист поверх текущего экрана: маршрут не меняем,
-       * вкладку не подсвечиваем (set() знает только реальные экраны) */
-      if (b.dataset.tab === 'settings') { openSettings(); Sfx.tab(); return; }
-      if (b.dataset.tab === Router.cur) { const sc = $('.screen.current .scroll'); sc && sc.scrollTo({ top: 0, behavior: 'smooth' }); return; }
-      Router.go(b.dataset.tab);
-    });
-    this.bound = true;
-    this.set(this.items.some((tb) => tb.id === Router.cur && !tb.sheet) ? Router.cur : null);
-  },
-  set(id) { $$('#nav .tab').forEach((el) => { const on = el.dataset.tab === id; el.classList.toggle('on', on); if (on) el.setAttribute('aria-current', 'page'); else el.removeAttribute('aria-current'); }); },
-  show(on) { $('#nav').classList.toggle('hide', !on); }
-};
+// Sheets consume Escape in capture; focused academy controls handle it before window.
+window.addEventListener('keydown', e => { if (e.key === 'Escape' && !e.defaultPrevented && !Sheet.cur && Router.stack.length > 1) { e.preventDefault(); Router.back(); } });
+window.addEventListener('popstate', e => {
+  if (TGX.inTG) return;
+  if (!Router.releasingBack && !e.state?.ttBack && (Sheet.cur || Router.stack.length > 1)) Router.back();
+  Router.releasingBack = false; Router.syncBack();
+});

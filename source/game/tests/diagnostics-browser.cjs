@@ -10,7 +10,9 @@ const { execFileSync } = require('node:child_process');
 const { pathToFileURL } = require('node:url');
 const puppeteer = require('puppeteer-core');
 const chromium = process.env.CHROME_BIN ? null : require('@sparticuz/chromium');
-const { appPage, appFrame } = require('./helpers.cjs');
+const { appPage: buildPage, appFrame: loadFrame } = require('./helpers.cjs');
+const appPage = () => process.env.TT_INTERFACE_HTML || buildPage();
+const appFrame = (page, options) => loadFrame(page, { ...options, appPath: appPage() });
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 async function download(pathname) {
   for (let i = 0; i < 40; i++) {
@@ -48,6 +50,9 @@ async function settled(page, selector, mobile = false) {
   }, { timeout: 30000, polling: 100 }, selector);
   const p = await page.$eval(selector, el => { const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
   if (mobile) await page.touchscreen.tap(p.x, p.y); else await page.mouse.click(p.x, p.y);
+}
+async function pauseSettings(page, mobile = false) {
+  await settled(page, '.m-pause', mobile); await settled(page, '.match-break [data-a=settings]', mobile);
 }
 async function setupIncoming(frame) {
   return frame.evaluate(() => {
@@ -111,8 +116,8 @@ async function assertPngIsNotBlank(page, imageSelector) {
   let checks = 0;
   const downloadDirs = [];
   const check = name => { checks++; console.log('ok', checks, name); };
-  try {
-    // Preserve mouse/physics evidence checks without any legacy pause menu.
+  async function mouseEvidence() {
+    // Independent of the shell journey. The default run always includes it.
     const mouse = await browser.newPage(), mouseErrors = [];
     mouse.on('pageerror', e => mouseErrors.push(e.message));
     await mouse.setViewport({ width: 960, height: 720 });
@@ -136,37 +141,44 @@ async function assertPngIsNotBlank(page, imageSelector) {
     // must explain the held-through-window path so a future fix can change it.
     const moving = await mouseFrame.evaluate(() => {
       const g = __game, update = g._diagnosticsTestUpdate.bind(g), startSeq = g.inputLog.sequence;
-      g.startMatch(0); g.setPaused(false); g.setState(GS.RALLY); g.server = -1; g.isServeBall = false;
-      g.rallyBounces = [1]; g.recenterT = 0; g.inspectSlowmo = true; g.timeScale = g.targetTimeScale = .3;
+      g.setSessionKind('free'); g.freePlay = true; g.startMatch(0); g.setPaused(false); g.setState(GS.RALLY); g.server = -1; g.isServeBall = false;
+      g.rallyBounces = [1]; g.recenterT = 0; g.setSlowmoAllowed(true); g.setInspectSlowmo(true); g.timeScale = g.targetTimeScale = .25;
       g._acc = 0; g.shotId = 1; g.player.lastHitT = g.time - 2;
       V3.set(g.player.pos, 0, 1.06, 1.78); V3.copy(g.player.prevPos, g.player.pos); V3.set(g.player.normal, 0, 0, -1);
       V3.set(g.ball.p, 0, 1.10, 1.08); V3.set(g.ball.v, 0, 1, 9); V3.zero(g.ball.w);
       g.ball.live = true; g.ball.lastHitBy = -1; g.updateCamera(0); g._cpFrame = -1;
       const aim = g.project({ x: 0, y: 1.05, z: 1.78 }, {}); g.pointer = { x: aim.x, y: aim.y };
-      let down = null, released = false, loops = 0;
-      while (loops++ < 180 && g.ball.live && g.state === GS.RALLY && g.shotId === 1) {
+      let down = null, released = false, releaseState, shotsAtRelease, loops = 0;
+      const inRally = () => g.ball.live && g.state === GS.RALLY && g.shotId === 1;
+      // A physical finger still lifts after 300ms even if the fast ball has
+      // already gone long and the point ended while it was held.
+      while (loops++ < 180 && (inRally() || (down && !released))) {
         update(1 / 60);
-        if (!down && g._strike.on && g._strike.contactable) {
+        if (inRally() && !down && g._strike.on && g._strike.contactable) {
           const q = g.project(g.ball.p, {}), r = g.canvas.getBoundingClientRect();
           const x = r.left + q.x * r.width, y = r.top + q.y * r.height;
           g.canvas.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 9, pointerType: 'touch', button: 0, buttons: 1, bubbles: true, cancelable: true, clientX: x, clientY: y }));
           down = { time: g.time, x, y, accepted: g.swipe.pressZone && g.swipe.pressZone.accepted };
         }
         if (down && !released && g.time - down.time >= .3) {
+          releaseState = g.state; shotsAtRelease = g.stats.shots;
           g.canvas.dispatchEvent(new PointerEvent('pointerup', { pointerId: 9, pointerType: 'touch', button: 0, buttons: 0, bubbles: true, cancelable: true, clientX: down.x, clientY: down.y }));
           released = true;
         }
       }
       const rows = g.inputLog.events(g.time).filter(e => e.seq > startSeq);
-      return { accepted: down && down.accepted, returned: g.ball.lastHitBy === 1, released,
+      return { accepted: down && down.accepted, returned: g.ball.lastHitBy === 1, released, releaseState, newShots: g.stats.shots - shotsAtRelease,
+        clock: { elapsed: down && g.time-down.time, scale:g.timeScale, kind:g.sessionKind, inspect:g.inspectSlowmo, end:g.state, shot:g.shotId },
         anomaly: rows.some(e => e.type === 'anomaly' && e.outcome.reason === 'GREEN_PRESS_HELD_PAST_CAPTURE'),
         stages: rows.filter(e => e.type === 'physics_gate').map(e => e.outcome.stage),
         release: rows.find(e => e.type === 'pointerup')?.outcome };
     });
     assert.equal(moving.accepted, true);
     if (!moving.returned) {
-      assert.equal(moving.released, true); assert.equal(moving.release.recognized, 'tap');
-      assert.equal(moving.anomaly, true); assert.ok(moving.stages.includes('no_stroke_intent'));
+      assert.equal(moving.released, true, JSON.stringify(moving.clock));
+      assert.ok(moving.stages.includes('no_stroke_intent'));
+      if (moving.releaseState === 'RALLY') { assert.equal(moving.release.recognized, 'tap'); assert.equal(moving.anomaly, true); }
+      else { assert.equal(moving.releaseState, 'POINT'); assert.equal(moving.newShots, 0, 'a late release cannot hit a dead ball'); }
     }
     check('moving-ball slow-mo press records the held-window decision path (return observed: ' + moving.returned + ')');
     const mouseReport = await mouseFrame.evaluate(async () => {
@@ -181,6 +193,9 @@ async function assertPngIsNotBlank(page, imageSelector) {
     check('application frame report contains input, physics gates, device, renderer and build fingerprint');
     assert.deepEqual(mouseErrors, []);
     await mouse.close();
+  }
+  try {
+    if (!process.argv.includes('--shell-only')) await mouseEvidence();
 
     // Shipped shell, mobile touchscreen, screenshot bookmark, downloaded report,
     // host/iframe events, error capture and reload recovery.
@@ -192,7 +207,7 @@ async function assertPngIsNotBlank(page, imageSelector) {
     const md = await mobile.createCDPSession();
     await md.send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: mobileDir });
     let frame = await appFrame(mobile, { match: { free: true, sessionKind: 'free' } });
-    await settled(mobile, '[data-act=pause]', true);
+    await pauseSettings(mobile, true);
     await mobile.waitForSelector('.sheet-wrap.open [data-a=screenshot]', { visible: true });
     await pause(700);
     await assertVisibleInScroll(mobile, '.sheet-wrap.open .sbody', '.sheet-wrap.open [data-a=screenshot]');
@@ -206,7 +221,7 @@ async function assertPngIsNotBlank(page, imageSelector) {
     const directPng = await download(path.join(mobileDir, 'topspin-frame.png'));
     assert.equal(directPng.subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
     fs.unlinkSync(path.join(mobileDir, 'topspin-frame.png'));
-    check('mobile pause directly shows and downloads a screenshot without recording');
+    check('mobile pause/settings shows and downloads a screenshot without recording');
     await settled(mobile, '[data-d=open-diagnostics]', true);
     await frame.waitForFunction('__game.paused === true', { timeout: 10000 });
     await settled(mobile, '.sheet-wrap.open [data-d=toggle]', true);
@@ -242,7 +257,7 @@ async function assertPngIsNotBlank(page, imageSelector) {
     assert.equal(cancel.reason, 'pointercancel'); assert.equal(cancel.activeBefore, true); assert.equal(cancel.activeAfter, false);
     check('pointer cancellation preserves its cause and does not create a stroke');
     await mobile.evaluate(() => window.dispatchEvent(new ErrorEvent('error', { message: 'host-test-error', error: new Error('host-test-error') })));
-    await settled(mobile, '[data-act=diag-mark]', true);
+    await pauseSettings(mobile, true); await settled(mobile, '.settings-reports [data-a=mark]', true);
     await mobile.waitForFunction('HostDiagnostics.bookmark && HostDiagnostics.bookmark.dataUrl.length > 1000');
     await frame.waitForFunction('__game.debugArchive.frameStatus === "saved"', { timeout: 10000 });
     const markTime = await mobile.evaluate(() => HostDiagnostics.bookmark.capturedAt);
@@ -250,7 +265,6 @@ async function assertPngIsNotBlank(page, imageSelector) {
       __game.update = __game._diagnosticsTestUpdate;
       window.dispatchEvent(new ErrorEvent('error', { message: 'diagnostic-test-error', error: new Error('diagnostic-test-error') }));
     });
-    await settled(mobile, '[data-act=pause]', true);
     await settled(mobile, '.sheet-wrap.open [data-a=screenshot]', true);
     await mobile.waitForSelector('[data-d-preview]:not([hidden])');
     assert.equal(await mobile.evaluate(() => HostDiagnostics.bookmark.capturedAt), markTime);
@@ -308,7 +322,7 @@ async function assertPngIsNotBlank(page, imageSelector) {
     const recoveredFrame = await frame.evaluate(async () => __game.debugArchive.readFrame());
     assert.ok(recoveredFrame && recoveredFrame.dataUrl.startsWith('data:image/png'));
     await mobile.waitForSelector('.mx.live', { timeout: 30000 });
-    await settled(mobile, '[data-act=pause]', true);
+    await pauseSettings(mobile, true);
     await settled(mobile, '.sheet-wrap.open [data-a=diagnostics]', true);
     await mobile.waitForFunction(expected => HostDiagnostics.bookmark && HostDiagnostics.bookmark.capturedAt === expected, { timeout: 10000 }, markTime);
     await mobile.waitForSelector('[data-d-preview]:not([hidden])');
@@ -324,7 +338,7 @@ async function assertPngIsNotBlank(page, imageSelector) {
     frame = await (await mobile.$('#gamelayer iframe')).contentFrame();
     await frame.waitForFunction('window.__game && !window.__game.debugRecording', { timeout: 30000 });
     await mobile.waitForSelector('.mx.live', { timeout: 30000 });
-    await settled(mobile, '[data-act=pause]', true);
+    await pauseSettings(mobile, true);
     await settled(mobile, '.sheet-wrap.open [data-a=diagnostics]', true);
     // The marked image is restored as soon as the sheet opens, not only
     // after the user has discovered and prepared the JSON report.
@@ -346,21 +360,22 @@ async function assertPngIsNotBlank(page, imageSelector) {
     training.on('pageerror', e => trainingErrors.push(e.message));
     await training.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });
     await training.goto(pathToFileURL(appPage()).href + '?s=train');
-    await training.waitForFunction(() => typeof GameHost !== 'undefined' && GameHost.trainingCatalog, { timeout: 30000 });
-    const lessonId = await training.evaluate(() => GameHost.trainingCatalog.lessons.find(lesson => lesson.gesture?.kind === 'tap').id);
-    await settled(training, `.academy-menu [data-choice="${lessonId}"]`, true);
-    await settled(training, '.academy-overlay [data-act=start]', true);
+    await training.waitForFunction(() => typeof GameHost !== 'undefined' && GameHost.trainingCatalog?.length, { timeout: 30000 });
+    await settled(training, '.academy-menu [data-group=serve]', true);
+    await training.waitForSelector('[data-current-stroke=SERVE_NO_SPIN]', { visible: true });
+    await settled(training, '.academy-menu [data-act=open]', true);
+    await training.waitForFunction(() => GameHost.trainSnapshot?.cue === 'toss' && !Router.screens.train.overlay);
     await training.waitForSelector('.academy-live:not([hidden])', { visible: true, timeout: 30000 });
     const trainFrame = await (await training.$('#gamelayer iframe')).contentFrame();
     await trainFrame.waitForFunction('window.__game && window.__game.R.drawCalls > 0', { timeout: 30000 });
-    await settled(training, '.academy-tools [data-act=pause]', true);
-    const hitTargets = await training.evaluate(() => ['diagnostics', 'skip'].map(action => {
+    await settled(training, '.academy-live [data-act=pause]', true);
+    const hitTargets = await training.evaluate(() => ['settings', 'menu'].map(action => {
       const button = document.querySelector(`.academy-overlay [data-act=${action}]`), r = button.getBoundingClientRect();
       const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
       return { action, hit: hit && hit.closest('[data-act]') && hit.closest('[data-act]').dataset.act };
     }));
-    assert.deepEqual(hitTargets.map(x => x.hit), ['diagnostics', 'skip']);
-    await settled(training, '.academy-overlay [data-act=diagnostics]', true);
+    assert.deepEqual(hitTargets.map(x => x.hit), ['settings', 'menu']);
+    await settled(training, '.academy-overlay [data-act=settings]', true); await settled(training, '.settings-reports [data-a=diagnostics]', true);
     await trainFrame.waitForFunction('__game.paused === true', { timeout: 10000 });
     await settled(training, '[data-d=toggle]', true);
     await trainFrame.waitForFunction('__game.debugRecording === true', { timeout: 10000 });
@@ -369,9 +384,10 @@ async function assertPngIsNotBlank(page, imageSelector) {
     assert.equal(await trainFrame.evaluate(() => __game.paused), true, 'closing diagnostics must keep the academy pause underneath');
     await settled(training, '.academy-overlay [data-act=resume]', true);
     await trainFrame.waitForFunction('__game.paused === false', { timeout: 10000 });
-    await settled(training, '.academy-live [data-act=diag-mark]', true);
+    await settled(training, '.academy-live [data-act=pause]', true); await settled(training, '.academy-overlay [data-act=settings]', true);
+    await settled(training, '.settings-reports [data-a=mark]', true);
     await training.waitForFunction('HostDiagnostics.bookmark && HostDiagnostics.bookmark.dataUrl.length > 1000');
-    await settled(training, '.academy-live [data-act=diagnostics]', true);
+    await settled(training, '.settings-reports [data-a=diagnostics]', true);
     await training.waitForSelector('[data-d-preview]:not([hidden])');
     await assertPngIsNotBlank(training, '[data-d-image]');
     await settled(training, '[data-d=report]', true);
@@ -379,7 +395,7 @@ async function assertPngIsNotBlank(page, imageSelector) {
     const trainReport = JSON.parse(await training.evaluate(() => HostDiagnostics.reportText));
     assert.equal(trainReport.recording.enabled, true);
     assert.deepEqual(trainingErrors, []);
-    check('academy pause diagnostics and skip have separate touch targets; recording, resume, frame and report work');
+    check('academy pause settings and lesson exit have separate touch targets; recording, resume, frame and report work');
     await training.close();
 
     const desktop = await browser.newPage(), desktopErrors = [];
@@ -390,7 +406,7 @@ async function assertPngIsNotBlank(page, imageSelector) {
     const dd = await desktop.createCDPSession();
     await dd.send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: desktopDir });
     await appFrame(desktop);
-    await settled(desktop, '[data-act=pause]');
+    await pauseSettings(desktop);
     await settled(desktop, '.sheet-wrap.open [data-a=diagnostics]');
     await settled(desktop, '.sheet-wrap.open [data-d=toggle]');
     await settled(desktop, '[data-d=shot]');
@@ -412,7 +428,7 @@ async function assertPngIsNotBlank(page, imageSelector) {
     compact.on('pageerror', e => compactErrors.push(e.message));
     await compact.setViewport({ width: 360, height: 640, isMobile: true, hasTouch: true });
     await appFrame(compact);
-    await settled(compact, '[data-act=pause]', true);
+    await pauseSettings(compact, true);
     await compact.waitForSelector('.sheet-wrap.open [data-a=screenshot]', { visible: true });
     await pause(700);
     await assertVisibleInScroll(compact, '.sheet-wrap.open .sbody', '.sheet-wrap.open [data-a=screenshot]');

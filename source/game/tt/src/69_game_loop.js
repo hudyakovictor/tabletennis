@@ -94,6 +94,7 @@ function updateGameLoop(game, dtReal) {
           if (game.aiServeTimer <= 0) {
             const toss = STROKE_CONFIG.serve.toss;
             V3.set(game.ball.v, rndSym(toss.aiLateralJitter), toss.aiSpeed, rndSym(toss.aiLateralJitter));
+            game.tossApex = game.tossStartY = game.ball.p.y;
             game.ball.live = true;
             game.isServeBall = true;
             game.setState(GS.SERVE_TOSS);
@@ -105,6 +106,7 @@ function updateGameLoop(game, dtReal) {
         }
         break;
       case GS.SERVE_TOSS:
+        if (game.ball.lastHitBy === 0) game.tossApex = Math.max(game.tossApex || 0, game.ball.p.y);
         /* The opponent strikes at a HEIGHT, not at a deadline. `aiSwingAt`
          * is real seconds while the ball integrates scaled seconds, so under
          * slow-mo a fixed deadline met the ball 10-20 cm lower than intended
@@ -149,7 +151,6 @@ function updateGameLoop(game, dtReal) {
           game.setState(GS.RALLY);
         }
         if (game.server === 1 && game.ball.lastHitBy === 0) {
-          game.tossApex = Math.max(game.tossApex || 0, game.ball.p.y);
           if (game.stateSimT > STROKE_CONFIG.serve.toss.timeout) game.awardPoint(-1, 'ПОДАЧА НЕ ВЫПОЛНЕНА');
         }
         break;
@@ -212,13 +213,7 @@ function updateGameLoop(game, dtReal) {
       game.training.update(dtReal, dt);
       if (game.training.allowAi) game.ai.think(game, dt);
     }
-    else if (game.network.isInMatch) {
-      // online: the far paddle belongs to the peer, not to the AI
-      const op = game.network.opponentRacket;
-      V3.copy(game.aiPaddle.pos, op.pos);
-      V3.copy(game.aiPaddle.normal, op.normal);
-    }
-    else game.ai.think(game, dt);
+    else if (!game.network.isInMatch) game.ai.think(game, dt);
     game.updateOpponentPose(dt);
     game.tryAiHit();
     game._syncMatchHud();

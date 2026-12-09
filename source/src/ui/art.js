@@ -210,6 +210,7 @@ const Art = (() => {
     lock: '<rect x="5" y="10.5" width="14" height="10" rx="3"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5" fill="none"/>',
     gift: '<rect x="3.5" y="9" width="17" height="11.5" rx="2.5"/><path d="M3.5 13h17M12 9v11.5M12 9S10.5 4 8 4a2.2 2.2 0 0 0 0 5zM12 9s1.5-5 4-5a2.2 2.2 0 0 1 0 5z" fill="none"/>',
     gear: '<circle cx="12" cy="12" r="3.2" fill="none"/><path d="M12 2.8l1.6 2.3 2.8-.6.6 2.8 2.3 1.6-1.2 2.6 1.2 2.6-2.3 1.6-.6 2.8-2.8-.6L12 21.2l-1.6-2.3-2.8.6-.6-2.8-2.3-1.6L5.9 12 4.7 9.4 7 7.8l.6-2.8 2.8.6z"/>',
+    tune: '<path d="M3 7h9m5 0h4M3 17h3m5 0h10" fill="none"/><circle cx="14.5" cy="7" r="2.5" fill="none"/><circle cx="8.5" cy="17" r="2.5" fill="none"/>',
     users: '<circle cx="9" cy="8" r="3.4"/><path d="M2.8 20a6.4 6.4 0 0 1 12.4 0z"/><path d="M16 5a3.4 3.4 0 0 1 0 6.6M17.6 14.4c2.2.6 3.7 2.4 3.9 5.6" fill="none"/>',
     target: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.2" fill="none"/><circle cx="12" cy="12" r="1.2"/>',
     clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2" fill="none"/>',

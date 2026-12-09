@@ -59,7 +59,7 @@ function drawGameDynamic(game, shadowPass) {
     /* Spin indicator: цветной квадрат над мячом показывает тип вращения.
      * Оранжевый = топспин, голубой = бэкспин, зелёный = сайдспин, серый = без спина.
      * Помогает игроку читать вращение мяча в полёте. */
-    if (game.ball.live && game.settings.showSpinIndicator !== false) {
+    if (!shadowPass && (game.training || game.freePlay) && game.ball.live && game.settings.showSpinIndicator !== false) {
       const b = game.ball;
       const wLen = V3.len(b.w);
       if (wLen > 30) {
@@ -169,28 +169,6 @@ function drawGameFX(game) {
       });
     }
 
-    /* contact flash — один сдержанный ореол в ЗАМРОЖЕННОЙ точке контакта.
-     * Ни шлейф, ни частицы его не порождают и не гасят; цвет = принятый
-     * удар, а не вердикт и не косметика инвентаря. */
-    const flashes = game.contactFlashes || [];
-    for (let i = 0; i < flashes.length; i++) {
-      const f = flashes[i];
-      const age = clamp((game.time - f.birth) / f.life, 0, 1);
-      const a = (1 - age) * (1 - age);
-      /* Квад стартует с 1.5 диаметров мяча, а не с его собственного размера:
-       * сфера мяча пишется с depth-mask, а пульса — аддитивно поверх уже
-       * готового кадра, поэтому квад диаметра мяча ЗАЦИКЛИВАЕТСЯ силуэтом
-       * мяча целиком (замер в живом рендере: 0 изменённых пикселей в пике).
-       * 1.5 → 2.2 диаметра оставляют ядро мяча нетронутым (он по-прежнему
-       * ярчайший и самый чёткий) и дают читаемое цветное кольцо вокруг него. */
-      const sz = PH.R * (CONTACT_FLASH_W0 + age * CONTACT_FLASH_W1);
-      game.billboard(tmp.m, f.p, sz, 0);
-      R.draw(me.quad, tmp.m, {
-        color: [1, 1, 1], tex: game.scene.tex.glow, blend: 'add', doubleSided: true, unlit: 1,
-        emissive: [f.r, f.g, f.b], rough: 1, opacity: a * CONTACT_FLASH_OPACITY,
-      });
-    }
-
     /* particles */
     const P = game.particles;
     for (let i = 0; i < P.n; i++) {
@@ -205,7 +183,24 @@ function drawGameFX(game) {
       });
     }
 
-    /* Свечение вокруг мяча убрано: аддитивный ореол поверх и без того
-     * светлого мяча размывал его силуэт именно там, где надо бить.
-     * Мяч держится в кадре за счёт emissive в материале и тёмной арены. */
+    const flashes = game.contactFlashes;
+    if (!flashes?.length || game.reducedMotion) return;
+    // Only the hollow reticle bypasses depth: the blade can be in front of the contact.
+    const gl = R.gl;
+    gl.disable(gl.DEPTH_TEST);
+    for (const f of flashes) {
+      const age = (game.time - f.birth) / f.life;
+      if (age < 0 || age >= 1) continue;
+      const p = game.project(f.p, {});
+      if (!p.ok || p.x < 0 || p.x > 1 || p.y < 0 || p.y > 1) continue;
+      const metresPerPixel = 2 * p.d / (game.vh * R.proj[5]);
+      const base = clamp(PH.R * CONTACT_FLASH_W0, 22 * metresPerPixel, 34 * metresPerPixel);
+      const size = base * (1 + age * CONTACT_FLASH_W1 / CONTACT_FLASH_W0);
+      game.billboard(tmp.m, f.p, size, 0);
+      R.draw(me.quad, tmp.m, {
+        tex: S.tex.ring, blend: 'add', doubleSided: true, unlit: 1,
+        emissive: [f.r, f.g, f.b], opacity: CONTACT_FLASH_OPACITY * (1 - smoothstep(.22, 1, age)),
+      });
+    }
+    gl.enable(gl.DEPTH_TEST);
 }

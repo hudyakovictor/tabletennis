@@ -178,60 +178,80 @@ function playerGraceRange(ball, paddle, isServe = false) {
  * slipping through discrete frame samples.
  */
 function bladePlaneCapture(ballPos, ballPrev, padPos, padPrev, padNormal, isServe = false) {
-  if (!ballPos || !padPos) return { ok: false, grace: false, t: 1, lat: Infinity, dz: Infinity, point: ballPos };
+  if (!ballPos || !padPos) return { ok: false, grace: false, t: 1, lat: Infinity, dz: Infinity, minRadius: null, point: ballPos };
   const b0 = (ballPrev && Number.isFinite(ballPrev.x)) ? ballPrev : ballPos;
   const p0 = (padPrev && Number.isFinite(padPrev.x)) ? padPrev : padPos;
   const rx0 = b0.x - p0.x, ry0 = b0.y - p0.y, rz0 = b0.z - p0.z;
   const rx1 = ballPos.x - padPos.x, ry1 = ballPos.y - padPos.y, rz1 = ballPos.z - padPos.z;
   const dvx = rx1 - rx0, dvy = ry1 - ry0, dvz = rz1 - rz0;
   const d2 = dvx * dvx + dvy * dvy + dvz * dvz;
-  const tStar = d2 > 1e-8 ? clamp(-(rx0 * dvx + ry0 * dvy + rz0 * dvz) / d2, 0, 1) : 1;
-  const cx = rx0 + dvx * tStar, cy = ry0 + dvy * tStar, cz = rz0 + dvz * tStar;
-
+  const closest = d2 > 0 ? clamp(-(rx0 * dvx + ry0 * dvy + rz0 * dvz) / d2, 0, 1) : 1;
   const lim = playerCaptureLimits(isServe);
-  let faceDist = Math.abs(cz);
-  let inPlane = Math.hypot(cx, cy);
-  if (padNormal && Number.isFinite(padNormal.x)) {
-    const nLen = Math.hypot(padNormal.x, padNormal.y, padNormal.z);
-    if (nLen > 1e-5) {
-      const nx = padNormal.x / nLen, ny = padNormal.y / nLen, nz = padNormal.z / nLen;
-      const dn = cx * nx + cy * ny + cz * nz;
-      faceDist = Math.abs(dn);
-      const tx = cx - dn * nx, ty = cy - dn * ny, tz = cz - dn * nz;
-      inPlane = Math.hypot(tx, ty, tz);
+  let grade = 0, t = closest, lat, dzEff, minRadius = Infinity;
+  function sweepFrame(nx, ny, nz) {
+    const h = rx0 * nx + ry0 * ny + rz0 * nz, dh = dvx * nx + dvy * ny + dvz * nz;
+    const ux = rx0 - h * nx, uy = ry0 - h * ny, uz = rz0 - h * nz;
+    const vx = dvx - dh * nx, vy = dvy - dh * ny, vz = dvz - dh * nz;
+    const a = vx * vx + vy * vy + vz * vz;
+    const radialClosest = a > 0 ? -(ux * vx + uy * vy + uz * vz) / a : closest;
+    for (let band = 2; band >= 1 && band >= grade; band--) {
+      const radius = band === 2 ? lim.radius : lim.radius * GRACE_RULES.bandMul;
+      const depth = band === 2 ? lim.depth : lim.depth * GRACE_RULES.depthMul;
+      // The sphere already has its closest point. For a rally, clip the whole
+      // relative segment to this frame's depth slab before minimizing radius.
+      let lo = isServe ? closest : 0, hi = isServe ? closest : 1;
+      if (dh === 0) { if (Math.abs(h) > depth) continue; }
+      else {
+        const t0 = (-depth - h) / dh, t1 = (depth - h) / dh;
+        lo = Math.max(lo, Math.min(t0, t1)); hi = Math.min(hi, Math.max(t0, t1));
+        if (lo > hi) continue;
+      }
+      const u = clamp(radialClosest, lo, hi), x = ux + u * vx, y = uy + u * vy, z = uz + u * vz;
+      const r = Math.hypot(x, y, z);
+      if (band === 2) minRadius = Math.min(minRadius, r);
+      if (!(r <= radius)) continue;
+      let at = clamp(closest, lo, hi);
+      if (Math.hypot(ux + at * vx, uy + at * vy, uz + at * vz) > radius) {
+        // From the radial minimum towards 'at', solve a*s*s + 2*b*s = c
+        // for the rim. This form also handles tangency without adding a margin.
+        const dir = Math.sign(at - u), b = dir * (x * vx + y * vy + z * vz);
+        const c = (radius - r) * (radius + r);
+        at = c > 0 ? u + dir * c / (Math.sqrt(b * b + a * c) + b) : u;
+      }
+      if (band > grade || Math.abs(at - closest) < Math.abs(t - closest)) {
+        grade = band; t = at;
+        lat = Math.hypot(ux + t * vx, uy + t * vy, uz + t * vz);
+        dzEff = Math.abs(h + t * dh);
+      }
+      break;
     }
   }
+  sweepFrame(0, 0, 1);
+  const nLen = padNormal && Math.hypot(padNormal.x, padNormal.y, padNormal.z);
+  if (nLen > 1e-5 && Number.isFinite(nLen) && (padNormal.x || padNormal.y)) {
+    sweepFrame(padNormal.x / nLen, padNormal.y / nLen, padNormal.z / nLen);
+  }
+  const cx = rx0 + dvx * t, cy = ry0 + dvy * t, cz = rz0 + dvz * t;
   const d3 = Math.hypot(cx, cy, cz);
-  const worldLat = Math.hypot(cx, cy), worldDepth = Math.abs(cz);
-  const worldOK = worldLat <= lim.radius && worldDepth <= lim.depth;
-  const planeOK = inPlane <= lim.radius && faceDist <= lim.depth;
-  const worldGrace = worldLat <= lim.radius * GRACE_RULES.bandMul && worldDepth <= lim.depth * GRACE_RULES.depthMul;
-  const planeGrace = inPlane <= lim.radius * GRACE_RULES.bandMul && faceDist <= lim.depth * GRACE_RULES.depthMul;
-  // Lateral distance and depth must belong to the same capture frame.
-  const usePlane = !worldOK && (planeOK || !worldGrace && planeGrace);
-  const lat = usePlane ? inPlane : worldLat;
-  const dzEff = usePlane ? faceDist : worldDepth;
-  const ok = isServe ? d3 <= lim.radius : worldOK || planeOK;
-  const grace = !ok && (isServe
-    ? d3 <= lim.radius * GRACE_RULES.serveBandMul
-    : worldGrace || planeGrace);
+  const ok = isServe ? d3 <= lim.radius : grade === 2;
   return {
     ok,
-    grace,
-    t: tStar,
-    lat,
+    grace: !ok && (isServe ? d3 <= lim.radius * GRACE_RULES.serveBandMul : grade === 1),
+    t,
+    lat: grade ? lat : Math.hypot(cx, cy),
     dz: cz,
-    dzEff,
+    dzEff: grade ? dzEff : Math.abs(cz),
     d3,
+    minRadius: isServe ? d3 : Number.isFinite(minRadius) ? minRadius : null,
     point: {
-      x: lerp(b0.x, ballPos.x, tStar),
-      y: lerp(b0.y, ballPos.y, tStar),
-      z: lerp(b0.z, ballPos.z, tStar),
+      x: lerp(b0.x, ballPos.x, t),
+      y: lerp(b0.y, ballPos.y, t),
+      z: lerp(b0.z, ballPos.z, t),
     },
     padPoint: {
-      x: lerp(p0.x, padPos.x, tStar),
-      y: lerp(p0.y, padPos.y, tStar),
-      z: lerp(p0.z, padPos.z, tStar),
+      x: lerp(p0.x, padPos.x, t),
+      y: lerp(p0.y, padPos.y, t),
+      z: lerp(p0.z, padPos.z, t),
     },
   };
 }
@@ -260,7 +280,7 @@ function ballCaptureTarget(paddle, ball, serving = false) {
     inside: playerInCaptureRange(ball, paddle.pos, serving), serving };
 }
 
-function measureCaptureAllowance(paddle, p0, p1, serving, endpointEligible) {
+function measureCaptureAllowance(paddle, p0, p1, serving, endpointEligible, swept = null) {
   const p = paddle.pos, n = paddle.normal, previous = paddle.prevPos;
   if (!p || !n || !previous || !p0 || !p1 ||
       ![p.x, p.y, p.z, n.x, n.y, n.z, previous.x, previous.y, previous.z, p0.x, p0.y, p0.z, p1.x, p1.y, p1.z].every(Number.isFinite)) return null;
@@ -278,10 +298,13 @@ function measureCaptureAllowance(paddle, p0, p1, serving, endpointEligible) {
     const dn = ex * n.x + ey * n.y + ez * n.z;
     ccdRadius = Math.hypot(ex - n.x * dn, ey - n.y * dn, ez - n.z * dn);
   }
-  const candidates = [endpointRadius, ccdRadius].filter(Number.isFinite);
+  // Only the post-bounce rally gate checks the swept capture envelope. Its
+  // radius is not the radius at the one-sided physical face crossing above.
+  const sweptRadius = !serving && endpointEligible && Number.isFinite(swept?.minRadius) ? swept.minRadius : null;
+  const candidates = [endpointRadius, ccdRadius, sweptRadius].filter(Number.isFinite);
   return { serving: !!serving, radius: limits.radius, depthLimit: limits.depth,
     lateral, depthGap: Math.abs(dz), distance, endpointEligible: !!endpointEligible,
-    endpointRadius, ccdRadius, requiredRadius: candidates.length ? Math.min(...candidates) : null,
+    endpointRadius, ccdRadius, sweptRadius, requiredRadius: candidates.length ? Math.min(...candidates) : null,
     score: serving ? distance / limits.radius : Math.max(lateral / limits.radius, Math.abs(dz) / limits.depth) };
 }
 

@@ -13,7 +13,7 @@ Router.def('pass', {
         ${claimed ? `<span class="pcc">${Art.icon('check', { c: '#fff', sw: 3 })}</span>` : ''}${locked ? `<span class="pcl">${Art.icon('lock', { c: '#FFE28A' })}</span>` : ''}</button>`;
     };
     const pass = globalThis.TTSeason.currentPass();
-    return `${UI.hud()}<div class="scroll" id="passScroll" data-pass-season="${curS.n}">
+    return `${UI.hud({ title: 'desk.pass', wallet: true })}<div class="scroll" id="passScroll" data-pass-season="${curS.n}">
       <div class="pass-hero rise" style="--d:0">
         <i class="ph-ill" style="background-image:url('${ILL.pass_hero}')"></i><i class="ph-shade"></i>
         <span class="chip violet">${Art.icon('clock', { c: '#D9C6FF' })} <span data-pass-left>${over ? t('season.over') : t('pass.left', { left: globalThis.TTSeason.seasonLeftText() })}</span></span>

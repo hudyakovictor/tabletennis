@@ -7,7 +7,7 @@ const lib = load(['10_math.js', '12_match_rules.js', '30_physics.js', '38_paddle
   '40_swipe.js', '42_shot_diagnostics.js', '56_rig.js', '57_camera.js', '84_racket.js', '70_game.js'],
   ['Game', 'SwipeTracker', 'PaddleStrokeMotion', 'isRealStroke', 'tapStrokeMetrics', 'ShotJournal', 'V3', 'PH', 'GS',
     'STROKES', 'SERVE_STROKE_ALIAS', 'STROKE_CONFIG', 'bladePlaneCapture', 'deriveStroke', 'describeStrokeEffort',
-    'rigViewProj', 'integrateBall', 'predict', 'solveStrikeCorridor', 'PADDLE_LIMITS', 'PADDLE_STANCE_Z', 'Equipment', 'M4', 'Q'],
+    'rigViewProj', 'cameraRigFor', 'parkServeBall', 'integrateBall', 'predict', 'solveStrikeCorridor', 'PADDLE_LIMITS', 'PADDLE_STANCE_Z', 'Equipment', 'M4', 'Q'],
   { window: { addEventListener(type, handler) { windowHandlers.set(type, handler); } }, document: { addEventListener() {},
     body: { style: {}, classList: { toggle() {} } }, documentElement: { style: {} } } });
 
@@ -528,33 +528,42 @@ test('a released single-motion serve swipe survives until the toss falls; a toss
   }
 });
 
+function readyMouseServe(scale) {
+  const f = inputGame('mouse', scale), { g } = f, { V3, PH, GS } = lib;
+  g.state = GS.SERVE_READY; g.isServeBall = true; g.ball.live = false; g.ball.lastHitBy = 0; g.ball.q = lib.Q.new();
+  g.resetPaddle(true); lib.parkServeBall(g.ball.p, g.player, g.settings.hand); V3.zero(g.ball.v);
+  g._liveRig = lib.cameraRigFor('BROADCAST', g.ball, g.R.aspect());
+  g.R.viewProj = lib.rigViewProj(g._liveRig, g.R.aspect());
+  const start = g.project(g.ball.p, {});
+  assert.ok(start.ok && start.x > 0 && start.x < 1 && start.y > 0 && start.y < 1);
+  const step = (scale) => {
+    const dt = PH.SIM_DT; g.timeScale = scale; g.time += dt / scale; g.strokeTime += dt;
+    g.tossApex = Math.max(g.tossApex, g.ball.p.y);
+    g.updatePlayerPaddle(dt / scale, dt); g.stepPhysics(dt);
+  };
+  return { ...f, start, step };
+}
+
 test('one stationary mouse hold serves once on the falling toss at any slowmo scale', () => {
   for (const [initialScale, nextScale] of [[1, 1], [.3, .3], [1, .3], [.3, 1]]) {
-    const { g, send } = inputGame('mouse', initialScale), { V3, PH, GS } = lib;
-    g.state = GS.SERVE_READY; g.isServeBall = true; g.ball.live = false; g.ball.lastHitBy = 0;
-    V3.set(g.player.pos, 0, PH.TABLE_Y + .28, 1.78);
-    V3.set(g.ball.p, 0, PH.TABLE_Y + .14, 1.74); V3.zero(g.ball.v);
-    send('pointerdown');
+    const { g, send, start, step } = readyMouseServe(initialScale), { V3, PH } = lib;
+    send('pointerdown', start);
     const gestureId = g.swipe.gestureId;
-    for (let simT = 0; simT < .7 && g.ball.lastHitBy === 0; simT += PH.SIM_DT) {
-      const scale = simT < .1 ? initialScale : nextScale;
-      g.timeScale = scale; g.time += PH.SIM_DT / scale; g.strokeTime += PH.SIM_DT;
-      const before = V3.clone(g.ball.p);
-      lib.integrateBall(g.ball.p, g.ball.v, g.ball.w, PH.SIM_DT);
-      g.tossApex = Math.max(g.tossApex, g.ball.p.y);
-      const rising = g.ball.v.y >= 0;
-      g.tryPlayerHit(before);
-      if (rising) assert.equal(g.stats.shots, 0, 'hold cannot serve the rising toss');
-    }
+    for (let simT = 0; simT < .65 && g.ball.lastHitBy === 0; simT += PH.SIM_DT) step(simT < .1 ? initialScale : nextScale);
     const label = `${initialScale}->${nextScale}`;
     assert.equal(g.stats.shots, 1, `${label}: a single stationary hold did not serve`);
     assert.equal(g.ball.lastHitBy, 1, label);
     assert.equal(g.shotJournal.latest.strokeId, 'SERVE_NO_SPIN', label);
+    const { v, capture } = g.shotJournal.latest.contact.incoming;
+    assert.ok(v.y < 0 && capture.distance <= lib.STROKE_CONFIG.serve.mouseHoldRadius, label);
+    const flight = lib.predict(g.ball.p, g.ball.v, g.ball.w, { dt: PH.SIM_DT, maxT: 2.2, stopAfterBounces: 2, out: {} });
+    assert.ok(!flight.hitNet && flight.landed?.z > 0 && flight.b2?.z < 0, label);
     assert.equal(g.swipe.consumedGestureId, gestureId, 'the held press must be consumed');
-    g.ball.lastHitBy = -1; g.rallyBounces = [1]; g.pointerDown = true;
+    g.ball.lastHitBy = -1; g.isServeBall = false; g.rallyBounces = [1]; g.pointerDown = true;
     V3.copy(g.ball.p, g.player.pos); V3.set(g.ball.v, 0, 0, 6);
     g.tryPlayerHit(V3.clone(g.ball.p));
     assert.equal(g.ball.lastHitBy, -1, 'keeping the same mouse button down cannot return the next ball');
+    send('pointerup', start); assert.equal(g.stats.shots, 1, 'releasing the spent hold cannot hit again');
   }
 });
 
@@ -576,22 +585,38 @@ test('a falling mouse hold has a brief swipe window but needs no release to serv
 });
 
 test('a short toss click or cancelled mouse hold cannot later serve itself', () => {
-  for (const scale of [1, .3]) for (const ending of ['pointerup', 'pointercancel', 'lostpointercapture']) {
-    const { g, send } = inputGame('mouse', scale), { V3, PH, GS } = lib;
-    g.state = GS.SERVE_READY; g.isServeBall = true; g.ball.live = false; g.ball.lastHitBy = 0;
-    V3.set(g.player.pos, 0, PH.TABLE_Y + .28, 1.78);
-    V3.set(g.ball.p, 0, PH.TABLE_Y + .14, 1.74); V3.zero(g.ball.v);
-    send('pointerdown');
-    g.time += .02; g.strokeTime += .02 * scale;
-    send(ending, g.project(g.ball.p, {}), 1020);
-    for (let simT = 0; simT < .6; simT += PH.SIM_DT) {
-      g.time += PH.SIM_DT / scale; g.strokeTime += PH.SIM_DT;
-      const before = V3.clone(g.ball.p);
-      lib.integrateBall(g.ball.p, g.ball.v, g.ball.w, PH.SIM_DT);
-      g.tossApex = Math.max(g.tossApex, g.ball.p.y);
-      g.tryPlayerHit(before);
-    }
+  for (const scale of [1, .3]) for (const ending of ['pointerup', 'late release', 'pointercancel', 'lostpointercapture', 'window cancel', 'second pointer']) {
+    const { g, send, sendWindow, start, step } = readyMouseServe(scale);
+    const launchT = g.strokeTime;
+    send('pointerdown', start);
+    if (ending === 'pointerup') { while (g.strokeTime - launchT < .02 * scale) step(scale); }
+    else { while (g.ball.v.y >= 0 && !g.stats.shots) step(scale); } // armed, but still in its backswing
+    assert.equal(g.stats.shots, 0);
+    if (ending === 'window cancel') sendWindow('pointercancel', start);
+    else if (ending === 'second pointer') send('pointerdown', start, g.time * 1000, { pointerId: 2, pointerType: 'touch' });
+    else send(ending === 'late release' ? 'pointerup' : ending, start);
+    assert.equal(g.swipe.active, false);
+    while (g.strokeTime - launchT < .6 && !g.stats.shots) step(scale);
     assert.equal(g.stats.shots, 0, `${scale}/${ending}: abandoned press served automatically`);
+  }
+});
+
+test('a stationary serve needs the original start zone and the physical blade on this substep', () => {
+  for (const mode of ['center', 'rim', 'outside']) {
+    const { g, send, start, width, height } = readyMouseServe(1), { V3 } = lib;
+    const inside = mode !== 'outside';
+    send('pointerdown', { x: start.x + (mode === 'rim' ? 100 : 0) / width,
+      y: start.y - (mode === 'rim' ? 60 : inside ? 0 : 149) / height });
+    assert.equal(g.swipe.pressZone.reason, inside ? 'SERVE_TOSS_LOW' : 'OUTSIDE_ZONE');
+    assert.equal(!!g.swipe.pressZone.pendingServeDrop, mode !== 'rim');
+    g.time += .31; g.strokeTime += .31; g.tossApex = g.tossStartY + .3;
+    g.ball.p.y = g.tossStartY + .19; V3.set(g.ball.v, 0, -1, 0);
+    V3.copy(g.player.pos, g.ball.p); // end of the render frame, not the pose meeting the ball
+    const p = V3.clone(g.ball.p); g._subPad = { pos: p, prevPos: p, normal: g.player.normal };
+    p.x += lib.STROKE_CONFIG.serve.mouseHoldRadius + .001;
+    g.tryPlayerHit(V3.clone(g.ball.p)); assert.equal(g.stats.shots, 0);
+    p.x -= .002;
+    g.tryPlayerHit(V3.clone(g.ball.p)); assert.equal(g.stats.shots, +inside, mode);
   }
 });
 
@@ -929,6 +954,56 @@ test('the shot journal follows the same scaled expiry as collision detection', (
   assert.equal(entry.outcome, 'pending');
   journal.expire(10.9, 5.26);
   assert.equal(entry.outcome, 'no_contact');
+});
+
+test('the rendered handle leans towards the reach and the hitting face matches the wrist for either grip and rubber', () => {
+  const { V3, M4 } = lib;
+  for (const grip of ['shakehand', 'penhold']) for (const hand of ['left', 'right']) for (const face of [1, -1]) {
+    const { g } = inputGame('mouse'); Object.assign(g.settings, { grip, hand }); g._playerFace = face; g.resetPaddle(true);
+    g._liveRig.eye = V3.new(0, 2.1, 4.3); g.R.viewProj = lib.rigViewProj(g._liveRig, g.R.aspect());
+    for (const x of [-.65, .65]) {
+      g.pointer = g.project(V3.new(x, 1.08, lib.PADDLE_STANCE_Z), {});
+      for (let i = 0; i < 90; i++) g.updatePlayerPaddle(1 / 60);
+      const p = g.player, matrix = M4.compose(M4.create(), p.pos, p.q, V3.new(1, 1, 1));
+      const handle = M4.transformDir(V3.new(), matrix, V3.new(0, -.125, 0));
+      assert.equal(Math.sign(handle.x), Math.sign(x), `${grip}/${hand}/${face} handle towards ${x}`);
+      assert.equal(Math.sign(handle.y), grip === 'penhold' ? 1 : -1);
+      assert.equal(Math.sign(p.normal.x), Math.sign(x), `face at ${x}: ${JSON.stringify({pos:p.pos, yaw:p.yaw, pointer:g.pointer})}`);
+      assert.ok(V3.dist(M4.transformDir(V3.new(), matrix, V3.new(0, 0, face)), p.normal) < 1e-6);
+      assert.equal(p.poseReady, true);
+    }
+  }
+});
+
+test('an accepted live contact has one follow-through; reduced motion keeps the contact and omits extra travel', () => {
+  const { V3 } = lib;
+  for (const reduced of [false, true]) {
+    const { g } = inputGame('mouse'); g.reducedMotion = reduced; g.settings.followThrough = true;
+    V3.copy(g.player.pos, g.ball.p); V3.copy(g.player.prevPos, g.ball.p);
+    g.pointer = { x: .4, y: .6 }; g.swipe.down(.4,.6,.9); g.swipe.up(.4,.6,1);
+    g.tryPlayerHit(V3.clone(g.ball.p), lib.tapStrokeMetrics(g.swipe.lastReleased,.4,.6), g.player);
+    assert.equal(g.stats.shots, 1); const start = V3.clone(g.player.pos), outgoing = V3.clone(g.ball.v), stages = new Set();
+    for (let i = 0; i < 60; i++) { g.updatePlayerPaddle(1/120); stages.add(g.player.motionStage); }
+    const travel = V3.dist(start, g.player.pos);
+    assert.ok(stages.has('contact') && stages.has('recover'));
+    assert.equal(stages.has('follow'), !reduced);
+    assert.ok(reduced ? travel < 1e-6 : travel > .01 && travel <= .111, `${reduced}: ${travel}`);
+    assert.equal(g.stats.shots, 1); assert.equal(V3.dist(g.ball.v, outgoing), 0);
+  }
+});
+
+test('the far serve winds up on ascent and meets the falling ball without moving the AI or inventing a hit', () => {
+  const { g } = inputGame(), { V3, PH, Q } = lib;
+  g.state = lib.GS.SERVE_TOSS; g.server = -1; g.ball.lastHitBy = 0;
+  const origin = V3.new(.2, PH.TABLE_Y + .25, -1.6);
+  g.ai = { pos: V3.clone(origin), faceNormal: V3.new(0,-.2,1), roll:.28, forehand: true };
+  g.aiPaddle = { pos:V3.clone(origin), normal:V3.new(), q:Q.new() }; g.tossStartY = PH.TABLE_Y + .14;
+  g.tossApex = PH.TABLE_Y + .59; V3.set(g.ball.p, .2,g.tossApex,-1.55); g.ball.v.y = 0;
+  g.updateOpponentPose(1/60); const peak = V3.clone(g.aiPaddle.pos);
+  g.ball.p.y = PH.TABLE_Y + .36; g.ball.v.y = -2; g.updateOpponentPose(1/60);
+  assert.ok(peak.z < origin.z - .3 && g.aiPaddle.pos.z > peak.z + .3);
+  assert.ok(V3.dist(g.ball.p, g.aiPaddle.pos) < .05);
+  assert.equal(V3.dist(origin, g.ai.pos), 0); assert.equal(g.ball.lastHitBy, 0);
 });
 
 test('holding a press prepares the racket only during the player serve', () => {

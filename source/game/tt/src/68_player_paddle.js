@@ -20,7 +20,7 @@ function resetPlayerPaddleState(game, hard) {
 
   game.pointerDown = false;
   game.padYaw = 0;
-  game.padRoll = (game.settings.hand === 'left' ? -1 : 1)
+  game.padRoll = (game.settings.hand === 'left' ? 1 : -1)
     * (game.settings.grip === 'penhold' ? Math.PI - 0.052 : 0.28) * game.playerActiveFace;
   game.padPitch = -(game.settings.grip === 'penhold' ? 5 : 15) * Math.PI / 180;
 
@@ -33,6 +33,7 @@ function resetPlayerPaddleState(game, hard) {
   pad.motionStage = 'ready';
   game.liveStroke = null;
   game._prep = 0;
+  game._serveOrigin = null;
   game._settlePaddleFace = false;
   game.mouseTrail = [];
   pad.yaw = 0;
@@ -92,6 +93,19 @@ function updatePlayerPaddleState(game, dt, strokeDt = dt) {
     game.pointer = pt;
   }
 
+  const ball = game.ball, ownServe = game.server === 1 && (game.state === GS.SERVE_READY || game.state === GS.SERVE_TOSS);
+  const toss = ownServe && game.state === GS.SERVE_TOSS && ball.live && ball.lastHitBy === 0;
+  const motion = game.paddleMotion;
+  let hold = game._paddleHold;
+  if (hold && (toss || hold.x !== pt.x || hold.y !== pt.y || hold.gestureId !== game.swipe?.gestureId)) {
+    hold = game._paddleHold = null;
+    motion?.reset();
+  }
+  if (hold && !game._settlePaddleFace && !(ownServe && game.pointerDown) && (!motion?.active || !ball.live)) {
+    motion?.reset(); game._prep = 0; pad.swing = 0; V3.zero(pad.vel);
+    return;
+  }
+
   const calSpeedK = (game._cal && Number.isFinite(game._cal.padSpeed))
     ? lerp(0.84, 1.20, clamp(game._cal.padSpeed, 0, 1)) : 1;
   const sens = clamp((Number.isFinite(MATCH_RULES.sensitivity) ? MATCH_RULES.sensitivity : 1) * calSpeedK, 0.55, 2.0);
@@ -121,6 +135,25 @@ function updatePlayerPaddleState(game, dt, strokeDt = dt) {
     }
   );
 
+  let load = 0, forward = 0;
+  if (toss) {
+    const w = STROKE_CONFIG.serve.windup, start = game._serveOrigin || (game._serveOrigin = V3.clone(pad.pos));
+    const releaseY = game.tossStartY ?? PH.TABLE_Y + STROKE_CONFIG.serve.toss.height;
+    // A held toss meets the ball halfway down, not after the bat has chased it
+    // to table height. Finishing this motion grants no contact after a release.
+    if (start.holdMeetY === undefined && ball.v.y < 0 && game.swipe?.pressZone?.singleGestureToss && game.ownsServeHold())
+      start.holdMeetY = (releaseY + game.tossApex) / 2;
+    const phase = serveStrokePhase(ball, releaseY, game.tossApex, start.holdMeetY ?? PH.TABLE_Y + w.contactY);
+    forward = Math.max(0, phase - 1); load = 1 - Math.abs(1 - phase);
+    const amount = game.reducedMotion ? .4 : 1;
+    const handSide = (game.settings.hand === 'left' ? -1 : 1) * (paddleForehand(start.x, game.settings.hand) ? 1 : -1);
+    const aim = forward + load * (1 - w.k);
+    t.tx = lerp(start.x, lerp(t.tx, ball.p.x, w.trackK), aim) + handSide * w.lateral * load * amount;
+    t.ty = lerp(start.y, lerp(t.ty, ball.p.y - STROKE_CONFIG.serve.tracking.underBall, w.trackK), forward) - w.yDrop * load * amount;
+    t.tz = lerp(start.z, ball.p.z + w.contactZ, forward) + w.amplitude * load * amount;
+  }
+  game._prep = toss ? load : ownServe ? expSmooth(game._prep || 0, game.pointerDown ? 1 : 0, 12, strokeDt) : 0;
+
   const lim = paddleLimitsFor(t.tz);
   const tx = clamp(clamp(t.tx, -REACH_SHELL.xHard, REACH_SHELL.xHard), -lim.x, lim.x);
   const ty = clamp(t.ty, PH.TABLE_Y + lim.yLo, PH.TABLE_Y + lim.yHi);
@@ -138,63 +171,57 @@ function updatePlayerPaddleState(game, dt, strokeDt = dt) {
   // Desktop (mouse/pen): instant follow — no speed cap, no smoothing lag.
   // Touch: keep calibrated smoothing so the finger doesn't jitter the blade.
   const instant = game.pointerFine;
-  const maxSpd = instant ? 200 : cfg.maxSpeed;
-  stepPaddlePosition(pad.pos, destination, calRate, dt, maxSpd);
+  const maxSpd = motion?.active ? cfg.recoveryMaxSpeed : instant ? 200 : cfg.trackingMaxSpeed;
+  if (hold) V3.copy(pad.pos, hold.pos);
+  else stepPaddlePosition(pad.pos, destination, toss ? 40 : calRate, toss ? strokeDt : dt, maxSpd);
   // Proper velocity (displacement per second) computed BEFORE pose logic,
   // so playerWristPose sees real m/s, not raw frame displacement.
   V3.sub(pad.vel, pad.pos, pad.prevPos);
-  V3.mul(pad.vel, pad.vel, 1 / Math.max(dt, 1e-4));
+  V3.mul(pad.vel, pad.vel, hold ? 0 : 1 / Math.max(dt, 1e-4));
 
   pad.forehand = paddleForehand(pad.pos.x, game.settings.hand, pad.forehand);
   const wrist = playerWristPose(pad.pos, pad.vel, game.settings.hand, {
     grip: game.settings.grip,
     forehand: pad.forehand,
     activeFace: game.playerActiveFace,
+    serving: ownServe, preparation: game._prep,
     reachTilt: game._reachTilt || 0
   });
 
-  if (game.state === GS.SERVE_READY || game.state === GS.SERVE_TOSS) {
-    // На подаче держим ракетку ровно, без случайных разворотов торцом
-    const servePitch = -(game.settings.grip === 'penhold' ? 5 : 15) * Math.PI / 180;
-    game.padYaw = instant ? 0 : expSmooth(game.padYaw, 0, 16, dt);
-    game.padPitch = instant ? servePitch : expSmooth(game.padPitch, servePitch, 16, dt);
-    game.padRoll = expSmooth(game.padRoll, wrist.roll, 16, dt);
+  // Wrist roll is authored as seen by the player. The near rubber's local
+  // rotation axis points away from the viewer and reverses on the other face.
+  wrist.roll *= -game.playerActiveFace;
+  const stroke = motion?.sample(strokeDt, wrist);
+  if (stroke) {
+    game.padYaw = stroke.yaw; game.padPitch = stroke.pitch; game.padRoll = stroke.roll;
   } else {
-    // Углы лица Following позиции синхронно — без задержки expSmooth.
-    // Ракетка поворачивается туда, куда ведёт курсор, без лага.
-    game.padYaw = instant ? wrist.yaw : expSmooth(game.padYaw, wrist.yaw, cfg.poseSmooth, dt);
-    game.padPitch = instant ? wrist.pitch : expSmooth(game.padPitch, wrist.pitch, cfg.poseSmooth, dt);
-    game.padRoll = expSmooth(game.padRoll, wrist.roll, cfg.poseSmooth, dt);
+    const clock = toss ? strokeDt : dt;
+    const wristRate = 1 / cfg.contact.readyBlendTime;
+    game.padYaw = instant && !toss ? wrist.yaw : stepPaddleAngle(game.padYaw, wrist.yaw, wristRate, clock);
+    game.padPitch = instant && !toss ? wrist.pitch : stepPaddleAngle(game.padPitch, wrist.pitch, wristRate, clock);
+    game.padRoll = stepPaddleAngle(game.padRoll, wrist.roll, wristRate, clock, 12, true);
+  }
+  if (hold?.travel) {
+    const p = motion.profile;
+    const progress = stroke ? smoothstep(p.hold, p.hold + p.followTime, motion.elapsed) : 1;
+    V3.addScaled(pad.pos, hold.pos, hold.travel, progress);
   }
 
   pad.yaw = game.padYaw;
   pad.pitch = game.padPitch;
   pad.roll = game.padRoll;
+  if (game._settlePaddleFace && Math.abs(wrapPaddleAngle(wrist.roll - pad.roll)) < .005 &&
+      Math.abs(wrist.pitch - pad.pitch) < .005 && Math.abs(wrist.yaw - pad.yaw) < .005) game._settlePaddleFace = false;
   pad.activeFace = game.playerActiveFace;
-  pad.swing = expSmooth(pad.swing || 0, clamp(V3.len(pad.vel) / 8, 0, 1), 16, dt);
-
-  V3.set(
-    pad.normal,
-    Math.sin(pad.yaw) * Math.cos(pad.pitch),
-    Math.sin(pad.pitch),
-    -Math.cos(pad.yaw) * Math.cos(pad.pitch)
-  );
-  V3.norm(pad.normal, pad.normal);
+  pad.motionStage = stroke?.stage || (toss && forward > 0 ? 'forward' : game._prep > .01 ? 'prepare' : 'ready');
+  faceFromWrist(pad.normal, pad.yaw, pad.pitch, 1);
   paddlePoseQuaternion(V3.mul(V3.new(), pad.normal, pad.activeFace), pad.roll, pad.q || (pad.q = Q.new()));
   enforcePaddleTableClearance(pad.pos, pad.normal, pad.roll, 0.006, PH.TABLE_Y, PH.T_HALF_WID, PH.T_HALF_LEN, pad.q);
 
   if (!Number.isFinite(pad.pos.x) || !Number.isFinite(pad.pos.y) || !Number.isFinite(pad.pos.z)) {
     V3.set(pad.pos, PADDLE_HOME.x, PADDLE_HOME.y, PADDLE_HOME.z);
   }
-  if (!Number.isFinite(pad.normal.x) || !Number.isFinite(pad.normal.y) || !Number.isFinite(pad.normal.z)) {
-    V3.set(pad.normal, 0, -0.25, -0.96);
-  }
-  if (!Number.isFinite(pad.roll)) pad.roll = game.padRoll = 0.28;
-  if (!Number.isFinite(pad.swing)) pad.swing = 0;
-  if (!pad.q || !Number.isFinite(pad.q[0]) || !Number.isFinite(pad.q[1]) || !Number.isFinite(pad.q[2]) || !Number.isFinite(pad.q[3])) {
-    pad.q = pad.q || Q.new();
-    pad.q[0] = 0; pad.q[1] = 0; pad.q[2] = 0; pad.q[3] = 1;
-  }
-
-  pad.poseReady = false;
+  V3.mul(pad.vel, V3.sub(pad.vel, pad.pos, pad.prevPos), 1 / Math.max(dt, 1e-4));
+  pad.swing = stroke?.stage === 'contact' ? 1 : expSmooth(pad.swing || 0, clamp(V3.len(pad.vel) / 8, 0, 1), 16, dt);
+  pad.poseReady = true;
 }

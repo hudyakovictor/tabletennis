@@ -9,8 +9,6 @@ Router.def('match', {
         <button class="ib m-pause" data-act="pause" aria-label="${t('match.pause')}" title="${t('match.pause')}">${Art.icon('pause', { c: 'currentColor', fill: 'none', sw: 2.6 })}</button>
         <button class="ib m-slowmo" data-act="slowmo" aria-label="${t('match.slowmo')}" title="${t('match.slowmo')}" aria-pressed="false" hidden>${Art.icon('clock', { c: 'currentColor', fill: 'none', sw: 2 })}<span>${t('match.slowmo')}</span></button>
       </div>
-      <button class="ib m-diag-shot pe" data-act="diag-mark" ${GameHost.debug ? '' : 'hidden'} aria-label="${t('debug.mark')}"><span aria-hidden="true">●</span> ${t('debug.mark')}</button>
-      ${devBtn()}
     </div>`;
   },
   mount(el) {
@@ -26,7 +24,6 @@ Router.def('match', {
     GameHost.ensure(); GameHost.show(true); GameHost.send('quiet', { on: true }); GameHost.send('mute', { on: !S.sfx });
     this.off = GameHost.on((m) => this.onMsg(m));
     el.querySelector('[data-act=pause]').addEventListener('click', () => this.pause());
-    el.querySelector('[data-act=diag-mark]')?.addEventListener('click', diagnosticMarkFrame);
     /* The engine confirms the effective inspector state and mode restrictions. */
     const smBtn = el.querySelector('[data-act=slowmo]');
     smBtn.addEventListener('click', () => {
@@ -34,7 +31,6 @@ Router.def('match', {
       smBtn.disabled = true;
       GameHost.send('slowmo', { on: !GameHost.inspector.effective }); haptic('select'); Sfx.soft();
     });
-    const dv = el.querySelector('[data-act=dev]'); if (dv) dv.addEventListener('click', () => devZoneSheet());
     this.syncSlowmo();
     this.intro();
   },
@@ -126,17 +122,13 @@ Router.def('match', {
       <button class="break-primary" data-a="resume">${Art.icon('play')}${t('common.resume')}</button>
       <button data-a="settings">${Art.icon('gear')}${t('nav.settings')}</button>
       ${free ? `<button data-a="train">${Art.icon('target')}${t('match.training')}</button>` : ''}
-      <button data-a="notifications">${Art.icon('bell')}${t('notices.title')}</button>
-      <details><summary>${t('debug.title')}</summary><button data-a="screenshot">${t('debug.screenshot')}</button><button data-a="diagnostics">${t('debug.title')}</button></details>
       <button class="break-quit" data-a="quit">${free ? t('match.exitFree') : t('match.surrender')}</button></div>`, {
+      cls: 'break-sheet',
       onOpen: (w) => w.addEventListener('click', (e) => {
         const a = e.target.closest('[data-a]'); if (!a) return;
         if (a.dataset.a === 'resume') Sheet.close();
         if (a.dataset.a === 'settings') openSettings();
-        if (a.dataset.a === 'notifications') UI.openNotifications({ readOnly: true });
-        if (a.dataset.a === 'screenshot') diagnosticsSheet({ focusScreenshot: true });
-        if (a.dataset.a === 'diagnostics') diagnosticsSheet();
-        if (a.dataset.a === 'train') { this.st.over = true; Sheet.close(true); Router.go('train', { data: { then: 'hub' } }); }
+        if (a.dataset.a === 'train') { this.st.over = true; Sheet.close(true); Router.go('train', { data: { strokeId: S.training?.lastLesson } }); }
         if (a.dataset.a === 'quit') {
           if (free) { Sheet.close(true); this.exitFree(); }
           else confirmSheet(t('match.confirmQuit'), t('match.quitCost'), t('match.surrender'), () => this.finish({ won: false, quit: true, score: [this.st.p, this.st.o] }));

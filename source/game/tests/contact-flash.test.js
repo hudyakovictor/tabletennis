@@ -6,9 +6,7 @@
  * вспышка в незамедленном времени матча, а не в strokeTime/частицах/шлейфе. */
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
-const { load } = require('./helpers.cjs');
+const { load, appFrame } = require('./helpers.cjs');
 
 const lib = load(['10_math.js', '12_match_rules.js', '30_physics.js', '38_paddle_motion.js',
   '40_swipe.js', '42_shot_diagnostics.js', '56_rig.js', '57_camera.js', '70_game.js'],
@@ -98,6 +96,8 @@ test('one pulse per accepted contact, both sides keep theirs, at most two alive'
 test('the pulse is frozen at the contact point and dies in un-slowed match time', () => {
   const g = stub();
   const contact = V3.new(0.12, 0.93, 0.55);
+  for (const p of [null, { x: NaN, y: 0, z: 0 }]) g._recordContactFlash(1, 'LOOP', p, g.time);
+  assert.equal(g.contactFlashes.length, 0, 'a missing contact point cannot fall back to the moving ball');
   g._recordContactFlash(1, 'LOOP', contact, g.time);
   const f = g.contactFlashes[0];
   assert.notEqual(f.p, contact, 'the position is cloned, not aliased');
@@ -109,17 +109,14 @@ test('the pulse is frozen at the contact point and dies in un-slowed match time'
   assert.equal(g.contactFlashes.length, 1, 'still fading just before the end');
   g.ageContactFlashes(f.birth + 0.12);
   assert.equal(g.contactFlashes.length, 0, 'expired at 120 ms of Game.time');
-  /* the clock that ages the pulse is the match clock, never the scaled one */
-  const src = fs.readFileSync(path.resolve(__dirname, '../tt/src/70_game.js'), 'utf8');
-  assert.match(src, /this\.ageContactFlashes\(this\.time\)/, 'the purge runs on Game.time');
-  assert.doesNotMatch(src, /ageContactFlashes\(this\.strokeTime/, 'slow motion must not stretch the pulse');
 });
 
 test('paused, sleeping, reduced-motion, preview and menu states neither spawn nor freeze a pulse', () => {
   const gated = [
     ['paused', { paused: true }], ['sleeping', { _ttSleeping: true }],
     ['reduced motion', { reducedMotion: true }], ['preview', { preview: { active: true } }],
-    ['menu', { state: GS.MENU }], ['splash', { state: GS.SPLASH }],
+    ['menu', { state: GS.MENU }], ['splash', { state: GS.SPLASH }], ['replay', { replayer: { on: true } }],
+    ['ball in hand', { state: GS.SERVE_READY }], ['finished point', { state: GS.POINT }],
   ];
   for (const [name, over] of gated) {
     const g = stub(over);
@@ -128,9 +125,9 @@ test('paused, sleeping, reduced-motion, preview and menu states neither spawn no
   }
   const born = stub();
   born._recordContactFlash(1, 'DRIVE', V3.new(0, 1, 0.4), born.time);
-  born.setPaused = undefined;
-  born.clearContactFlashes();
+  born.setPaused(true);
   assert.equal(born.contactFlashes.length, 0, 'a suspended state clears the pulse synchronously');
+  born.setPaused(false);
   /* книга дедупликации переживает паузу: тот же контакт не воскресает */
   born._recordContactFlash(1, 'DRIVE', V3.new(0, 1, 0.4), born.time);
   assert.equal(born.contactFlashes.length, 0, 'the same shotId cannot re-flash after resume');
@@ -155,6 +152,8 @@ test('a new serve resets the visual bookkeeping so reused shot ids can flash aga
   g.prepServe();
   assert.equal(g.contactFlashes.length, 0, 'the serve installs a clean visual generation');
   assert.equal(g._contactFlashSeen.size, 0, 'reused numeric shot ids must not suppress the first pulse');
+  g.startToss();
+  assert.equal(g.contactFlashes.length, 0, 'the toss itself is not a racket contact');
   g._recordContactFlash(1, 'SERVE_TOP', V3.new(0, 1, 0.4), g.time);
   assert.equal(g.contactFlashes.length, 1, 'the serve contact flashes right after prepServe');
 });
@@ -174,6 +173,10 @@ test('a passive wall contact flashes at the pre-displacement point as BLOCK', ()
   V3.set(b.p, pad.pos.x + 0.03, pad.pos.y - 0.02, pad.pos.z - 0.12);
   V3.set(b.v, 0.1, -0.4, 4.8); V3.set(b.w, -40, 0, 0);
   const preContact = V3.clone(b.p);
+  g.swipe.realGestureId = -1;
+  assert.equal(g._tryPassiveBlock(pad, b), false);
+  assert.equal(g.contactFlashes.length, 0, 'an unarmed hold in range cannot flash');
+  g.swipe.realGestureId = g.swipe.gestureId;
   assert.equal(g._tryPassiveBlock(pad, b), true, 'the wall must accept the block');
   assert.equal(g.contactFlashes.length, 1, 'a held block bypasses applyHit but is still a contact');
   const f = g.contactFlashes[0];
@@ -196,8 +199,83 @@ test('the quad is sized to be SEEN around the ball, not to hide behind it', () =
   assert.ok(peak < end, 'пульса разрастается, а не сжимается');
   assert.ok(lib.CONTACT_FLASH_OPACITY >= 0.20 && lib.CONTACT_FLASH_OPACITY <= 0.25,
     'пиковая непрозрачность в согласованной полосе 0.20–0.25');
-  /* яркость мяча не должна перебиваться: аддитивный слой без uAlbedo-белизны */
-  const src = fs.readFileSync(path.resolve(__dirname, '../tt/src/70_game.js'), 'utf8');
-  assert.match(src, /tex: this\.scene\.tex\.glow, blend: 'add', doubleSided: true, unlit: 1/, ' пульса — unlit-эмиссия по glow-альфе');
-  assert.doesNotMatch(src, /CONTACT_FLASH_OPACITY = 0\.[3-9]/, 'никакого произвольного усиления сверх полосы');
+});
+
+test('a physical serve leaves a readable, hollow mark on phone pixels, even in slow motion', async t => {
+  const puppeteer = require('puppeteer-core'), chromium = require('@sparticuz/chromium');
+  const chrome = process.env.CHROME_BIN || (process.platform === 'darwin' && '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome');
+  const browser = await puppeteer.launch({ headless: true, executablePath: chrome || await chromium.executablePath(),
+    args: chrome ? ['--no-sandbox', '--enable-unsafe-swiftshader', '--use-gl=angle', '--use-angle=swiftshader'] : chromium.args.filter(a => a !== '--single-process') });
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const frame = await appFrame(page);
+  const result = await frame.evaluate(() => {
+    const g = window.__game, gl = g.R.gl, b = g.ball;
+    g.settings.showTrail = false;
+    g.server = 1; g.prepServe(); g.startToss();
+    const tap = tapStrokeMetrics({ samples: 2 }, .5, .5, true);
+    g.swipe.down(.5, .5, g.time - .08); g.swipe.up(.5, .5, g.time);
+    g.tryPlayerHit(V3.clone(b.p), tap);
+    const rising = [g.contactFlashes.length, b.lastHitBy];
+    for (let i = 0; i < 160 && (b.v.y >= 0 || b.p.y > g.tossStartY + .08); i++) g.update(1 / 240);
+    const impact = V3.clone(b.p), particlesBefore = g.particles.n;
+    g.hitFlash = .1; // A fading cue from another event must neither grow nor be cancelled.
+    g.tryPlayerHit(impact, tap);
+    const f = g.contactFlashes[0], inheritedFlash = g.hitFlash, particlesAdded = g.particles.n - particlesBefore;
+    if (!f) throw Error('falling serve did not make contact: ' + JSON.stringify({ rising, state: g.state, ball: b.p, paddle: g.player.pos }));
+
+    const grab = () => {
+      g.render();
+      const bytes = new Uint8Array(gl.drawingBufferWidth * gl.drawingBufferHeight * 4);
+      gl.readPixels(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight, gl.RGBA, gl.UNSIGNED_BYTE, bytes);
+      return bytes;
+    };
+    // Subtract two otherwise identical final frames, not an isolated sprite or draw-call count.
+    const sample = anchor => {
+      if (g.contactFlashes.length !== 1) throw Error('expected exactly one confirmed contact');
+      const lit = grab(), mark = g.contactFlashes.pop(); const base = grab(); g.contactFlashes.push(mark);
+      const p = g.project(anchor, {}), w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, dpr = w / g.vw;
+      let area = 0, core = 0, radius = 0;
+      for (let k = 0; k < lit.length; k += 4) {
+        if (Math.max(Math.abs(lit[k] - base[k]), Math.abs(lit[k + 1] - base[k + 1]), Math.abs(lit[k + 2] - base[k + 2])) < 8) continue;
+        const r = Math.hypot(k / 4 % w + .5 - p.x * w, Math.floor(k / 4 / w) + .5 - (1 - p.y) * h) / dpr;
+        area++; if (r < 3) core++; radius = Math.max(radius, r);
+      }
+      return { area: area / (dpr * dpr), core, radius };
+    };
+    const materials = [], draw = g.R.draw;
+    g.R.draw = function (mesh, matrix, mat) {
+      if (mat.tex === g.scene.tex.ring && mat.unlit) materials.push([mat.blend, mat.doubleSided, mat.unlit, mat.opacity, ...mat.emissive]);
+      return draw.call(this, mesh, matrix, mat);
+    };
+    const id = f.id, pinned = V3.dist(f.p, impact), peak = sample(impact);
+    g.R.draw = draw;
+    g.setInspectSlowmo(true); g.timeScale = g._calValues.slowmoDepth;
+    const strokeStart = g.strokeTime;
+    g.update(.06);
+    const mid = sample(impact), screenFlash = g.R.post.flash;
+    g.reducedMotion = true; const reduced = sample(impact); g.reducedMotion = false;
+    g.update(.061);
+    const strokeElapsed = g.strokeTime - strokeStart, remaining = g.contactFlashes.length;
+    g.setInspectSlowmo(false); g.server = -1; g.prepServe(); g.aiServeTimer = 0;
+    for (let i = 0; i < 300 && !g.contactFlashes.length; i++) g.update(1 / 60);
+    const opponent = g.contactFlashes[0];
+    if (opponent?.side !== -1 || opponent.p.z >= 0) throw Error('no physical serve from the far end');
+    return { rising, id, pinned, materials, peak, mid, far: sample(opponent.p), reduced, inheritedFlash, particlesAdded, screenFlash, strokeElapsed, remaining };
+  });
+  assert.deepEqual(result.rising, [0, 0], 'a tap on the rising toss is not a hit');
+  assert.equal(result.id, 'SERVE_NO_SPIN'); assert.equal(result.pinned, 0);
+  assert.deepEqual(result.materials, [['add', true, 1, lib.CONTACT_FLASH_OPACITY, ...paletteOf(result.id)]], 'one unlit emissive draw in the accepted stroke colour');
+  for (const [name, m] of [['peak', result.peak], ['60 ms', result.mid], ['far end', result.far]]) {
+    assert.ok(m.area >= 12 && m.radius >= 7 && m.radius <= 24, `${name}: ${JSON.stringify(m)}`);
+    assert.equal(m.core, 0, `${name}: the reticle must not paint over the centre`);
+  }
+  assert.equal(result.reduced.area, 0, 'changing motion preference hides even an already recorded mark');
+  assert.equal(result.particlesAdded, 0, 'a contact is a single reticle, not a particle burst');
+  assert.equal(result.inheritedFlash, .1, 'a contact does not change another event\'s screen effect');
+  assert.equal(result.screenFlash, 0, 'the contact must not brighten the frame');
+  assert.ok(result.strokeElapsed < .10, 'the ball clock actually ran slower');
+  assert.equal(result.remaining, 0, 'the live update purges the mark after 120 ms of Game.time, not strokeTime');
+  t.diagnostic(`Visible radius, CSS px: near ${result.peak.radius.toFixed(1)}, at 60 ms ${result.mid.radius.toFixed(1)}, far ${result.far.radius.toFixed(1)}`);
 });

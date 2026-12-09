@@ -254,7 +254,7 @@
         sessionId: m.sessionId ?? null, accepted });
     };
     wrap(g, 'endReplay', function (orig, complete) { const was = this.replayer && this.replayer.on; const r = orig(complete); if (was) post('replayEnd', {}); return r; });
-    wrap(g, 'buzz', function (orig, ms) { post('haptic', { kind: Array.isArray(ms) ? 'success' : ms >= 30 ? 'heavy' : 'light' }); });
+    wrap(g, 'buzz', function (orig, ms) { post('haptic', { kind: Array.isArray(ms) ? 'success' : ms >= 30 ? 'heavy' : ms >= 17 ? 'medium' : 'light' }); });
     if (ui) {
       ui.syncScore = publishOnlineHud;
       ui.showNote = note => { if (!lobby && note) post('coachNote', { note }); };

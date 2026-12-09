@@ -18,7 +18,6 @@ const GameHost = {
     this.debug = !!on;
     try { sessionStorage.setItem('ttu-debug-recording', on ? '1' : '0'); } catch (e) {}
     this.send('debug', { on: this.debug });
-    document.querySelectorAll('[data-act=diag-mark]').forEach(b => { b.hidden = !this.debug; });
     return this.debug;
   },
   devRules() { try { return JSON.parse(localStorage.getItem('ttu-rules-dev') || '{}') || {}; } catch (e) { return {}; } },

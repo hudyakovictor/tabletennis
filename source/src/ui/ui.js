@@ -17,15 +17,7 @@ const UI = {
   },
   localize(el) { $$('[data-l10n]', el).forEach((node) => { node.innerHTML = t(node.dataset.l10n); }); },
   refreshHud(el) {
-    const me = el.querySelector('.hud-me');
-    if (me) {
-      me.setAttribute('aria-label', t('hud.profile'));
-      me.querySelector('.hud-name span').textContent = t('hud.level', { n: S.level }) + ' · ' + leagueName(leagueOf(S.rating));
-      const L = leagueOf(S.rating), N = nextLeague(S.rating);
-      const p = N ? (S.rating - L.min) / (N.min - L.min) : 1;
-      const bar = me.querySelector('.hud-bar i'); if (bar) bar.style.setProperty('--p', p);
-    }
-    const notices = el.querySelector('.notice-button'); if (notices) { notices.setAttribute('aria-label', t('notices.title')); notices.title = t('notices.title'); }
+    $$('[data-label]', el).forEach(node => node.setAttribute('aria-label', t(node.dataset.label)));
     $$('[data-cur] .v', el).forEach((node) => { node.textContent = fmt(S[node.closest('[data-cur]').dataset.cur]); });
   },
   /* Это локальная лента доступных игровых наград, а не обещание системных
@@ -39,60 +31,55 @@ const UI = {
     if (quests) items.push({ icon: 'quest', title: t('hub.questsTitle'), detail: t('notices.questsDetail', { n: quests }), action: 'quests' });
     return items;
   },
-  notificationButton(cls = '') {
-    const count = this.notices().length;
-    return `<button class="notice-button ${cls}" data-act="notifications" aria-label="${t('notices.title')}" title="${t('notices.title')}">
-      ${Art.icon('bell', { c: 'currentColor', fill: 'none', sw: 1.9 })}<span class="notice-count num" aria-hidden="true" ${count ? '' : 'hidden'}>${count || ''}</span>
-    </button>`;
-  },
   refreshNotifications() {
     const count = this.notices().length;
-    $$('.notice-button .notice-count').forEach((badge) => { badge.hidden = !count; badge.textContent = count || ''; });
+    $$('.notice-count').forEach((badge) => { badge.hidden = !count; badge.textContent = count || ''; });
   },
-  openNotifications({ readOnly = false } = {}) {
+  sheetHeading(key) {
+    return `<div class="sheet-heading"><h2 class="h1">${t(key)}</h2><button class="shell-link" data-sheet-close aria-label="${t('notices.close')}">${Art.icon('x', { fill: 'none' })}</button></div>`;
+  },
+  openRewards() {
+    ClubRewards.settleChests();
     const items = this.notices();
-    const rows = items.map((item) => {
-      const tag = readOnly ? 'div' : 'button';
-      return `<${tag} class="notice-row" ${readOnly ? '' : `data-notice="${item.action}"`}>
+    const rows = items.map(item => `<button class="notice-row" data-notice="${item.action}">
         <span class="notice-icon">${Art.icon(item.icon, { c: 'currentColor', fill: 'none' })}</span>
         <span class="notice-copy"><b>${item.title}</b><small>${item.detail}</small></span>
-        ${readOnly ? '' : '<span class="notice-arrow" aria-hidden="true">›</span>'}</${tag}>`;
-    }).join('');
-    const w = Sheet.open(`<div class="notice-head"><div><span class="notice-kicker">${t('notices.kicker')}</span><div class="h1">${t('notices.title')}</div></div>
+        <span class="notice-arrow" aria-hidden="true">›</span></button>`).join('');
+    // Timed and empty slots and unfinished quests are still useful with no claimable reward.
+    const more = [['gifts', 'hub.giftsTitle'], ['quests', 'hub.questsTitle']].filter(([action]) => !items.some(item => item.action === action));
+    Sheet.open(`<div class="notice-head"><div><span class="notice-kicker">${t('desk.club')}</span><h2 class="h1">${t('desk.rewards')}</h2></div>
         <button class="notice-close" data-notice-close aria-label="${t('notices.close')}">${Art.icon('x', { c: 'currentColor', fill: 'none' })}</button></div>
-      <div class="notice-list">${rows || `<div class="notice-empty">${Art.icon('bell', { c: 'currentColor', fill: 'none' })}<p>${t('notices.empty')}</p></div>`}</div>`, {
-      onOpen: (wrap) => wrap.addEventListener('click', async (e) => {
+      <div class="notice-list">${rows || `<p class="notice-empty">${t('notices.empty')}</p>`}</div>
+      <div class="club-directory">${more.map(([id, key]) => `<button data-reward-section="${id}">${t(key)}<span aria-hidden="true">›</span></button>`).join('')}</div>`, {
+      cls: 'reward-sheet', onOpen: (wrap) => wrap.addEventListener('click', (e) => {
         if (e.target.closest('[data-notice-close]')) { Sheet.close(); return; }
-        const row = e.target.closest('[data-notice]'); if (!row) return;
-        const action = row.dataset.notice;
-        Sheet.close(true);
-        if (Router.cur !== 'hub') await Router.go('hub');
-        if (Router.cur !== 'hub') return;
-        const hub = Router.screens.hub;
-        if (action === 'gifts') hub.giftsSheet();
-        else if (action === 'quests') hub.questSheet();
+        const row = e.target.closest('[data-notice],[data-reward-section]'); if (!row) return;
+        if ((row.dataset.notice || row.dataset.rewardSection) === 'gifts') ClubRewards.giftsSheet(); else ClubRewards.questSheet();
       })
     });
-    const dialog = w.querySelector('.sheet');
-    dialog.setAttribute('role', 'dialog'); dialog.setAttribute('aria-modal', 'true'); dialog.setAttribute('aria-label', t('notices.title'));
     this.refreshNotifications();
   },
-  hud({ back = false, title = '' } = {}) {
-    const L = leagueOf(S.rating), N = nextLeague(S.rating);
-    const firstName = String(S.name || t('hud.near')).trim().split(/\s+/)[0].replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
-    const p = N ? (S.rating - L.min) / (N.min - L.min) : 1;
-    const left = back
-      ? `<button class="ib" data-act="back" aria-label="${t('common.back')}">${Art.icon('back', { c: '#fff' })}</button><div class="h2 hud-title">${title}</div>`
-      : `<button class="hud-me" data-act="profile" aria-label="${t('hud.profile')}">
-           <span class="hud-name"><b>${firstName}</b><span>${t('hud.level', { n: S.level })} · ${leagueName(L)}</span></span>
-          <span class="hud-bar"><i style="--p:${p}"></i></span>
-        </button>`;
-    /* Компактный HUD: ник+прогресс слева, валюты справа, без отдельных бейджей */
-    return `<div class="hud">${left}
-      <div class="cur" data-cur="coins"><span class="ci">${Art.coin(22)}</span><span class="v num">${fmt(S.coins)}</span></div>
-      <div class="cur" data-cur="gems"><span class="ci">${Art.gem(20)}</span><span class="v num">${fmt(S.gems)}</span></div>
-      ${this.notificationButton()}
-    </div>`;
+  equipRacket(id) {
+    const item = Catalog.byId(id);
+    if (!item || item.kind !== 'racket' || !S.owned.includes(id)) return false;
+    if (S.equipped.racket !== id) {
+      S.equipped.racket = id; saveNow();
+      if (GameHost.ready) GameHost.send('equip', { equipped: S.equipped });
+      haptic('select'); toast(t('shop.equipped', { name: itemName(item) }), 'check');
+    }
+    return true;
+  },
+  hud({ title, wallet = false, settings = false } = {}) {
+    const button = (action, icon, key) => `<button class="shell-link" data-act="${action}" data-label="${key}" aria-label="${t(key)}" data-press>${Art.icon(icon, { fill: 'none' })}</button>`;
+    return `<header class="hud shell-head"><nav class="shell-bar">
+      ${button('back', 'back', 'common.back')}
+      ${title ? `<b class="shell-title" data-l10n="${title}" aria-current="page">${t(title)}</b>` : ''}
+      <span class="shell-spacer"></span>
+      ${wallet ? this.wallet() : ''}${settings ? button('settings', 'gear', 'nav.settings') : ''}
+    </nav></header>`;
+  },
+  wallet() {
+    return ['coins','gems'].map(k => `<span class="shell-balance" data-cur="${k}" title="${t('cur.' + k + 'Word')}"><span class="ci" aria-hidden="true">${k === 'coins' ? Art.coin(18) : Art.gem(18)}</span><span class="sr-only" data-l10n="cur.${k}Word">${t('cur.' + k + 'Word')}</span><span class="v num">${fmt(S[k])}</span></span>`).join('');
   },
   bindHud(el) {
     const click = (e) => {
@@ -100,8 +87,8 @@ const UI = {
       const k = a.dataset.act;
       if (k === 'back') Router.back();
       if (k === 'profile') Router.go('profile');
-      if (k === 'notifications') this.openNotifications();
-      if (k === 'buy-coins' || k === 'buy-gems') Router.go('shop').then(() => { if (Router.cur !== 'shop') return; const g = $('.screen.current #gemPacks'); g && g.scrollIntoView({ behavior: 'smooth', block: 'center' }); });
+      if (k === 'settings') openSettings();
+      if (k === 'rewards') this.openRewards();
     };
     el.addEventListener('click', click);
     return this.own(el, () => el.removeEventListener('click', click));

@@ -1,33 +1,41 @@
-/* Training court: the catalog and verdict own input, the live coach does not. */
-.academy{--court:var(--club-panel,#101b20);--rail:var(--club-line,#34474a);--mint:var(--club-mint,#b8f68e);--amber:var(--club-amber,#ffc26c)}
-.academy-scroll{container-type:inline-size}
-.academy-menu{background:linear-gradient(120deg,#182a2b 0,#111c21 36%,#0c141a 78%)}
-.academy-head,.academy-content{width:min(100%,860px);margin-inline:auto}
-.academy-head{padding-bottom:18px}.academy-head .cap,.academy-dialog-head .cap{color:var(--amber)}
-.academy-head h1{font-size:clamp(26px,4.8vw,44px);letter-spacing:-.055em}
-.academy-lanes{display:flex;gap:4px;padding:4px;margin:0 0 12px;background:#0a1216;border:1px solid var(--rail);border-radius:8px}
-.academy-lanes button{flex:1;min-height:44px;border-radius:5px;color:#adbfbc;font-weight:800}
-.academy-lanes [aria-pressed=true]{background:#2c4340;color:#d9ffe2}
-.academy-selection,.academy-dialog{background:#17262a;border:1px solid var(--rail);border-radius:12px;box-shadow:none}
-.academy-selection{padding:clamp(14px,3vw,26px);border-left:3px solid var(--mint)}
-.academy-kicker,.academy-list-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
-.academy-kicker .cap,.academy-index{color:var(--amber);font-size:10px}.academy-index{font-variant-numeric:tabular-nums}
-.academy-selection h2{font:900 clamp(21px,3.5vw,34px)/1.2 var(--display);letter-spacing:-.04em;margin:8px 0}
-.academy-selection>p{max-width:64ch;font-size:14px;line-height:1.45}.academy-selection>.academy-rule{color:#b4cbc3;font-size:12px}
-.academy .b3{min-height:44px;height:auto;padding:12px 16px;font-size:12px;border-radius:7px;box-shadow:none;text-shadow:none}
-.academy .b3:before,.academy .b3:after{display:none}.academy .b3.green{background:var(--mint);color:#122419}.academy .b3.dark{background:#263639;color:#edf5ed}
-.academy-selection>.b3{margin-top:12px}.academy-selection>.b3 svg{width:18px;height:18px}
-.academy-list-head{margin:20px 0 10px}.academy-list-head h2{font:800 14px var(--body);margin:0}.academy-list-head>span{color:#b7c9c1;font-size:11px;text-align:right}
-.academy-picks{grid-template-columns:repeat(auto-fit,minmax(min(148px,100%),1fr));gap:6px;margin:0}
-.academy-pick{display:flex;align-items:center;gap:8px;min-height:50px;border-radius:7px;background:var(--court);border:1px solid var(--rail);box-shadow:none}
-.academy-pick[aria-pressed=true]{border-color:var(--mint);background:#273e35}.academy-pick>.stroke-icon{width:30px;height:30px}
-.academy-stamp{margin-left:auto;display:grid;color:var(--mint)}.academy-stamp svg{width:15px;height:15px}
-.academy .tc{background:#101b20ed;border-left:2px solid var(--amber);border-radius:7px;box-shadow:none}
-.academy .tc-step{color:var(--amber);display:block;margin-bottom:4px}.academy .tc-title{font-size:13px}
-.academy .tc-text{display:block;overflow:visible;margin-bottom:0;font-size:12px;line-height:1.35}
-.academy-overlay{background:#060f14b8}.academy-dialog{max-width:440px}.academy-dialog .academy-dialog-scroll{padding-block:12px}
-.academy-dialog-scroll>.academy-verdict{font-size:16px;font-weight:800;color:var(--amber)}.academy-verdict[data-feedback=counted]{color:var(--mint)}
-.academy-dialog .academy-action-status{padding:0;margin:0;color:#b9cac5;font-size:12px}.academy-dialog .academy-dialog-actions{gap:8px}
-.academy button:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
-@container(min-width:700px){.academy-content{display:grid;grid-template-columns:1fr 1fr;column-gap:22px;align-items:start}.academy-lanes{grid-column:1/-1}.academy-selection{grid-column:1;grid-row:2/4;position:sticky;top:0}.academy-list-head,.academy-picks{grid-column:2}.academy-list-head{margin-top:0}}
-@media(max-width:350px){.academy-head{padding-bottom:10px}.academy-selection{padding:12px}.academy-picks{grid-template-columns:repeat(2,minmax(0,1fr))}.academy-pick{padding:7px;gap:4px}.academy-pick>.stroke-icon{width:24px;height:24px}}
+/* The next drill is the first decision. The complete stroke index opens on demand. */
+.academy-menu{background:radial-gradient(ellipse at 18% 24%,#323653,transparent 61%),#111725;color:var(--arena-light);color-scheme:dark}
+.academy-head,.academy-content{width:min(100%,650px);margin-inline:auto}.academy-content{margin-top:clamp(6px,4vh,36px)}
+.academy-head{padding-bottom:10px}.academy-head .cap,.academy-kicker .cap,.academy-index{color:var(--arena-violet);font:800 10px/1.3 var(--body);letter-spacing:.11em}
+.academy-head h1{font:italic 900 clamp(22px,4.5vw,33px)/1.1 var(--display);letter-spacing:-.04em;text-transform:uppercase}
+.academy-head .ib{width:44px;height:44px;border:1px solid var(--arena-line);border-radius:6px;color:var(--arena-light);background:var(--arena-panel);box-shadow:none}
+.academy-loading{color:var(--arena-muted)}.academy-lanes{display:flex;gap:3px;padding:3px;background:#0d1320;border-radius:6px;margin-bottom:10px}
+.academy-lanes button{flex:1;min-height:44px;border-radius:4px;color:var(--arena-muted);font-size:15px}.academy-lanes [aria-pressed=true]{background:#394660;color:white;font-weight:800;box-shadow:inset 0 -2px 0 var(--arena-violet)}
+.academy-selection{border:1px solid var(--arena-line);border-radius:12px 3px;padding:clamp(12px,3vw,22px);color:var(--arena-light);background:linear-gradient(120deg,#2d3750,#172132 80%);box-shadow:none}.academy-selection:after{display:none}
+.academy-kicker{display:flex;align-items:center;justify-content:space-between;gap:12px}.academy-index{font:800 12px/1.3 ui-monospace,monospace}
+.academy-technique{display:flex;align-items:center;gap:14px;margin-block:14px}.academy-drill-art{display:grid;place-items:center;flex:none;width:clamp(59px,12vw,82px);aspect-ratio:1;border:1px solid #687696;border-radius:50%;background:radial-gradient(#465074,#24304a 69%,#171f31 70%);color:#e1dcff}.academy-drill-art svg{width:80%;height:80%}
+.academy-selection h2{margin:0;font:italic 900 clamp(20px,4.2vw,29px)/1.16 var(--display);letter-spacing:-.04em}.academy-goal{margin:4px 0 0;color:#eff1fc;font-size:14px;line-height:1.4}.academy-selection>.academy-rule{color:var(--arena-muted);font-size:12px;line-height:1.45}
+.academy .b3{min-height:46px;height:auto;padding:11px 14px;border-radius:5px;box-shadow:none;text-shadow:none}.academy .b3.green{color:#251710;background:var(--arena-ember)}.academy .b3.dark{color:var(--arena-light);background:#344159}
+.academy-selection>.b3{margin-top:12px;font:italic 900 15px/1.2 var(--display);text-transform:uppercase}.academy-selection>.b3 svg{width:16px;height:16px}
+.academy-library{border:1px solid var(--arena-line);background:#182132;border-radius:6px;padding:0 10px}.academy-library>summary{display:flex;align-items:center;gap:12px;min-height:50px;cursor:pointer;list-style:none}
+.academy-library summary::-webkit-details-marker{display:none}.academy-library summary b{font-size:14px}.academy-library summary small{margin-left:auto;text-align:right;color:var(--arena-muted);font-size:11px}
+.academy-library>summary:after{content:'+';font-size:20px;font-weight:500}.academy-library[open]>summary:after{content:'−'}
+.academy-picks{grid-template-columns:repeat(auto-fit,minmax(min(175px,100%),1fr));gap:0 16px;margin:0}
+.academy-pick{display:flex;align-items:center;gap:8px;min-height:44px;padding:8px 4px;border:0;border-top:1px solid var(--arena-line);border-radius:0;background:transparent;color:var(--arena-light);box-shadow:none}
+.academy-pick[aria-pressed=true]{color:var(--arena-ember)}.academy-pick>.stroke-icon{width:26px;height:26px;color:currentColor}.academy-pick b{font-size:13px}
+.academy-stamp{margin-left:auto;color:var(--arena-violet)}.academy-stamp svg{width:14px;height:14px}
+.academy .tc{background:#191e2ced;border-left:2px solid var(--arena-violet);border-radius:3px;color:var(--arena-light);box-shadow:none}.academy .tc-step{color:#e1d9ee;display:block;margin-bottom:4px}
+.academy .tc-title{font-size:13px}.academy .tc-text{display:block;overflow:visible;margin-bottom:0;font-size:12px;line-height:1.35}
+.academy-overlay{background:#0a0c16a8}.academy-dialog{max-width:440px;border:1px solid var(--arena-line);border-top:2px solid var(--arena-violet);border-radius:10px 3px;background:var(--arena-panel);color:var(--arena-light)}.academy-dialog .academy-dialog-scroll{padding-block:12px}
+.academy-dialog .academy-dialog-head .cap,.academy-dialog .academy-dialog-head .note,.academy-dialog .academy-dialog-scroll p,.academy-dialog .academy-action-status{color:var(--arena-muted)}
+.academy-dialog .academy-dialog-scroll>.academy-verdict{color:var(--arena-light);font-size:16px;font-weight:800}.academy-dialog .academy-dialog-actions{gap:8px}
+.academy button:focus-visible,.academy summary:focus-visible{outline:2px solid var(--arena-ember);outline-offset:0}
+@media(max-height:550px){.academy-head{padding-bottom:4px}.academy-head h1{font-size:22px}.academy-content{margin-top:2px}.academy-lanes{margin-bottom:4px}.academy-selection{padding-block:8px}.academy-technique{margin-block:6px}.academy-drill-art{width:48px}.academy-selection>.b3{margin-top:6px}}
+
+/* The last ball stays at the edge of the court, including under a second tap. */
+.academy-live[data-await-retry]{pointer-events:auto}
+.academy-live[data-await-retry]>:is(.tc,.academy-tools){display:none}
+.academy-last-ball{position:absolute;z-index:5;left:max(10px,env(safe-area-inset-left),var(--tglr,0px));right:max(10px,env(safe-area-inset-right),var(--tgr,0px));bottom:calc(var(--sab) + var(--tgb) + 10px);max-width:390px;max-height:calc(100% - var(--sat) - var(--tgt) - var(--sab) - var(--tgb) - 20px);min-height:48px;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;pointer-events:auto;padding:10px 14px;border-left:2px solid #d6cdec;border-radius:3px;color:#fff;background:var(--club-panel)}
+.academy-last-ball .cap,.academy-last-ball small,.academy-last-ball .academy-retry-status{color:#e1d9ee;font-size:11px;line-height:1.4}
+.academy-last-ball p{margin:3px 0 0;font-size:14px;line-height:1.4;overflow-wrap:anywhere}
+.academy-last-ball small{display:block;margin-top:3px}.academy-last-ball :is(small,p):empty{display:none}
+.academy-retry-actions{display:flex;gap:12px;align-items:center;margin-top:8px}
+.academy-retry-actions button{min-height:44px;line-height:1.25}.academy-retry-actions .b3{flex:none;font-size:14px}
+.academy-retry-actions [data-act=finish]{padding-inline:10px;color:var(--arena-light);border:1px solid var(--arena-line);border-radius:5px;font-size:13px}
+.academy-last-ball button:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.academy-live:not([data-await-retry]) .academy-last-ball :is(.academy-reading,.academy-retry-actions){display:none}

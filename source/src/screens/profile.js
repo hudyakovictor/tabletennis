@@ -7,37 +7,31 @@ Router.def('profile', {
     const L = leagueOf(S.rating); const total = S.wins + S.losses; const wr = total ? Math.round(S.wins / total * 100) : null;
     /* Рейтинг: настоящая история из сейва (data/leagues.js), а не синусоида. */
     const series = ratingSeries(30); this.series = series; this.pts = series.map((p) => p.r);
-    const sk = Career.radar(); this.sk = sk;
-    const ach = ACH.map((a) => [t(a.tk), a.i, !!Career.got[a.id], t(a.dk)]); const achN = ach.filter((a) => a[2]).length;
+    const car = Career.c, style = car.m && (car.hits || car.servePts || car.att || car.oppHits);
+    const ach = ACH.filter(a => Career.got[a.id]);
     const rackets = ALL_ITEMS.filter(it => it.kind === 'racket' && S.owned.includes(it.id));
-    return `${UI.hud()}<div class="scroll">
-      <div class="pf-hero pnl rise" style="--d:0">
-        <div class="pf-av">${Art.avatar('me', 92, { round: false })}<span class="pf-lv">${S.level}</span></div>
-        <div class="pf-id"><b class="h2">${S.name}</b><span class="dim">${S.nick}</span><span class="chip cyan" style="margin-top:8px">${Art.icon('shield', { c: '#7DF3FF' })} ${S.club}</span></div>
-        <button class="ib pf-set" data-act="settings" aria-label="${t('nav.settings')}">${Art.icon('gear', { c: '#fff' })}</button>
-        <div class="pf-league"><span class="pfl-b">${Art.badge(L, 74)}</span><span class="cap">${leagueName(L)}</span><b class="num txt-gold">${fmt(S.rating)}</b></div>
-      </div>
-      <div class="pf-stats">
-        <div class="pnl pst rise" style="--d:1"><span class="cap">${t('profile.matches')}</span><b class="num" data-n="${total}">0</b></div>
-        <div class="pnl pst rise" style="--d:2"><span class="cap">${t('profile.wins')}</span><b class="num txt-gold" data-n="${S.wins}">0</b></div>
-        <div class="pnl pst ring rise" style="--d:3"><svg viewBox="0 0 60 60"><circle cx="30" cy="30" r="25" fill="none" stroke="rgba(0,0,0,.45)" stroke-width="7"/>${wr === null ? '' : `<circle class="wr" cx="30" cy="30" r="25" fill="none" stroke="url(#wrg)" stroke-width="7" stroke-linecap="round" stroke-dasharray="157" stroke-dashoffset="157" data-o="${157 * (1 - wr / 100)}"/>`}<defs><linearGradient id="wrg"><stop offset="0" stop-color="#3BF5A0"/><stop offset="1" stop-color="#2EC9FF"/></linearGradient></defs></svg><b class="num">${wr === null ? '—' : wr + '%'}</b><span class="cap">${t('profile.winrate')}</span></div>
-      </div>
+    const esc = value => String(value ?? '').replace(/[&<>]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;' })[c]);
+    return `${UI.hud({ title: 'desk.club', settings: true })}<div class="scroll">
+      <div class="club-loadout"><section class="club-cover"><div class="club-identity">${Art.badge(L, 58)}<div><small>${t('desk.member')}</small><h1>${esc(S.name)}</h1><span>${esc(S.nick)} · ${esc(S.club)}</span></div></div>
+        <div class="club-line"><span>${t('hud.level', { n: S.level })} · ${leagueName(L)} · ${fmt(S.rating)}</span><div>${UI.wallet()}</div></div>
+      </section>
+      <section class="club-kit"><h2>${t('profile.equipment')}</h2><div class="eq" role="group" aria-label="${t('profile.equipment')}" tabindex="-1">${rackets.map(it => { const selected = it.id === S.equipped.racket;
+        return `<button type="button" data-equipment="${it.id}" aria-pressed="${selected}" ${selected ? 'disabled' : ''}>${ItemArt.of(it, 56)}<b>${itemName(it)}</b><small>${selected ? t('profile.equipped') : t('shop.equip')}</small></button>`;
+      }).join('')}</div>${!total ? `<p class="club-first">${t('desk.firstMatch')}</p>` : ''}</section></div>
+      <div class="club-gates"><button data-act="rewards">${Art.icon('gift')}<span>${t('desk.rewards')}</span><small class="notice-count num" hidden></small></button>
+        ${[['pass','desk.pass','star'], ['ranks','ranks.title','cup'], ['shop','nav.shop','market']].map(([id, key, icon]) => `<button data-route="${id}">${Art.icon(icon)}<span>${t(key)}</span></button>`).join('')}</div>
+      ${total ? `<dl class="club-record">${[['profile.matches',total], ['profile.wins',S.wins], ['profile.winrate',wr + '%']].map(([key, n]) => `<div><dt>${t(key)}</dt><dd class="num">${n}</dd></div>`).join('')}</dl>` : ''}
       ${this.ratingPanel()}
       ${this.technique()}
-      <div class="pnl skills rise" style="--d:5"><span class="cap">${t('profile.style')}${Career.c.m ? t('profile.styleBy', { n: Career.c.m }) : t('profile.stylePlay')}</span><div class="sk-wrap">${this.radar(sk)}</div></div>
-      <div class="sec-title rise" style="--d:6"><span class="h2">${Art.icon('trophy')}${t('profile.achievements')}</span><span class="dim" style="font-size:11.5px">${achN} / ${ach.length}</span></div>
-      <div class="ach">${ach.map(([t, i, got, dsc], k) => `<div class="ac ${got ? 'got' : ''} pop" style="--d:${k + 6}" data-ach="${dsc}" data-press><span class="aci">${Art.icon(i, { c: got ? '#3A1A00' : 'rgba(255,255,255,.35)', sw: 2.2, fill: got && ICON_FILL.has(i) ? '#3A1A00' : 'transparent' })}</span><small>${t}</small></div>`).join('')}</div>
-      <div class="sec-title rise" style="--d:8"><span class="h2">${Art.icon('paddle', { c: '#FFB3A6' })}${t('profile.equipment')}</span></div>
-      <div class="grid3 eq" role="group" aria-label="${t('profile.equipment')}" tabindex="-1">${rackets.map((it, i) => { const selected = it.id === S.equipped.racket;
-        return `<button type="button" class="icard rar ${it.r} rise" style="--d:${9 + i}" data-equipment="${it.id}" aria-pressed="${selected}" ${selected ? 'disabled' : ''} data-press><span class="ic-art">${ItemArt.of(it, 56)}</span><span class="ic-n">${itemName(it)}</span><span class="ic-t">${kindName(it)}</span><span class="ic-p ${selected ? 'own' : ''}">${selected ? Art.icon('check', { c: '#9CFFD0' }) + t('profile.equipped') : t('shop.equip')}</span></button>`;
-      }).join('')}</div>
+      ${style ? `<div class="pnl skills"><span class="cap">${t('profile.style')}${t('profile.styleBy', { n: car.m })}</span><div class="sk-wrap">${this.radar(Career.radar())}</div></div>` : ''}
+      ${ach.length ? `<section class="club-awards"><h2>${t('profile.achievements')}</h2>${ach.map(a => `<details><summary>${t(a.tk)}</summary><p>${t(a.dk)}</p></details>`).join('')}</section>` : ''}
     </div>`;
   },
   /* Техника удара: точность контакта по последним матчам — из тех же попыток,
      что и «Разбор матча». Показывает прогресс, а не только рейтинг. */
   technique() {
     const M = ZoneStats.matches().slice(-12);
-    if (!M.length) return `<div class="pnl tq empty rise" style="--d:4"><span class="cap">${t('profile.techTitle')}</span><p>${t('profile.techEmpty')}</p></div>`;
+    if (!M.length) return '';
     const last = M[M.length - 1], prev = M.slice(0, -1);
     const avgPrev = prev.length ? Math.round(prev.reduce((s, m) => s + m.pct, 0) / prev.length) : null;
     const trend = avgPrev === null ? null : last.pct - avgPrev;
@@ -56,7 +50,7 @@ Router.def('profile', {
      когда вся история уместилась в один день. */
   ratingPanel() {
     const pts = this.pts;
-    if (pts.length < 2) return `<div class="pnl tq empty rise" style="--d:4"><span class="cap">${t('profile.rating30')}</span><p>${t('profile.ratingEmpty')}</p></div>`;
+    if (pts.length < 2) return '';
     const today = histDay(Date.now());
     const cap = histDay(this.series[0].t) === today ? t('profile.ratingToday') : t('profile.rating30');
     const d = pts[pts.length - 1] - pts[0];
@@ -87,17 +81,19 @@ Router.def('profile', {
   },
   mount(el) {
     UI.bindHud(el);
-    el.querySelector('[data-act=settings]').addEventListener('click', openSettings);
-    el.querySelectorAll('[data-ach]').forEach((a) => a.addEventListener('click', () => { haptic('select'); toast(`<b>${a.querySelector('small').textContent}</b> · ${a.dataset.ach}`, a.classList.contains('got') ? 'check' : 'lock'); }));
-    el.querySelectorAll('[data-equipment]').forEach(card => card.addEventListener('click', () => {
-      const it = Catalog.byId(card.dataset.equipment);
-      if (it && S.owned.includes(it.id)) Router.screens.shop.product(it);
-    }));
-    setTimeout(() => {
-      $$('[data-n]', el).forEach((b) => tickNumber(b, 0, +b.dataset.n, 1100));
-      const wr = el.querySelector('.wr'); if (wr) { wr.style.transition = 'stroke-dashoffset 1.3s cubic-bezier(.16,1,.3,1)'; wr.style.strokeDashoffset = wr.dataset.o; }
-      el.querySelector('.chart')?.classList.add('go'); el.querySelector('.skills').classList.add('go');
-    }, 450);
+    const refresh = () => { ClubRewards.settleChests(); UI.refreshNotifications(); }; refresh();
+    const timer = setInterval(refresh, 1000); UI.own(el, () => clearInterval(timer));
+    el.querySelector('.club-gates').addEventListener('click', e => { const link = e.target.closest('[data-route]'); if (link) Router.go(link.dataset.route); });
+    const kit = el.querySelector('.eq');
+    kit.addEventListener('click', e => {
+      const card = e.target.closest('[data-equipment]'); if (!card || card.disabled || !UI.equipRacket(card.dataset.equipment)) return;
+      for (const slot of kit.querySelectorAll('[data-equipment]')) {
+        const on = slot === card; slot.disabled = on; slot.setAttribute('aria-pressed', String(on));
+        slot.querySelector('small').textContent = t(on ? 'profile.equipped' : 'shop.equip');
+      }
+      kit.focus({ preventScroll: true });
+    });
+    el.querySelector('.chart')?.classList.add('go'); el.querySelector('.skills')?.classList.add('go');
     // скраб по графику (если история есть)
     const wrap = el.querySelector('#chWrap'); if (!wrap) return;
     const svg = wrap.querySelector('svg'); const val = el.querySelector('#chVal');
@@ -109,3 +105,83 @@ Router.def('profile', {
     wrap.addEventListener('pointerup', () => { const i = pts.length - 1; dot.setAttribute('cx', this.cX(i)); dot.setAttribute('cy', this.cY(pts[i])); cur.setAttribute('opacity', 0); val.textContent = fmt(S.rating); });
   }
 });
+
+const FREE_MS = 4 * 3600 * 1000;
+const UNLOCK_MS = { wood: 30 * 60 * 1000, silver: 3 * 3600 * 1000, gold: 8 * 3600 * 1000, epic: 12 * 3600 * 1000 };
+const ClubRewards = {
+  settleChests(now = Date.now()) {
+    let changed = false;
+    for (const c of S.chests) if (c?.state === 'unlocking' && Number.isFinite(c.endsAt) && c.endsAt <= now) {
+      c.state = 'ready'; delete c.endsAt; changed = true;
+    }
+    if (changed) save();
+  },
+  giftsSheet() {
+    this.settleChests();
+    const rows = S.chests.map((c, i) => !c ? `<div class="gf-row dim">${Art.chest('wood', 34, { ghost: true })}<span class="gf-t">${t('hub.slotEmptyHint')}</span></div>` :
+      `<div class="gf-row">${Art.chest(c.kind, 40)}<span class="gf-t"><b>${Art.chestName(c.kind)} ${t('chest.word')}</b><small data-chest-state="${i}"></small></span><button class="b3 dark sm" data-gchest="${i}"></button></div>`).join('');
+    Sheet.open(`${UI.sheetHeading('hub.giftsTitle')}<div class="gf-gift"><span class="gf-t"><b>${t('hub.dailyGift')}</b><small data-gift-hint></small></span><button class="b3 dark sm" data-gift="1"></button></div>${rows}`, {
+      cls: 'reward-sheet', onOpen: w => {
+        const gift = w.querySelector('[data-gift]'), hint = w.querySelector('[data-gift-hint]');
+        const refresh = () => {
+          const now = Date.now(), left = (S.freeAt || 0) - now;
+          this.settleChests(now);
+          gift.disabled = left > 0; gift.textContent = t(left > 0 ? 'hub.giftRefresh' : 'common.claim', { time: fmtLeft(left) });
+          hint.textContent = left > 0 ? t('hub.giftIn', { time: fmtLeft(left) }) : t('hub.giftReady');
+          for (const b of w.querySelectorAll('[data-gchest]')) {
+            const c = S.chests[+b.dataset.gchest]; if (!c) continue;
+            const locked = c.state === 'locked', ready = c.state === 'ready';
+            b.disabled = locked && S.chests.some(x => x?.state === 'unlocking');
+            b.textContent = ready ? t('common.open') : locked ? t('hub.startUnlock') : fmtLeft(c.endsAt - now);
+            w.querySelector(`[data-chest-state="${b.dataset.gchest}"]`).textContent = ready ? t('chest.ready') : locked && !b.disabled ? fmtLeft(UNLOCK_MS[c.kind] || UNLOCK_MS.silver) : t(locked ? 'chest.queued' : 'chest.unlocking');
+          }
+        };
+        refresh(); const timer = setInterval(refresh, 1000);
+        w.addEventListener('click', e => {
+          if (e.target.closest('[data-gift]') && Date.now() >= (S.freeAt || 0)) {
+            S.freeAt = Date.now() + FREE_MS; const p = FX.pt(gift); Wallet.add('coins', 40, p); UI.refreshNotifications();
+            haptic('success'); toast(t('hub.giftToast', { n: 40 }), 'gift'); Sheet.close(); return;
+          }
+          const b = e.target.closest('[data-gchest]'); if (b && !Router.busy) { this.chestTap(+b.dataset.gchest); if (Sheet.cur === w) refresh(); }
+        });
+        return () => clearInterval(timer);
+      }
+    });
+  },
+  chestTap(i) {
+    this.settleChests(); const c = S.chests[i]; if (!c) return;
+    if (c.state === 'ready') { Router.go('chest', { data: { kind: c.kind, slot: i } }); return; }
+    if (c.state === 'unlocking') {
+      Sheet.open(`<div class="chest-sheet">${Art.chest(c.kind, 96)}<h2 class="h1">${Art.chestName(c.kind)} ${t('chest.word')}</h2><p>${t('chest.opensIn')} <b class="num" data-ends></b></p>
+        <button class="b3 dark block" data-act="skip">${t('chest.openNow')} · ${Art.gem(22)} 18</button></div>`, {
+        cls: 'reward-sheet', onOpen: w => {
+          const skip = w.querySelector('[data-act=skip]'), clock = w.querySelector('[data-ends]');
+          const refresh = () => { this.settleChests(); clock.textContent = c.state === 'ready' ? t('chest.ready') : fmtLeft(c.endsAt - Date.now()); if (c.state === 'ready') skip.textContent = t('common.open'); };
+          refresh(); const timer = setInterval(refresh, 1000);
+          skip.addEventListener('click', () => {
+            if (Router.busy || S.chests[i] !== c) return;
+            this.settleChests(); if (c.state !== 'ready' && !Wallet.spend('gems', 18, FX.pt(skip))) return;
+            c.state = 'ready'; delete c.endsAt; save(); this.chestTap(i);
+          });
+          return () => clearInterval(timer);
+        }
+      }); return;
+    }
+    if (S.chests.some(x => x?.state === 'unlocking')) { toast(t('hub.chestWaitFirst'), 'clock'); Sfx.error(); return; }
+    const ms = UNLOCK_MS[c.kind] || UNLOCK_MS.silver;
+    c.state = 'unlocking'; c.endsAt = Date.now() + ms; save(); haptic('medium');
+    toast(t('chest.opensInToast', { name: Art.chestName(c.kind) + ' ' + t('chest.word'), time: fmtLeft(ms) }), 'clock');
+  },
+  questSheet() {
+    const left = Daily.msLeftToday();
+    Sheet.open(`${UI.sheetHeading('hub.questsTitle')}<p>${t('quests.refreshIn', { h: Math.floor(left / 3600000), m: Math.floor(left % 3600000 / 60000) })}</p>
+      ${Daily.items().map(q => `<div class="quest"><div class="qi">${q.k === 'gems' ? Art.gem(30) : Art.coin(30)}<b>+${q.r}</b></div>
+        <div class="qb"><b>${q.t}</b><progress value="${q.p}" max="${q.m}" aria-label="${q.p}/${q.m}"></progress></div>${q.done && !q.claimed ? `<button class="b3 dark sm" data-q="${q.id}">${t('common.claim')}</button>` : `<span>${q.claimed ? t('result.questClaimed') : `${q.p}/${q.m}`}</span>`}</div>`).join('')}`, {
+      cls: 'reward-sheet', onOpen: w => w.addEventListener('click', e => {
+        const b = e.target.closest('[data-q]'); if (!b) return;
+        const q = Daily.claim(b.dataset.q); if (!q) return;
+        Wallet.add(q.k, q.r, FX.pt(b)); b.replaceWith(document.createTextNode(t('result.questClaimed'))); UI.refreshNotifications(); haptic('success');
+      })
+    });
+  }
+};

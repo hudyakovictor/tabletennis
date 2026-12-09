@@ -452,11 +452,14 @@ test('applyHit owns exactly one racket dispatch for clean, sloppy, normal and so
   for (const side of [1, -1]) for (const [speed, quality, sweet, whoosh] of [[6, .8, 1, 0], [13, .9, 1, 1], [13, .3, .2, 1], [3, .3, .2, 0]]) {
     const f = fixture(), a = await ready(f), g = gameFixture(f), calls = [], base = a.hitRacket;
     a.hitRacket = function (...args) { calls.push(args); return base.apply(this, args); };
+    const pulses = []; g.buzz = ms => pulses.push(ms);
     g.feedback = new f.HitFeedbackSystem(g); g.lastSweet = sweet;
     gameLib.V3.set(g.ball.v, 0, 0, -side * speed);
     g.applyHit(side, { stroke: gameLib.STROKES.DRIVE, arch: { soft: speed === 3 } }, g.ball.p, quality, { contactSlip: 5 });
     assert.equal(calls.length, 1, `${side}/${speed}/${quality}: dispatch ownership, not just event deduplication`);
     assert.equal(calls[0][3], side + '/1'); assert.equal(calls[0][1], 5);
+    assert.equal(pulses.length, side === 1 ? 1 : 0, 'only one local impact pulse');
+    if (side === 1) assert.equal(pulses[0] >= 17, speed >= 13, 'a fast shot should not feel like a touch');
     assert.equal(f.effects().filter(source => source.buffer.key !== 'swing').length, 1);
     assert.equal(f.effects().filter(source => source.buffer.key === 'swing').length, whoosh);
   }
@@ -473,7 +476,8 @@ test('real player contact explicitly skips feedback base audio but keeps its vis
   const tap = gameLib.tapStrokeMetrics(g.swipe.lastReleased, .5, .6);
   g.tryPlayerHit(gameLib.V3.clone(g.ball.p), tap, g.player);
   assert.equal(g.stats.shots, 1, 'the real contact path must reach applyHit');
-  assert.equal(context.skipBaseHitAudio, true); assert.deepEqual(layers, ['visual', 'haptic', 'camera']);
+  assert.equal(context.skipBaseHitAudio, true); assert.equal(context.skipBaseHaptic, true);
+  assert.deepEqual(layers, ['visual', 'haptic', 'camera']);
   assert.equal(calls.length, 1); assert.equal(f.effects().filter(source => source.buffer.key !== 'swing').length, 1);
 });
 test('passive block preserves its single separate soft racket cue without replaying the contact', async () => {

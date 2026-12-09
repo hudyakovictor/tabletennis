@@ -2,7 +2,7 @@
 const Dev = {
   list: [
     ['splash', 'loader.loading'], ['hub', 'nav.hub'], ['mm', 'mm.searching'], ['vs', 'mm.found'], ['match', 'match.go'], ['train', 'train.title'],
-    ['result', 'result.win'], ['result-lose', 'result.lose'], ['chest', 'chest.openNow'], ['shop', 'shop.title'], ['pass', 'nav.pass'],
+    ['result', 'result.win'], ['result-lose', 'result.lose'], ['chest', 'chest.openNow'], ['shop', 'shop.title'], ['tournaments', 'nav.tournaments'], ['pass', 'desk.pass'],
     ['ranks', 'ranks.title'], ['profile', 'hud.profile']
   ],
   build() {

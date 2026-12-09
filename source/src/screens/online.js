@@ -16,9 +16,9 @@ const netEsc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': 
 Router.def('online', {
   full: true, mood: 'arena',
   render() {
-    return `${UI.hud({ back: true, title: t('net.title') })}<div class="scroll net" id="netBody"></div>`;
+    return `${UI.hud({ title: 'desk.friendRoom' })}<div class="scroll net" id="netBody"></div>`;
   },
-  mount(el) {
+  mount(el, data) {
     UI.bindHud(el);
     this.el = el; this.alive = true;
     this.off = GameHost.on((m) => {
@@ -27,7 +27,7 @@ Router.def('online', {
       else if (m.type === 'matchEnd' && Net.st === 'match') this.onOver(m);
     });
     GameHost.ensure();
-    Net.code = netCode(new URLSearchParams(location.search).get('room'));
+    Net.code = netCode(data?.room);
     this.paint();
     /* пинг считает движок (ping/pong раз в 2 с), здесь только спрашиваем статус */
     this.iv = setInterval(() => { if (this.alive && GameHost.ready) GameHost.send('net', { cmd: 'status' }); }, 2000);
@@ -83,7 +83,7 @@ Router.def('online', {
     GameHost.send('attract');
     GameHost.show(false);
     TGX.guard(false);
-    Net.st = 'idle'; Net.room = ''; Net.code = ''; Net.over = null; Net.hud = null;
+    Net.st = 'idle'; Net.room = ''; Net.code = ''; Net.err = ''; Net.over = null; Net.hud = null;
     Router.go('hub');
   },
   invite(btn) {
@@ -125,10 +125,16 @@ Router.def('online', {
     const note = Net.st === 'error' && Net.err ? Net.err : t('net.st.' + Net.st);
     const ping = `${Net.ping || '—'} ${t('net.ms')}`;
     // A status poll must not replace the focused input or dismiss the mobile keyboard.
-    if (open && body.dataset.lang === I18n.lang && body.querySelector('#netIn')) {
-      body.querySelector('.net-note').textContent = note;
-      body.querySelector('[data-latency]').textContent = ping;
-      body.querySelector('.net-code').textContent = Net.code || '— · — · — · — · —'; return;
+    if (open) {
+      if (body.dataset.lang !== I18n.lang || !body.querySelector('#netIn')) {
+        const code = body.querySelector('#netIn')?.value || '';
+        body.innerHTML = `<section class="room-entry"><span class="room-emblem" aria-hidden="true">${Art.icon('users')}</span><h1>${t('desk.roomTitle')}</h1><p class="net-note" role="status"></p>
+          <button class="arena-confirm" data-act="create">${Art.icon('plus')}${t('net.create')}</button>
+          <div class="room-join"><label for="netIn">${t('net.codePh')}</label><div><input id="netIn" class="net-in num" maxlength="5" autocapitalize="characters" autocomplete="off" spellcheck="false"><button data-act="join">${t('net.join')}</button></div></div>
+          <details><summary>${t('desk.connection')}</summary><p>${t('net.relay')} · ${netEsc(relay ? relay.replace(/^wss?:\/\//, '') : t('net.relayNone'))}</p></details></section>`;
+        body.querySelector('#netIn').value = code; body.dataset.lang = I18n.lang;
+      }
+      body.querySelector('.net-note').textContent = note; return;
     }
     body.dataset.lang = I18n.lang;
     body.innerHTML = head(`<span data-latency class="chip ${wait ? 'gold' : ''}">${ping}</span>`) +
@@ -138,17 +144,13 @@ Router.def('online', {
          <div class="net-note">${netEsc(note)}</div>
         ${wait ? `<button class="b3 gold" data-act="invite">${t('net.invite')}</button>
           <button class="b3 dark" data-act="leave">${t('net.leave')}</button>` : ''}
-        ${open ? `<button class="b3 gold" data-act="create">${t('net.create')}</button>
-          <div class="net-join"><input class="net-in num" id="netIn" maxlength="5" inputmode="text"
-            autocapitalize="characters" autocomplete="off" spellcheck="false"
-             aria-label="${t('net.codePh')}" placeholder="${t('net.codePh')}"><button class="b3 dark" data-act="join">${t('net.join')}</button></div>` : ''}
       </div>
       <div class="pnl inset net-relay rise" style="--d:2"><span>${Art.icon('info', { c: '#9BE8FF' })}</span>
         <p>${t('net.relay')} <b class="num">${netEsc(relay ? relay.replace(/^wss?:\/\//, '') : t('net.relayNone'))}</b></p></div>`;
   },
+  refreshLocale(el) { UI.localize(el.querySelector('.shell-head')); UI.refreshHud(el); this.paint(); },
   leave() { this.alive = false; clearInterval(this.iv); if (this.off) this.off(); this.hud?.dispose(); this.hud = null; GameHost.show(false); TGX.guard(false); },
   onBack() {
-    if (Net.st === 'match') this.quitMatch();
-    else { GameHost.send('net', { cmd: 'leave' }); Router.go('hub'); }
+    this.quitMatch();
   }
 });

@@ -27,9 +27,9 @@ const ENGINE = load([
   'resolveRacketLaunch', 'ShotJournal', 'Game', 'STROKE_CONFIG',
 ], { window: { devicePixelRatio: 2, innerWidth: 390, innerHeight: 844 } });
 const {
-  V3, PH, MATCH_RULES, STROKE_CONFIG, SwipeTracker, deriveStroke, refineRacket, impactRacket, predict,
+  V3, PH, MATCH_RULES, GRACE_RULES, STROKE_CONFIG, SwipeTracker, deriveStroke, refineRacket, impactRacket, predict,
   integrateBall, tableContact, bounceTable, netContactStep, paddleContactPose,
-  paddleTableClearance, enforcePaddleTableClearance, bladePlaneCapture, playerCaptureLimits,
+  paddleTableClearance, enforcePaddleTableClearance, bladePlaneCapture, measureCaptureAllowance, playerCaptureLimits,
   evaluateContactZone, solveStrikeCorridor, paddleLimitsFor, PADDLE_LIMITS, PADDLE_STANCE_Z,
   Equipment, OpponentAI, resolveRacketLaunch, ShotJournal, Game,
 } = ENGINE;
@@ -55,6 +55,10 @@ test('11. 12–30 m/s closing speeds and oblique crossings: the swept check neve
     const b0 = V3.new(off, TY + 0.40, 2.55), b1 = V3.new(off + 0.02, TY + 0.35, 15.5 / 10);
     return { b0, b1 };
   };
+  const sampled = (b0, b1, p0, p1, normal) => [0, .5, 1].some(t => {
+    const ball = V3.lerp(V3.new(), b0, b1, t), bat = V3.lerp(V3.new(), p0, p1, t);
+    return bladePlaneCapture(ball, ball, bat, bat, normal).ok;
+  });
   let edges = 0, prevOk = null, onCount = 0, discreteMissed = 0, insideOffsets = [];
   for (let off = -0.60; off <= 0.6001; off += 0.002) {
     const { b0, b1 } = pass(off);
@@ -67,13 +71,31 @@ test('11. 12–30 m/s closing speeds and oblique crossings: the swept check neve
     prevOk = ok;
     /* Discrete frame sampling of the same pass (ball and paddle frozen at the
      * sample points) is the baseline the CCD has to beat. */
-    const mid = V3.new((b0.x + b1.x) / 2, (b0.y + b1.y) / 2, (b0.z + b1.z) / 2);
-    const discrete = [b0, mid, b1].some(b => bladePlaneCapture(b, b, padPos, padPrev, n, false).ok);
+    const discrete = sampled(b0, b1, padPrev, padPos, n);
+    if (discrete) assert.ok(ok, `lost a simultaneous ball/blade sample at offset ${off}`);
     if (ok && !discrete) discreteMissed++;
   }
   assert.ok(onCount > 50, `contact zone too small to prove anything: ${onCount} offsets`);
   /* Exactly one contiguous run: no hole in the middle of the blade. */
   assert.equal(edges, 2, `detection set is not a single interval (${edges} edges at ${insideOffsets[0]}…${insideOffsets[insideOffsets.length - 1]})`);
+  // At 600 Hz this diagonal enters the depth slab at .30 and leaves the rim
+  // at .40. Neither endpoint nor the midpoint can witness this contact.
+  const { radius, depth } = playerCaptureLimits(false), face = V3.new(0, 0, -1);
+  const movingPad = V3.new(padPrev.x - .004, padPrev.y + .002, padPrev.z + .003);
+  for (const speed of [12, 21, 30]) {
+    const dz = speed * PH.SIM_DT / Math.sqrt(5), dx = 2 * dz;
+    const b0 = V3.add(V3.new(), padPrev, V3.new(radius - .4 * dx, 0, -depth - .3 * dz));
+    const b1 = V3.add(V3.new(), movingPad, V3.new(radius + .6 * dx, 0, -depth + .7 * dz));
+    assert.equal(sampled(b0, b1, padPrev, movingPad, face), false);
+    const hit = bladePlaneCapture(b1, b0, movingPad, padPrev, face);
+    assert.equal(hit.ok, true, `${speed} m/s: clean contact demoted or missed`);
+    assert.equal(hit.grace, false);
+    assert.ok(Math.abs(hit.t - .3) < 1e-12, `not the closest legal point: ${hit.t}`);
+    assert.ok(V3.dist(hit.point, V3.lerp(V3.new(), b0, b1, hit.t)) < 1e-12);
+    assert.ok(V3.dist(hit.padPoint, V3.lerp(V3.new(), padPrev, movingPad, hit.t)) < 1e-12);
+    assert.ok(Math.abs(hit.lat - (radius - .1 * dx)) < 1e-12 && Math.abs(hit.dzEff - depth) < 1e-12);
+    discreteMissed++;
+  }
   assert.ok(discreteMissed > 0, 'the swept check never disagreed with frame samples, so this proves nothing');
   /* And the reported contact point really lies between the two frames. */
   const { b0, b1 } = pass(0);
@@ -81,6 +103,62 @@ test('11. 12–30 m/s closing speeds and oblique crossings: the swept check neve
   assert.ok(s.ok, 'a straight pass through the blade centre was not detected');
   assert.ok(s.point.z <= b0.z + 1e-9 && s.point.z >= b1.z - 1e-9, 'contact point outside the swept segment');
   assert.ok(s.t > 0 && s.t < 1, 'the contact was reported at an endpoint of the substep');
+});
+
+test('swept core and grace each require overlapping radius and depth times', () => {
+  const { radius, depth } = playerCaptureLimits(false), p = V3.new(), n = V3.new(0, 0, -1);
+  for (const edge of [false, true]) for (const entry of [.3, .5]) {
+    const r = radius * (edge ? GRACE_RULES.bandMul : 1), d = depth * (edge ? GRACE_RULES.depthMul : 1);
+    const b0 = V3.new(r - .016, 0, -d - entry * .02), b1 = V3.new(r + .024, 0, -d + (1 - entry) * .02);
+    const hit = bladePlaneCapture(b1, b0, p, p, n);
+    assert.equal(hit.ok, !edge && entry < .4);
+    assert.equal(hit.grace, edge ? entry < .4 : entry > .4);
+    if (entry < .4) assert.ok(Math.abs(hit.t - entry) < 1e-12);
+    if (!edge) assert.ok(Math.abs(hit.minRadius - (r + (entry - .4) * .04)) < 1e-12);
+  }
+});
+
+test('the tilted sweep reports one blade-frame witness and its depth-constrained minimum radius', () => {
+  const { radius, depth } = playerCaptureLimits(false), p = V3.new(), n = V3.new(1, 0, -1);
+  // In blade coordinates the circular rim is crossed at .30; the depth band
+  // ends at .40. World XY is too far throughout, and the ball never crosses the face.
+  const at = t => {
+    const u = .8 * radius + (.3 - t) * .015, h = depth + (t - .4) * .03;
+    return V3.new((u + h) / Math.SQRT2, .6 * radius, (u - h) / Math.SQRT2);
+  };
+  const b0 = at(0), b1 = at(1), pad = { pos: p, prevPos: p, normal: V3.norm(V3.new(), n) };
+  const hit = bladePlaneCapture(b1, b0, p, p, n);
+  assert.equal(hit.ok, true); assert.equal(hit.grace, false);
+  assert.ok(Math.abs(hit.t - .3) < 1e-12);
+  assert.ok(Math.abs(hit.lat - radius) < 1e-12 && Math.abs(hit.dzEff - (depth - .003)) < 1e-12);
+  assert.ok(Math.abs(hit.dz - at(hit.t).z) < 1e-12);
+  const minimum = Math.hypot(.8 * radius - .0015, .6 * radius);
+  const measured = measureCaptureAllowance(pad, b0, b1, false, true, hit);
+  assert.ok(measured.endpointRadius > radius);
+  assert.equal(measured.ccdRadius, null);
+  assert.ok(Math.abs(measured.requiredRadius - minimum) < 1e-12);
+  assert.equal(measureCaptureAllowance(pad, b0, b1, false, false, hit).requiredRadius, null);
+
+  // Neither frame alone admits even a graze; the world radius cannot be
+  // combined with the tilted depth. This uses the actual grace limits.
+  const outside = V3.new(.8 * radius, 0, depth * GRACE_RULES.depthMul + .02);
+  const miss = bladePlaneCapture(outside, outside, p, p, n);
+  assert.equal(miss.ok, false); assert.equal(miss.grace, false);
+});
+
+test('swept rim tangency is inclusive without inflating the radius or taking an early hit', () => {
+  const { radius, depth } = playerCaptureLimits(false), p = V3.new(), n = V3.new(0, 0, -1);
+  for (const gap of [0, 1e-8]) {
+    const b0 = V3.new(-.012, radius + gap, .15), b1 = V3.new(.028, radius + gap, .17);
+    const hit = bladePlaneCapture(b1, b0, p, p, n);
+    assert.equal(hit.ok, gap === 0);
+    if (!gap) assert.ok(Math.abs(hit.t - .3) < 1e-12);
+  }
+  const b0 = V3.new(.02, .01, -depth * .8), b1 = V3.new(.02, .01, -depth * .7);
+  assert.equal(bladePlaneCapture(b1, b0, p, p, n).t, 1, 'approaching inside the band is not an early hit');
+  assert.equal(bladePlaneCapture(b1, b1, p, p, n).t, 1, 'stationary relative segment');
+  const serveRadius = playerCaptureLimits(true).radius, corner = V3.new(.8 * serveRadius, 0, .8 * serveRadius);
+  assert.equal(bladePlaneCapture(corner, corner, p, p, n, true).ok, false, 'serve remains spherical');
 });
 
 /* ------------------------------------------------------------------ 12 */

@@ -129,7 +129,7 @@ test('connect picks the shell-injected address, else the page origin', () => {
 test('mirroring: z of polar vectors flips, spin keeps z, score and server swap', () => {
   const { netMirrorState, netMirrorInput } = load(['10_math.js','30_physics.js','27_network.js'],
     ['netMirrorState','netMirrorInput']);
-  const s = netMirrorState({ ball:{p:[1,2,3],v:[4,5,6],w:[7,8,9]}, racket:{pos:[0,1,2],n:[0,0,1],sw:0.5},
+  const s = netMirrorState({ ball:{p:[1,2,3],v:[4,5,6],w:[7,8,9]}, racket:{pos:[0,1,2],n:[0,0,1],sw:0.5,roll:.63,face:-1},
     score:[3,5], server:1, who:1, rally:4 });
   /* векторы и score созданы в vm-контексте: снимаем в основной realm, иначе
    * deepStrictEqual спотыкается о разные прототипы Array */
@@ -137,6 +137,8 @@ test('mirroring: z of polar vectors flips, spin keeps z, score and server swap',
   assert.deepEqual([...s.ball.w],[-7,-8,9]);                   // осевой вектор: x,y меняются, z нет
   assert.deepEqual([...s.racket.pos],[0,1,-2]); assert.deepEqual([...s.racket.n],[0,0,-1]);
   assert.equal(s.racket.sw,0.5); assert.equal(s.rally,4);
+  assert.equal(s.racket.roll, -.63); assert.equal(s.racket.face, -1);
+  assert.equal(netMirrorState(s).racket.roll, .63);
   assert.deepEqual([...s.score],[5,3]); assert.equal(s.server,-1); assert.equal(s.who,-1);
   assert.deepEqual([...netMirrorInput({pos:[0,0.3,1.2],n:[0,0,-1],sw:0.4}).pos],[0,0.3,-1.2]);
   // отражение — инволюция: обратный ход возвращает кадр отправителя
@@ -156,9 +158,10 @@ test('both roles mirror what arrives: guest sees the host frame, host sees the g
   assert.deepEqual([...game.score],[5,3]);
   assert.equal(net.opponentRacket.pos.z,-0.9);
   const h = fixture(); h.net.isHost=true; h.net.state='IN_MATCH';
-  h.net._handle({ type:'input', pos:[0,0.3,1.2], n:[0,0,-1], sw:0.6 });
+  h.net._handle({ type:'input', pos:[0,0.3,1.2], n:[0,0,-1], sw:0.6, roll:-.35, face:-1 });
   assert.equal(h.net.opponentRacket.pos.z,-1.2);
   assert.equal(h.net.opponentRacket.normal.z,1);
+  assert.equal(h.net.opponentRacket.roll,.35); assert.equal(h.net.opponentRacket.face,-1);
 });
 test('host serve flag is copied to the guest only between rallies', () => {
   const { net, game } = fixture(); net.isHost=false;

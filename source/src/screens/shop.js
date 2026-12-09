@@ -1,7 +1,7 @@
 Router.def('shop', {
   mood: 'shop',
   render() {
-    return `${UI.hud()}<div class="scroll">
+    return `${UI.hud({ title: 'nav.shop', wallet: true })}<div class="scroll">
       <div class="sec-title rise" style="--d:1"><span class="h2">${Art.icon('refresh', { c: '#9CFFD0' })}<span data-l10n="shop.daily">${t('shop.daily')}</span></span><span class="dim" data-goods-count style="font-size:11.5px">${t('shop.goodsCount', { n: Catalog.shop().length })}</span></div>
       <div class="grid3">${Catalog.shop().map((it, i) => this.card(it, i)).join('')}</div>
       <div class="sec-title rise" style="--d:9" id="gemPacks"><span class="h2">${Art.gem(22)}<span data-l10n="cur.gemsWord">${t('cur.gemsWord')}</span></span><span class="chip">${Art.icon('tg', { c: '#7DD3FF' })} Telegram Stars</span></div>
@@ -108,13 +108,7 @@ Router.def('shop', {
           const card = $(`.screen.current [data-item="${it.id}"] .ic-p`); if (card) { card.className = 'ic-p own'; card.innerHTML = Art.icon('check', { c: '#9CFFD0' }) + t('shop.owned'); }
         });
         const click = (e) => {
-          if (!e.target.closest('[data-a=equip]') || !S.owned.includes(it.id) || it.kind !== 'racket') return;
-          S.equipped.racket = it.id; saveNow();
-          if (typeof GameHost !== 'undefined' && GameHost.ready) GameHost.send('equip', { equipped: S.equipped });
-          toast(t('shop.equipped', { name: itemName(it) }), 'check'); Sheet.close();
-          if (Router.cur === 'profile') {
-            Router.repaint(); Router.active.el.querySelector('.eq').focus({ preventScroll: true });
-          }
+          if (e.target.closest('[data-a=equip]') && UI.equipRacket(it.id)) Sheet.close();
         };
         w.addEventListener('click', click);
         return () => { alive = false; timers.forEach(clearTimeout); cancelAnimationFrame(raf); w.removeEventListener('click', click); stage.removeEventListener('pointerdown', down); stage.removeEventListener('pointermove', move); stage.removeEventListener('pointerup', end); stage.removeEventListener('pointerleave', end); stage.removeEventListener('pointercancel', end); };

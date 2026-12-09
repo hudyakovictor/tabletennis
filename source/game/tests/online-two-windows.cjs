@@ -36,7 +36,7 @@ async function frameOf(page) {
   }
   const chrome = process.env.CHROME_BIN || (process.platform === 'linux'
     ? await chromium.executablePath() : '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome');
-  const srv = spawn('node', ['tools/online-host.js', String(PORT)], { cwd: path.join(ROOT, 'game') });
+  const srv = spawn('node', ['tools/online-host.js', String(PORT), ...(process.argv[2] ? [path.resolve(process.argv[2])] : [])], { cwd: path.join(ROOT, 'game') });
   srv.stdout.on('data', (d) => process.stdout.write('[srv] ' + d));
   srv.stderr.on('data', (d) => process.stdout.write('[srv-err] ' + d));
   await sleep(900);
@@ -75,13 +75,13 @@ async function frameOf(page) {
   try {
     browsers.push(await launch()); browsers.push(await launch());
     const a = await mk(0, `http://localhost:${PORT}/`);
-    await a.waitForSelector('[data-act="online"]', { timeout: 40000 });
+    await a.waitForSelector('[data-entry=online]', { timeout: 40000 });
     check('адрес реле берётся с той же страницы', /\/api\/relay$/.test(await a.evaluate(() => GameHost.relayUrl())),
       await a.evaluate(() => GameHost.relayUrl()));
 
-    await clickSel(a, '[data-act="online"]');
+    await clickSel(a, '[data-entry=online]');
     await a.waitForSelector('[data-act="create"]', { timeout: 20000 });
-    check('плитка «Онлайн» ведёт в лобби', await a.evaluate(() => String(Router.cur)) === 'online');
+    check('«С другом» сразу открывает сетевое лобби', await a.evaluate(() => String(Router.cur)) === 'online');
     check('в простаивающем лобби нет «связь потеряна»',
       !(await lobbyText(a)).includes('Связь потеряна'), await lobbyText(a));
 
@@ -123,6 +123,12 @@ async function frameOf(page) {
     console.log('  A', JSON.stringify(ra), '\n  B', JSON.stringify(rb));
     check('оба движка в матче', ra.inMatch && rb.inMatch);
     check('роли зеркальные', ra.side === -rb.side, `side ${ra.side}/${rb.side}`);
+    await Promise.all([fa, fb].map(f => f.waitForFunction(() => {
+      const p = __game.aiPaddle, r = __game.network.opponentRacket;
+      return Math.abs(r.roll) > .05 && p.poseReady && p.activeFace === r.face &&
+        Math.abs(p.roll-r.roll) < .025 && V3.dist(p.pos,r.pos) < .025;
+    }, {timeout:15000})));
+    check('дальняя ракетка показывает позу второго игрока, а не локального бота', true);
     check('счёт не расходится', ra.score.join(':') === rb.score.slice().reverse().join(':'),
       `${ra.score} против ${rb.score} (у гостя перевёрнут)`);
     const boards = await Promise.all([a,b].map(p => p.$eval('.net-hud-slot .match-hud', el => {

@@ -33,7 +33,7 @@ order = ['core/util.js','core/i18n.js','locales/ru.js','locales/en.js','core/sta
          'ui/ui.js','ui/stroke_icons.js','ui/match_hud.js','services/miss_shots.js','services/game_host.js','services/diagnostics.js','services/career.js',
          'screens/hub.js','screens/settings.js','screens/matchmaking.js','screens/online.js','screens/battle_common.js',
          'screens/match.js','screens/training.js','screens/result.js',
-          'ui/item_art.js','data/catalog.js','screens/shop.js','data/season.js','screens/pass.js','screens/ranks.js','screens/profile.js','ui/preloader.js','main.js']
+           'ui/item_art.js','data/catalog.js','screens/shop.js','data/season.js','screens/pass.js','screens/tournaments.js','screens/ranks.js','screens/profile.js','ui/preloader.js','main.js']
 # --- настоящий движок: собираем game/ и встраиваем как строку для iframe srcdoc ---
 import os
 from game.tt._bundle import build_frame

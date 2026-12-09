@@ -675,8 +675,7 @@ class Game {
 
   /* --------------------------- training ---------------------------- */
   get playerPaddleVisible() {
-    return this.settings.showPlayerPaddle !== false &&
-      (this.state === GS.MENU || (this.ui ? this.ui.inputMode !== 'touch' : this.pointerFine !== false));
+    return this.settings.showPlayerPaddle !== false;
   }
   get playerActiveFace() { return this._equippedRacket === 'r-pan' ? 1 : this._playerFace === -1 ? -1 : 1; }
   startTraining(options = {}) {
@@ -847,6 +846,7 @@ class Game {
     this._paddleHold = null;
     const b = this.ball;
     const pad = this.player;
+    this._serveOrigin = V3.clone(pad.pos);
     const toss = STROKE_CONFIG.serve.toss;
     // ITTF requires a near-vertical toss of at least 16 cm; we throw ~30 cm
     parkServeBall(b.p, pad, this.settings && this.settings.hand);
@@ -904,9 +904,8 @@ class Game {
     return this._sc;
   }
 
-  /** Promote an early-started serve swipe (begun in SERVE_READY or while the
-   *  toss was still rising) once the ball crests its apex and enters the legal
-   *  falling window. Never promotes horizontally off-line presses. */
+  /** Admit the early backswing or a hold in the original serve oval only
+   *  once the toss enters its legal falling window. */
   promotePendingServeZone() {
     const sw = this.swipe;
     const pz = sw && sw.pressZone;
@@ -914,7 +913,7 @@ class Game {
     if (this.state !== GS.SERVE_TOSS || this.server !== 1 || !this.ball || this.ball.lastHitBy !== 0) return false;
     const rise = this.tossRiseNow();
     if (!(this.ball.v && this.ball.v.y < 0 && rise >= MATCH_RULES.serveTossMinRise - 1e-6)) return false;
-    if (pz.pendingServeDrop) {
+    if (pz.pendingServeDrop || this.ownsServeHold()) {
       pz.accepted = true;
       pz.reason = null;
       pz.pendingServeDrop = false;
@@ -1324,6 +1323,7 @@ class Game {
     if (this.swipe) this.swipe.cancel();
     this.pointerDown = false; this.swipeReleasedAt = -Infinity;
     this._prep = 0; this.liveStroke = null; this._settlePaddleFace = true;
+    if (this._paddleHold) this.holdPaddlePose();
     this.player.forehand = paddleForehand(this.player.pos.x, this.settings.hand);
     return true;
   }
@@ -1913,6 +1913,7 @@ class Game {
    * малой скорости — ничего: обычный обмен остаётся чистым. */
   _trailCrumb(b) {
     const cal = this._calEffective || this._cal;
+    if (!this.freePlay && !this.training) return;
     if (this.reducedMotion || this.settings.showTrail === false || cal?.trailLen === 0 || !this.particles || typeof this.particles.spawn !== 'function') return;
     if (this.time - (this._crumbT || -1) < 0.029) return;
     const measured = measureShotSpin(b.w, b.v);
@@ -2087,6 +2088,12 @@ class Game {
       ? Math.max(.25, CONTACT_CORRIDOR_RULES.strokeReleaseWindowSec) : .25;
   }
 
+  ownsServeHold() {
+    const sw = this.swipe, zone = sw?.pressZone;
+    return !!(zone?.mouseServeHold && zone.shotId === this.shotId && sw.active && this.pointerDown &&
+      this.time - sw.startT >= STROKE_CONFIG.serve.mouseHoldDelay && (sw.tapMaxMovePx || 0) <= 10 && !isRealStroke(sw.m, true));
+  }
+
   playerStrokeIntent(serving = false) {
     const sw = this.swipe;
     const lastSample = sw.samples[sw.samples.length - 1];
@@ -2122,17 +2129,14 @@ class Game {
     const m = fresh || held ? sw.m
       : !sw.active && releasedAge >= 0 && releasedAge < deadWin ? sw.lastReleased : null;
     if (isRealStroke(m, serving)) return m;
-    // An owned mouse hold is a serve request, not a synthetic swipe. Wait for
-    // the legal falling toss to reach the actual blade; never move the bat or
-    // give this stationary press any strike rights in the subsequent rally.
+    // A mouse hold can meet only its own falling toss, at the blade pose of
+    // this physics substep (the render-frame endpoint may still be ahead).
     const zone = sw.pressZone, cfg = STROKE_CONFIG.serve;
     if (serving && !this.paused && this.state === GS.SERVE_TOSS && this.server === 1 &&
         this.ball.live && this.ball.lastHitBy === 0 && this.ball.v.y < 0 &&
         this.tossRiseNow() >= MATCH_RULES.serveTossMinRise - 1e-6 &&
-        sw.active && this.pointerDown && zone?.pointerType === 'mouse' && zone.serving &&
-        zone.shotId === this.shotId && zone.accepted && !this.pressConsumed() &&
-        this.time - sw.startT >= cfg.mouseHoldDelay && (sw.tapMaxMovePx || 0) <= 10 &&
-        V3.dist(this.ball.p, this.player.pos) <= cfg.mouseHoldRadius) {
+        zone?.accepted && this.ownsServeHold() &&
+        V3.dist(this.ball.p, this._subPad?.pos || this.player.pos) <= cfg.mouseHoldRadius) {
       return tapStrokeMetrics(sw.m, zone.pressX, zone.pressY, true);
     }
     return null;
@@ -2439,10 +2443,12 @@ class Game {
     this.syncPlayerPaddleFace();
   }
   /** Preserve the actual blade pose until the next pointer input. */
-  holdPaddlePose() {
+  holdPaddlePose(swingVelocity) {
     const pad = this.player, pt = this.pointer || { x: .5, y: .55 };
     const activeFace = pad.activeFace || 1, roll = pad.roll || 0;
-    this._paddleHold = { x: pt.x, y: pt.y, gestureId: this.swipe?.gestureId,
+    const travel = swingVelocity && !this.reducedMotion && this.settings.followThrough !== false
+      ? V3.mul(V3.new(), swingVelocity, Math.min(.018, .11 / Math.max(.001, V3.len(swingVelocity)))) : null;
+    this._paddleHold = { x: pt.x, y: pt.y, gestureId: this.swipe?.gestureId, travel,
       pos: V3.clone(pad.pos), normal: V3.clone(pad.normal), roll, activeFace,
       minY: pad.pos.y,
       q: pad.q ? Q.copy(Q.new(), pad.q) : paddlePoseQuaternion(V3.mul(V3.new(), pad.normal, activeFace), roll) };
@@ -2589,19 +2595,36 @@ class Game {
     const ai = this.ai, pad = this.aiPaddle;
     if (!ai || !pad || this._idleStill) return;
     const old = V3.copy(pad.prevPos || (pad.prevPos = V3.new()), pad.pos);
+    const velocity = pad.vel || (pad.vel = V3.new());
+    const peer = this.network?.isInMatch && this.network.opponentRacket;
+    if (peer) {
+      V3.copy(pad.pos, peer.pos); V3.copy(pad.normal, peer.normal);
+      pad.roll = peer.roll || 0; pad.activeFace = peer.face || 1;
+      paddlePoseQuaternion(V3.mul(V3.new(), pad.normal, pad.activeFace), pad.roll, pad.q);
+      V3.mul(velocity, V3.sub(velocity, pad.pos, old), 1 / Math.max(dt, 1e-4));
+      pad.poseReady = true; return;
+    }
+    const serving = this.state === GS.SERVE_TOSS && this.server === -1 && this.ball?.live && this.ball.lastHitBy === 0;
     // AI movement owns position on both flights; an old stroke template
     // must not replay another swing or overwrite the next interception.
-    const pose = this.aiPaddleMotion && this.aiPaddleMotion.sample(dt, { yaw: 0, pitch: -15 * DEG, roll: .28 });
+    const pose = !serving && this.aiPaddleMotion?.sample(dt, { yaw: 0, pitch: -15 * DEG, roll: .28 });
     if (pose?.q) {
       V3.copy(pad.pos, ai.pos);
       V3.copy(pad.normal, pose.normal);
       Q.copy(pad.q, pose.q); pad.roll = pose.roll; pad.activeFace = pose.activeFace;
     } else {
       V3.copy(pad.pos, ai.pos);
-      const fn = ai.faceNormal, an = ai.anim || {}, windup = an.windup || 0, swing = an.swing || 0;
-      // Keep the bot's timing and swing logic intact, but do not visibly
-      // cock its racket for returns. A preparatory pose is serve-only.
-      const visualWindup = this.state === GS.SERVE_TOSS && this.server === -1 ? windup : 0;
+      const fn = ai.faceNormal, swing = ai.anim?.swing || 0;
+      let visualWindup = 0;
+      if (serving) {
+        const { toss, windup } = STROKE_CONFIG.serve;
+        const phase = serveStrokePhase(this.ball, this.tossStartY ?? PH.TABLE_Y + toss.height, this.tossApex, PH.TABLE_Y + toss.aiContactHeight);
+        visualWindup = (1 - Math.abs(phase - 1)) * (this.reducedMotion ? .4 : 1);
+        const forward = Math.max(0, phase - 1);
+        pad.pos.x = lerp(ai.pos.x, this.ball.p.x, forward) + (ai.forehand === false ? 1 : -1) * windup.lateral * visualWindup;
+        pad.pos.y = lerp(ai.pos.y, this.ball.p.y - .025, forward) - windup.yDrop * visualWindup;
+        pad.pos.z = lerp(ai.pos.z, this.ball.p.z - windup.contactZ, forward) - windup.amplitude * .78 * visualWindup;
+      }
       const normal = this._aiNorm || (this._aiNorm = V3.new());
       V3.set(normal, fn.x + visualWindup * .14 - swing * .10,
         fn.y - visualWindup * .25 + swing * .16, fn.z);
@@ -2612,8 +2635,7 @@ class Game {
     }
     const clearance = paddleTableClearance(pad.pos, pad.normal, pad.roll, PH.TABLE_Y, PH.T_HALF_WID, PH.T_HALF_LEN, pad.q);
     if (clearance < .006) pad.pos.y += .006 - clearance;
-    V3.copy(ai.pos, pad.pos);
-    const velocity = pad.vel || (pad.vel = V3.new());
+    if (!serving) V3.copy(ai.pos, pad.pos);
     V3.mul(velocity, V3.sub(velocity, pad.pos, old), 1 / Math.max(dt, 1e-4));
     pad.poseReady = true;
   }
@@ -2949,18 +2971,18 @@ class Game {
    *  исполняет, а неизвестный id остаётся нейтральным: вспышка не имеет права
    *  выдавать неклассифицированный контакт за конкретный удар. */
   _recordContactFlash(side, strokeId, contactP, t) {
-    if (this.reducedMotion || this.paused || this._ttSleeping || this.preview?.active) return;
-    if (this.state === GS.MENU || this.state === GS.SPLASH) return;
+    const flashes = this.contactFlashes;
+    if (!flashes || this.reducedMotion || this.paused || this._ttSleeping || this.preview?.active || this.replayer?.on) return;
+    if (this.state !== GS.RALLY && this.state !== GS.SERVE_TOSS) return;
+    if (!Number.isFinite(t) || !contactP || !Number.isFinite(contactP.x) || !Number.isFinite(contactP.y) || !Number.isFinite(contactP.z)) return;
     const known = strokeId && STROKES[strokeId] ? strokeId : null;
     const meta = known ? (STROKES[SERVE_STROKE_ALIAS[known] || known] || STROKES.BLOCK) : null;
     const rgb = flashRgb(meta);
     const ident = side + '/' + (this.shotId || 0);
     if (this._contactFlashSeen && this._contactFlashSeen.has(ident)) return;
     if (this._contactFlashSeen) this._contactFlashSeen.add(ident);
-    const p = contactP ? V3.clone(contactP) : V3.clone(this.ball.p);
-    const life = CONTACT_FLASH_LIFE_S;
-    if (this.contactFlashes) this.contactFlashes.push({ side, id: known, p, r: rgb[0], g: rgb[1], b: rgb[2], birth: t, life });
-    if (this.contactFlashes && this.contactFlashes.length > 2) this.contactFlashes.splice(0, this.contactFlashes.length - 2);
+    flashes.push({ side, id: known, p: V3.clone(contactP), r: rgb[0], g: rgb[1], b: rgb[2], birth: t, life: CONTACT_FLASH_LIFE_S });
+    if (flashes.length > 2) flashes.shift();
   }
 
   render() {
@@ -2987,10 +3009,10 @@ class Game {
  * Одна пульса = один принятый контакт. Живёт в НЕЗАМЕДЛЕННОМ времени
  * Game.time (120 мс реальных при любом timeScale), не зависит от шлейфа,
  * частиц и инвентаря. */
-const CONTACT_FLASH_LIFE_S = 0.16;     // дольше держится — лучше читается обратная связь
-const CONTACT_FLASH_OPACITY = 0.40;    // пик; дальше (1-age)^2 — ярче
-const CONTACT_FLASH_W0 = 3.5;          // 1.75 диаметра мяча в пике — больше кольцо
-const CONTACT_FLASH_W1 = 1.8;          // к исходу — 2.6 диаметра
+const CONTACT_FLASH_LIFE_S = 0.12;
+const CONTACT_FLASH_OPACITY = 0.24;
+const CONTACT_FLASH_W0 = 3.5;          // nominal diameter in ball radii
+const CONTACT_FLASH_W1 = 0.9;
 
 function hexToRgb(h) {
   const n = parseInt(h.replace('#', ''), 16);

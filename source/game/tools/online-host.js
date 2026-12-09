@@ -18,7 +18,7 @@ const path = require('node:path');
 const zlib = require('node:zlib');
 const { createRelay } = require('../tt/server');
 
-const PAGE = path.resolve(__dirname, '..', '..', '..', 'play', 'index.html');
+const PAGE = process.argv[3] ? path.resolve(process.argv[3]) : path.resolve(__dirname, '..', '..', '..', 'play', 'index.html');
 const { server, rooms } = createRelay();
 
 /* дефолтный handler реле отвечает «relay server» на любой путь; для теста

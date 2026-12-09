@@ -199,6 +199,12 @@ function bindGameInput(game) {
       game.swipe.pressZone = ballZone || { accepted: false, shape: MATCH_RULES.zoneShape,
         radius: MATCH_RULES.pressRadiusPx, distancePx: null, score: null, along: null,
         across: null, reason: 'OUTSIDE_ZONE', pointerType };
+      if (serveReadyPress) game.swipe.pressZone.singleGestureToss = true;
+      if (preparingServe && pointerType === 'mouse' && e.button === 0 && (e.buttons & 1)) {
+        // Only the original serve zone can arm a hold. The wider backswing
+        // corridor may admit movement later, not a motionless button.
+        game.swipe.pressZone.mouseServeHold = ballZone?.accepted || ballZone?.reason === 'SERVE_TOSS_LOW';
+      }
 
       // Seamless early-serve backswing continuity: if the player begins their
       // serve gesture during SERVE_READY (one-motion toss+strike) or while the
@@ -208,7 +214,6 @@ function bindGameInput(game) {
         const rising = serveReadyPress || (game.ball && game.ball.v && game.ball.v.y >= -0.05);
         if (rising && canArmEarlyServeSwipe(game.project(game.ball.p, {}), n, rect.width, rect.height, pointerType)) {
           game.swipe.pressZone.pendingServeDrop = true;
-          game.swipe.pressZone.singleGestureToss = serveReadyPress;
         }
       } else if (!servePress && !serveReadyPress && !game.swipe.pressZone.accepted &&
           game.state === GS.RALLY && corridor && corridor.valid) {
@@ -292,6 +297,10 @@ function bindGameInput(game) {
       if (activeStrokePointerId !== null && e.pointerId !== activeStrokePointerId) {
         if (e.cancelable) e.preventDefault();
         return;
+      }
+      // Releasing the primary button in a chord is pointermove, not pointerup.
+      if (game.swipe.pressZone?.mouseServeHold && e.pointerId === activeStrokePointerId && !(e.buttons & 1)) {
+        game.cancelInput('primary_button_released', e); return;
       }
       if ((game.swipe.active || game._playerWork?.held) && ptrs.size < 2) {
         const z = game.swipe.pressZone;
@@ -436,6 +445,9 @@ function bindGameInput(game) {
       else if (!ptrs.size && !game.swipe.active) { game.cancelPaddleTrick(); track(e); }
     });
     window.addEventListener('pointerup', (e) => { if (ptrs.has(e.pointerId) || cameraDrag && cameraDrag.id === e.pointerId) up(e); });
+    window.addEventListener('pointercancel', (e) => {
+      if (e.pointerId === activeStrokePointerId && e.target !== c) game.cancelInput('pointercancel', e);
+    });
     window.addEventListener('blur', () => { game.cancelInput('window_blur'); game.setPaused(true); });
     document.addEventListener('visibilitychange', () => {
       if (game.debugRecording) game.logInput('visibility', { outcome: { state: document.visibilityState } });

@@ -78,7 +78,7 @@ Router.def('ranks', {
     const tab = this.tab || 'world';
     /* Фильтр стоит ПЕРВЫМ (важнее заголовка), плитки ниже собраны в одну
      * общую плашку — визуально группа, а не разрозненные элементы. */
-    return `${UI.hud()}<div class="scroll">
+    return `${UI.hud({ title: 'ranks.title' })}<div class="scroll">
       <div class="seg rise" style="--d:0;margin:8px 14px 4px" id="rkSeg"><span class="pill"></span><button class="${tab === 'world' ? 'on' : ''}" data-v="world" data-l10n="ranks.world">${t('ranks.world')}</button><button class="${tab === 'friends' ? 'on' : ''}" data-v="friends" data-l10n="common.friends">${t('common.friends')}</button><button class="${tab === 'club' ? 'on' : ''}" data-v="club" data-l10n="ranks.club">${t('ranks.club')}</button></div>
       <div class="pg-head rise" style="--d:1;margin:4px 14px 6px"><div class="h1" data-l10n="ranks.title">${t('ranks.title')}</div><span class="chip gold">${Art.icon('clock', { c: '#FFE28A' })} <span data-season-left>${t('ranks.seasonChip', { left: globalThis.TTSeason.seasonLeftShort() })}</span></span></div>
       <div class="pnl rk-plate rise" style="--d:2"><div id="rkBody" class="rk-body">${this.body(tab)}</div></div></div>`;

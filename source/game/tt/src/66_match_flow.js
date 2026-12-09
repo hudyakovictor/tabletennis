@@ -198,7 +198,6 @@ function applyMatchHit(game, side, racket, contactP, quality, info) {
     } else if (isFastSloppy) {
       game.audio.whoosh(clamp(speed / 12, 0.4, 1.0), 'sloppy/' + game.shotId);
     }
-    if (side > 0 && game.lastSweet !== undefined && game.lastSweet < 0.30) game.buzz(16);
     if (game.feedback) {
       game.feedback.execute({
         quality: quality ?? 0.8,
@@ -208,7 +207,7 @@ function applyMatchHit(game, side, racket, contactP, quality, info) {
         contactPoint: contactP,
         side,
         skipBaseHitAudio: true,
-        skipBaseHaptic: true,
+        skipBaseHaptic: true, skipScreenFlash: true,
       });
     }
     /* Всплеск частиц в точке контакта убран совсем: салют ровно там, куда
@@ -217,7 +216,6 @@ function applyMatchHit(game, side, racket, contactP, quality, info) {
      * (_recordContactFlash); вердикт ввода остаётся за шлейфом и текстом. */
 
     if (side > 0) {
-      game.hitFlash = Math.min(game.hitFlash + 0.55, 1);   // периферия, не точка контакта
       game.lastShotInfo = {
         stroke: racket.stroke, speed: speed * 3.6, spin: spin / TAU,
         side, shotId: game.shotId, v: shotVec(b.v), w: shotVec(b.w),
@@ -243,7 +241,7 @@ function applyMatchHit(game, side, racket, contactP, quality, info) {
       if (sid === 'LOOP' || sid === 'COUNTER') game.matchTasks.topspin++;
       else if (sid === 'SMASH') game.matchTasks.smash++;
       if (racket.isServe) game.matchTasks.serves++;
-      game.buzz(Math.round(lerp(8, 26, clamp(speed / 90, 0, 1))));
+      game.buzz(Math.round(lerp(8, 32, smoothstep(2, 16, speed))));
       game.shakeIt(clamp(speed / 55, 0.03, 0.38) * 0.45, V3.new(rndSym(0.4), 0.5, 1));
       // Time is changed only by the player's separate slow-motion control.
       // refresh the landing preview

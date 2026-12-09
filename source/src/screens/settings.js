@@ -113,7 +113,9 @@ function openSettings() {
     return `<div class="calrow"><div class="cal-t"><b>${label}</b></div><div class="cal-c"><input type="range" min="0" max="100" step="any" value="${value}" data-audio="${key}" aria-label="${label}"><span class="cal-v num" data-audiov="${key}">${+value.toFixed(1)}%</span></div></div>`;
   }).join('');
   if (!GameHost.frame) GameHost.ensure();
-  Sheet.open(`<div class="h1" style="margin:4px 4px 14px">${t('set.title')}</div>
+  Sheet.open(`${UI.sheetHeading('set.title')}
+    <div class="settings-reports"><button data-a="diagnostics">${t('debug.title')}</button><button data-a="screenshot">${t('debug.screenshot')}</button>
+      ${['match','train'].includes(Router.cur) ? `<button data-a="mark" ${GameHost.debug ? '' : 'hidden'}>${t('debug.mark')}</button>` : ''}${DEVMODE ? `<button data-a="zone">${t('dev.zone')}</button>` : ''}</div>
     <div class="settings-diff">
       <div class="settings-diff-head"><b>${t('set.diff')}</b><small>${t('set.diffHint')}</small></div>
       <div class="seg" id="dseg" role="group" aria-label="${t('set.diff')}"><span class="pill"></span>${DIFFS.map((d) => `<button data-v="${d.id}" class="${S.diff === d.id ? 'on' : ''}">${t(d.tk)}</button>`).join('')}</div>
@@ -176,6 +178,8 @@ function openSettings() {
       };
       refreshMisses();
       w.addEventListener('click', (e) => {
+        const report = e.target.closest('.settings-reports [data-a]');
+        if (report) { if (report.dataset.a === 'zone') devZoneSheet(); else if (report.dataset.a === 'mark') diagnosticMarkFrame(); else diagnosticsSheet({ focusScreenshot: report.dataset.a === 'screenshot' }); return; }
         const calReset = e.target.closest('[data-a=calReset]');
         if (calReset) {
           if (!GameHost.ready || !GameHost.calibrationReady) return;
@@ -191,6 +195,7 @@ function openSettings() {
         const row = e.target.closest('.srow'); const toggle = e.target.closest('.tgl') || (row && row.querySelector('.tgl')); if (!toggle) return;
         const k = toggle.dataset.k;
         const value = k === 'debug' ? GameHost.setDebug(!GameHost.debug) : (S[k] = !S[k]);
+        const mark = w.querySelector('[data-a=mark]'); if (k === 'debug' && mark) mark.hidden = !value;
         if (k !== 'debug') { save(); GameHost.syncSettings(); }
         toggle.classList.toggle('on', value); toggle.setAttribute('aria-pressed', String(!!value));
         Sfx.sync(); refreshAudio(); refreshSettingsCalibration(w);

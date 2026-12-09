@@ -29,18 +29,18 @@ function boot() {
   TGX.load().then(() => { mob(); document.body.classList.toggle('in-tg', TGX.inTG); try { Progress.boot(); } catch (e) {} });
   try { FX.init(); } catch (e) { console.error(e); }
   try { BG.init(); } catch (e) { console.error(e); }
-  Nav.build(); Dev.build();
+  Dev.build();
   setQuality(S.quality || 'high');
-  const start = new URLSearchParams(location.search).get('s');
+  const params = new URLSearchParams(location.search), start = params.get('s'), room = params.get('room');
   if (start && Router.screens[start]) {
     if (start !== 'splash') Preloader.cancel();
     if (start === 'result') Router.go('result', { data: Demo.result(true) });
     else if (start === 'chest') Router.go('chest', { data: { kind: 'gold' } });
-    else Router.go(start, { mode: start === 'splash' ? 'instant' : 'auto' });
-  } else if (/^[A-Za-z0-9]{5}$/.test(new URLSearchParams(location.search).get('room') || '')) {
+    else Router.go(start, { mode: start === 'splash' ? 'instant' : 'auto', data: start === 'online' ? { room } : null });
+  } else if (/^[A-Za-z0-9]{5}$/.test(room || '')) {
     /* ссылка ?room=КОД ведёт сразу в онлайн-лобби: друг не ищет кнопку, а
      * команда join встанет в очередь GameHost и уйдёт движку, когда тот будет готов */
-    Preloader.cancel(); Router.go('online');
+    Preloader.cancel(); Router.go('online', { data: { room } });
   } else Router.go('splash', { mode: 'instant' });
   window.addEventListener('resize', () => { try { FX.resize(); BG.resize(); } catch (e) {} });
 }

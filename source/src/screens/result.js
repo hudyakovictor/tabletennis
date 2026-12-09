@@ -103,8 +103,7 @@ Router.def('result', {
     return `<div class="res ${outcome}" data-outcome="${outcome}">
       <div class="res-scroll scroll" role="region" tabindex="0" aria-label="${t('result.summary')}"><div class="res-report">
         <header class="res-header">
-          <div class="club-brand res-brand"><i aria-hidden="true"></i>${t('result.summary')}</div>
-          <h1 class="res-title h-display">${t('result.' + outcome)}</h1>
+          <div class="res-verdict"><span aria-hidden="true">${Art.icon(d.win ? 'cup' : 'flag')}</span><div><small class="res-brand">${t('result.summary')}</small><h1 class="res-title h-display">${t('result.' + outcome)}</h1></div></div>
           ${d.quit ? `<p class="res-context">${t('result.surrender')}</p>` : ''}
           <div class="res-score" aria-label="${t('match.score')}">
             <div class="rs-p ${d.win === true ? 'w' : ''}"><b title="${esc(names[0])}">${esc(names[0])}</b></div>
@@ -129,7 +128,7 @@ Router.def('result', {
         ${report.loot ? `<section class="res-section res-reward"><h2>${t('result.reward')}</h2><div>${Art.coin(22)}<b class="num">+${report.loot.coins}</b><span>${t('result.rewardCoins')}</span></div>${report.loot.chest ? `<div>${Art.chest('silver', 24)}<span>${t('result.chestSent')}</span></div>` : ''}</section>` : ''}
         ${d.quests?.length ? `<section class="res-section res-quests"><h2>${t('result.questDone')}</h2>${d.quests.map(q => `<p>${esc(q.id && I18n._lookup('mission.' + q.id) ? t('mission.' + q.id) : q.t)}<small>${t(q.claimed ? 'result.questClaimed' : 'result.questReady')}</small></p>`).join('')}<p class="res-note">${t('result.questReward')}</p></section>` : ''}
       </div></div>
-      <footer class="res-btns"><button class="b3 dark" data-act="next">${t('hub.matchDesk')}</button><button class="b3 green" data-act="again">${Art.icon('refresh', { c: 'currentColor' })}${t('result.rematch')}</button></footer>
+      <footer class="res-btns"><button class="b3 dark" data-act="next">${t('arena.lobby')}</button><button class="b3 green" data-act="again">${Art.icon('refresh', { c: 'currentColor' })}${t('result.rematch')}</button></footer>
     </div>`;
   },
   refreshLocale(el) { I18n.localizeDOM(el, this.render(this.d), '.rs-n'); return true; },
@@ -311,7 +310,6 @@ Router.def('chest', {
       if (this.phase === 'done') this._doneT = setTimeout(() => { if (this.phase === 'done') this.close(); }, 2600);
     }
   },
-  close() { clearTimeout(this._doneT); this.phase = 'closed'; Router.go('hub'); },
-  leave() { clearTimeout(this._t); clearTimeout(this._doneT); },
-  onBack() { Router.go('hub'); }
+  close() { clearTimeout(this._doneT); this.phase = 'closed'; Router.back(); },
+  leave() { clearTimeout(this._t); clearTimeout(this._doneT); }
 });

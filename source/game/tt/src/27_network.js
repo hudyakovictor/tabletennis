@@ -55,7 +55,7 @@ function netMirrorState(msg) {
   const b = msg.ball;
   if (b) out.ball = { p: netFlipZ(b.p), v: netFlipZ(b.v), w: netFlipAxial(b.w) };
   const r = msg.racket;
-  if (r) out.racket = { pos: netFlipZ(r.pos), n: netFlipZ(r.n), sw: r.sw };
+  if (r) out.racket = netMirrorInput(r);
   if (Array.isArray(msg.score)) out.score = [msg.score[1], msg.score[0]];
   if (msg.server === 1 || msg.server === -1) out.server = -msg.server;
   if (msg.who === 1 || msg.who === -1) out.who = -msg.who;
@@ -73,6 +73,7 @@ function netMirrorInput(msg) {
   const out = Object.assign({}, msg);
   if (Array.isArray(msg.pos)) out.pos = netFlipZ(msg.pos);
   if (Array.isArray(msg.n)) out.n = netFlipZ(msg.n);
+  if (Number.isFinite(msg.roll)) out.roll = -msg.roll;
   return out;
 }
 
@@ -302,7 +303,7 @@ class NetworkManager {
       type: 'state',
       t: g.time,
       ball: b.live ? { p: [b.p.x, b.p.y, b.p.z], v: [b.v.x, b.v.y, b.v.z], w: [b.w.x, b.w.y, b.w.z] } : null,
-      racket: { pos: [pad.pos.x, pad.pos.y, pad.pos.z], n: [pad.normal.x, pad.normal.y, pad.normal.z], sw: pad.swing },
+      racket: { pos: [pad.pos.x, pad.pos.y, pad.pos.z], n: [pad.normal.x, pad.normal.y, pad.normal.z], sw: pad.swing, roll: pad.roll, face: pad.activeFace },
       score: g.score.slice(),
       /* кто подаёт по мнению хоста — синхронизируется только на мёртвом мяче
        * (см. _applyRemoteState), чтобы не перепрыгивать подачу внутри розыгрыша */
@@ -329,7 +330,7 @@ class NetworkManager {
       type: 'input',
       pos: [pad.pos.x, pad.pos.y, pad.pos.z],
       n: [pad.normal.x, pad.normal.y, pad.normal.z],
-      sw: pad.swing,
+      sw: pad.swing, roll: pad.roll, face: pad.activeFace,
     });
     /* Когда гость ударил мяч (shotId изменился, lastHitBy = 1), сообщаем
      * об этом хосту — гостевые удары не проходят через tryAiHit на хосте. */
@@ -398,6 +399,7 @@ class NetworkManager {
       V3.set(op.pos, rp[0], rp[1], rp[2]);
       V3.set(op.normal, rn[0], rn[1], rn[2]);
       op.anim.swing = msg.racket.sw || 0;
+      op.roll = Number.isFinite(msg.racket.roll) ? msg.racket.roll : 0; op.face = msg.racket.face === -1 ? -1 : 1;
     }
     // The guest's authoritative score/server arrive here, not via its own
     // awardPoint(). Refresh the visible HUD only when one of them changes.
@@ -421,6 +423,7 @@ class NetworkManager {
     if (msg.pos) V3.set(op.pos, msg.pos[0], msg.pos[1], msg.pos[2]);
     if (msg.n) V3.set(op.normal, msg.n[0], msg.n[1], msg.n[2]);
     if (msg.sw !== undefined) op.anim.swing = msg.sw;
+    op.roll = Number.isFinite(msg.roll) ? msg.roll : 0; op.face = msg.face === -1 ? -1 : 1;
   }
 
   _vector(v) {

@@ -26,12 +26,15 @@ body.in-game #screens{pointer-events:none}
 .mx:not(.live) .match-hud-slot{visibility:hidden}
 .mx .match-actions{opacity:0;pointer-events:none;transform:translateY(-14px);transition:opacity .4s,transform .5s var(--spring2)}
 .mx.live .match-actions{opacity:1;pointer-events:auto;transform:none}
-.match-break{display:grid;gap:6px}.match-break>small{color:var(--club-amber);font-weight:800;font-size:10px;letter-spacing:.1em;text-transform:uppercase}
-.match-break h2{margin:0;font:900 26px/1.2 var(--display);letter-spacing:-.045em}.match-break p{margin:0 0 10px;color:#c4d6cd;font-size:13px}
-.match-break button,.match-break summary{min-height:46px;display:flex;align-items:center;gap:8px;padding:8px 14px;text-align:left;border:1px solid #9ab7ac40;border-radius:7px;background:#223337;color:#e6f2eb;font-weight:800;font-size:14px;cursor:pointer}
-.match-break button svg{width:18px;height:18px}.match-break .break-primary{background:var(--club-mint);color:#162921;border:0}.match-break .break-quit{color:#f1b5a6;background:transparent}
-.match-break summary{color:#b5c7c0;font-size:12px;background:none;border:0}.match-break summary:before{content:'+'}.match-break details[open] summary:before{content:'-'}
-.match-break details button{width:100%;margin-block:4px}.match-break :focus-visible{outline:2px solid var(--club-amber);outline-offset:1px}
+.match-break{display:grid;gap:6px}.match-break>small{color:var(--arena-violet);font:800 10px/1.2 var(--body);letter-spacing:.12em;text-transform:uppercase}
+.match-break h2{margin:0;font:italic 900 30px/1.1 var(--display);text-transform:uppercase;letter-spacing:-.045em}.match-break p{margin:0 0 9px;color:var(--arena-muted);font-size:13px}
+.match-break button{min-height:46px;display:flex;align-items:center;gap:10px;padding:8px 12px;text-align:left;border:1px solid var(--arena-line);border-radius:5px;background:var(--arena-panel);color:var(--arena-light);font-weight:800;font-size:15px}
+.match-break button svg{width:18px;height:18px}.match-break .break-primary{background:var(--arena-ember);color:#25150f;border-color:transparent}.match-break .break-quit{background:transparent;color:#ffc7b1}.match-break :focus-visible{outline:2px solid white;outline-offset:-2px}
+.settings-reports{display:flex;flex-wrap:wrap;gap:14px;margin-bottom:14px;border-block:1px solid var(--club-line)}.settings-reports button{min-height:44px;text-align:left;font-size:13px;font-weight:800;text-decoration:underline;text-underline-offset:4px}
+.room-entry{max-width:460px;margin:clamp(8px,7vh,60px) auto;padding:clamp(15px,4vw,30px);background:linear-gradient(135deg,#2c3752,#181e30);border:1px solid var(--arena-line);border-radius:12px 3px;color:var(--arena-light)}
+.room-emblem{display:grid;place-items:center;width:50px;height:50px;background:#4d5480;border-radius:5px;color:#e2deff}.room-emblem svg{width:29px;height:29px}.room-entry h1{margin:14px 0 0;font:italic 900 clamp(23px,5vw,32px)/1.1 var(--display);letter-spacing:-.045em;text-transform:uppercase}.room-entry .net-note{min-height:0;margin:6px 0 18px;color:var(--arena-muted);text-align:left}
+.room-join{margin:18px 0 12px}.room-join label{display:block;margin-bottom:5px;color:var(--arena-muted);font-size:12px}.room-join>div{display:flex;gap:8px}.room-join .net-in{height:46px;min-width:0;color:#fff;background:#101925;border:1px solid var(--arena-line);border-radius:5px;font:800 19px/1 var(--display)}
+.room-join button{min-width:64px;min-height:46px;padding-inline:13px;color:#fcfaff;background:#454b6a;border-radius:5px}.room-entry summary{padding:14px 0;min-height:44px;border-top:1px solid var(--arena-line);color:var(--arena-muted);font-size:12px;cursor:pointer}.room-entry details p{font-size:12px;overflow-wrap:anywhere}
 /* letterbox */
 .mx-bars i{position:absolute;left:0;right:0;height:13%;background:#000;z-index:6;transition:transform .7s var(--out)}
 .mx-bars i:first-child{top:0;transform:translateY(-101%)}.mx-bars i:last-child{bottom:0;transform:translateY(101%)}
@@ -45,7 +48,6 @@ body.in-game #screens{pointer-events:none}
 .mx-replay .rec i{width:10px;height:10px;border-radius:50%;background:#FF3B30;box-shadow:0 0 10px #FF3B30;animation:mpv .9s infinite}
 .mx-replay .b3{white-space:nowrap;flex:none;padding-left:14px;padding-right:14px}
 .mx-replay{gap:10px}
-.mx-dev{position:absolute;right:12px;bottom:calc(var(--sab) + 16px);z-index:9}
 .mx .m-serve{bottom:calc(var(--sab) + var(--tgb) + 74px);text-align:left;line-height:1.35;font-size:12.5px}
 /* ---- Optional academy: menus intercept input, the live objective does not. ---- */
 .academy{position:absolute;inset:0;pointer-events:none}
@@ -139,17 +141,10 @@ body.rm .academy-tabs button,body.rm .academy .b3,body.rm .academy .ib{transitio
 .dz-row b{text-align:right;color:#9BE8FF;font-size:12px}
 .dz-row .tgl{grid-column:2/4;justify-self:end}
 
-/* лобби: настоящий стол за хабом.
-   Характер signal arena — navy-вуаль, мягкие teal/coral-свечения и слабая
-   точечная фактура. Только CSS-слои: iframe, камера и рендер не тронуты. */
+/* The lobby is an exhibition, not an input surface. */
 #gamelayer.lobby{pointer-events:none}
 #gamelayer.lobby iframe{pointer-events:none}
 body.in-lobby #bg{visibility:hidden}
-.screen[data-id=hub].lobby::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;
-  background:
-    radial-gradient(120% 55% at 6% 100%,rgba(26,190,172,.20) 0%,transparent 68%),
-    radial-gradient(100% 50% at 104% 90%,rgba(255,90,70,.14) 0%,transparent 72%),
-    linear-gradient(180deg,rgba(4,6,16,.88) 0%,rgba(4,6,16,.30) 24%,rgba(4,6,16,0) 42%,rgba(4,6,16,0) 54%,rgba(4,6,16,.62) 70%,rgba(4,6,16,.94) 100%)}
 
 
 .zs-kpi{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:10px}

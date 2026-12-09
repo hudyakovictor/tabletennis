@@ -126,6 +126,7 @@ class HitFeedbackSystem {
    * Visual feedback: particles, glow, effects.
    */
   visual(quality, speed, spinType, spinMag, ctx) {
+    if (ctx.skipScreenFlash) return; // physical contacts already carry a local mark
     const game = this.game;
 
     /* Без «салюта» в точке контакта: фейерверк частиц при каждом ударе
@@ -156,7 +157,7 @@ class HitFeedbackSystem {
   haptic(quality, speed, spinType, ctx) {
     if (!this._hapticEnabled) return;
     if (this.game && this.game.settings && this.game.settings.haptics === false) return;
-    if (ctx.skipBaseHaptic && !ctx.isNetCord && !ctx.isEdge && !ctx.isWinner) return;
+    if (ctx.skipBaseHaptic) return;
 
     // Quality-based pattern selection
     let pattern;
@@ -218,7 +219,7 @@ class HitFeedbackSystem {
     }
 
     // Layer 3: Judgement line flash on perfect shots
-    if (quality > 0.9 && speed > 15) {
+    if (!ctx.skipScreenFlash && quality > 0.9 && speed > 15) {
       game.hitFlash = Math.min(1, game.hitFlash + 0.15);
     }
   }

@@ -65,7 +65,7 @@ test('a server repaint during the transition is coalesced rather than lost', asy
 test('dialog traps Tab, restores focus/inert, owns Escape and removes document listeners', async (t) => {
   const { page, errors } = await pageFixture(t, browser);
   await page.evaluate(() => {
-    document.querySelector('#opener').focus(); document.querySelector('#nav').inert = true;
+    document.querySelector('#opener').focus(); document.querySelector('#gamelayer').inert = true;
     fixture.closed = []; fixture.disposed = 0; fixture.escapes = 0;
     window.addEventListener('keydown', (e) => { if (e.key === 'Escape') fixture.escapes++; });
     fixture.Sheet.open('<h1>Dialog</h1><button disabled>disabled</button><fieldset disabled><button>fieldset-disabled</button></fieldset><button style="visibility:hidden">invisible</button><button id="first">first</button><button id="last">last</button><button hidden>hidden</button>', { onOpen: () => () => fixture.disposed++, onClose: (_, reason) => fixture.closed.push(reason) });
@@ -79,9 +79,9 @@ test('dialog traps Tab, restores focus/inert, owns Escape and removes document l
   await page.keyboard.press('Escape');
   const result = await page.evaluate(() => {
     fixture.Sheet.close(true);
-    return { open: !!fixture.Sheet.cur, focus: document.activeElement.id, disposed: fixture.disposed, closed: fixture.closed, escapes: fixture.escapes, keys: fixture.listenerCount(document, 'keydown', true), focusListeners: fixture.listenerCount(document, 'focusin'), screensInert: document.querySelector('#screens').inert, navInert: document.querySelector('#nav').inert };
+    return { open: !!fixture.Sheet.cur, focus: document.activeElement.id, disposed: fixture.disposed, closed: fixture.closed, escapes: fixture.escapes, keys: fixture.listenerCount(document, 'keydown', true), focusListeners: fixture.listenerCount(document, 'focusin'), screensInert: document.querySelector('#screens').inert, frameInert: document.querySelector('#gamelayer').inert };
   });
-  assert.deepEqual(result, { open: false, focus: 'opener', disposed: 1, closed: ['close'], escapes: 0, keys: 0, focusListeners: 0, screensInert: false, navInert: true });
+  assert.deepEqual(result, { open: false, focus: 'opener', disposed: 1, closed: ['close'], escapes: 0, keys: 0, focusListeners: 0, screensInert: false, frameInert: true });
   assert.deepEqual(errors, []);
 });
 
