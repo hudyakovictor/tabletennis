@@ -72,6 +72,9 @@ Router.def('result', {
       report = { rating: S.rating, xp: S.xp, xpMax: S.xpMax, level: S.level,
         oppRating, delta: pending ? Math.max(0, S.rating + ratingDelta(S.rating, oppRating, d.win)) - S.rating : null,
         xpGain: pending && !d.quit ? d.win ? 180 : 60 : null,
+        /* Сезонный XP — из того же факта матча, что и рейтинг: победа/поражение
+         * двигают пропуск. Сдача не приносит ничего — и это честно видно. */
+        passGain: pending && !d.quit ? d.win ? 40 : 15 : null,
         loot: pending && d.win ? { coins: 90, chest: (S.chests || []).some(c => !c) } : null,
         names: [d.names?.[0] ?? S.name ?? null, d.names?.[1] ?? o?.s ?? null], levelUp: false, levelUpShown: false, presented: false };
       this.reports.set(d, report);
@@ -116,6 +119,7 @@ Router.def('result', {
           <div class="bar gold"><i id="rBar" style="--p:${N ? clamp((report.rating - L.min) / (N.min - L.min), 0, 1) : 1}"></i></div>
           <div class="res-progress-row"><span>${t('result.xp', { n: report.level })}</span><b class="num" id="rXp">${fmt(report.xp)}</b><small class="num">/ ${fmt(report.xpMax)}</small>${report.xpGain !== null ? `<em class="up num">+${report.xpGain} XP</em>` : ''}</div>
           <div class="bar"><i id="rXpBar" style="--p:${clamp(report.xp / report.xpMax, 0, 1)}"></i></div>
+          ${report.passGain !== null ? `<div class="res-progress-row"><span>${t('result.season')} · ${t('pass.level')} <span class="num">${S.passLvl}</span></span><b class="num">${fmt(S.passXp)}</b><small class="num">/ 100</small><em class="up num">+${report.passGain}</em></div><div class="bar violet"><i style="--p:${clamp(S.passXp / 100, 0, 1)}"></i></div>` : ''}
           ${report.levelUp ? `<button class="res-level-up" data-act="level-up" ${report.levelUpShown ? 'disabled' : ''}>${t('result.levelUpReward', { n: report.level })}</button>` : ''}
         </section>
         <section class="res-section" data-coverage="${summary.coverage}">
@@ -128,7 +132,7 @@ Router.def('result', {
         ${report.loot ? `<section class="res-section res-reward"><h2>${t('result.reward')}</h2><div>${Art.coin(22)}<b class="num">+${report.loot.coins}</b><span>${t('result.rewardCoins')}</span></div>${report.loot.chest ? `<div>${Art.chest('silver', 24)}<span>${t('result.chestSent')}</span></div>` : ''}</section>` : ''}
         ${d.quests?.length ? `<section class="res-section res-quests"><h2>${t('result.questDone')}</h2>${d.quests.map(q => `<p>${esc(q.id && I18n._lookup('mission.' + q.id) ? t('mission.' + q.id) : q.t)}<small>${t(q.claimed ? 'result.questClaimed' : 'result.questReady')}</small></p>`).join('')}<p class="res-note">${t('result.questReward')}</p></section>` : ''}
       </div></div>
-      <footer class="res-btns"><button class="b3 dark" data-act="next">${t('arena.lobby')}</button><button class="b3 green" data-act="again">${Art.icon('refresh', { c: 'currentColor' })}${t('result.rematch')}</button></footer>
+      <footer class="res-btns"><button class="b3 dark" data-act="next">${t(MODE && MODE.id === 'career' ? 'career.toRun' : 'arena.lobby')}</button>${MODE && MODE.id === 'career' ? '' : `<button class="b3 green" data-act="again">${Art.icon('refresh', { c: 'currentColor' })}${t('result.rematch')}</button>`}</footer>
     </div>`;
   },
   refreshLocale(el) { I18n.localizeDOM(el, this.render(this.d), '.rs-n'); return true; },
@@ -146,6 +150,7 @@ Router.def('result', {
       S.form = (Array.isArray(S.form) ? S.form : []).concat(d.win ? 1 : 0).slice(-8);
       S.xp += report.xpGain ?? 0;
       if (S.xp >= S.xpMax) { S.xp -= S.xpMax; S.level++; report.levelUp = true; }
+      if (report.passGain) addSeasonXp(S, report.passGain);
       if (report.loot) {
         S.coins += report.loot.coins;
         if (report.loot.chest) {
@@ -169,7 +174,7 @@ Router.def('result', {
     const res = el.querySelector('.res'), valid = () => this.alive && !this.navigating && this.token === token && this.d === d && res.isConnected;
     const click = e => {
       const button = e.target.closest('[data-act]'); if (!valid() || !button || !el.contains(button)) return;
-      if (button.dataset.act === 'next') this.navigate('hub');
+      if (button.dataset.act === 'next') this.navigate(MODE && MODE.id === 'career' ? 'career' : 'hub');
       if (button.dataset.act === 'again') this.navigate('match');
       if (button.dataset.act === 'level-up') this.openLevelUp();
     };

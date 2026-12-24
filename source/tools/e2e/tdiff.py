@@ -10,6 +10,7 @@ import asyncio
 from playwright.async_api import async_playwright
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+PLAY = os.environ.get('E2E_BUNDLE') or os.path.abspath(os.path.join(HERE, '..', '..', '..', 'play', 'index.html'))
 PLAY = os.path.abspath(os.path.join(HERE, '..', '..', '..', 'play'))
 URL = 'file://' + PLAY + '/index.html'
 ARGS = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']

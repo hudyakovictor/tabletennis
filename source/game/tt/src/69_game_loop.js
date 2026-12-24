@@ -93,7 +93,7 @@ function updateGameLoop(game, dtReal) {
           game.aiServeTimer -= dt;
           if (game.aiServeTimer <= 0) {
             const toss = STROKE_CONFIG.serve.toss;
-            V3.set(game.ball.v, rndSym(toss.aiLateralJitter), toss.aiSpeed, rndSym(toss.aiLateralJitter));
+            V3.set(game.ball.v, simSym(toss.aiLateralJitter), toss.aiSpeed, simSym(toss.aiLateralJitter));
             game.tossApex = game.tossStartY = game.ball.p.y;
             game.ball.live = true;
             game.isServeBall = true;
@@ -324,11 +324,15 @@ function updateGameLoop(game, dtReal) {
     if (game.music && game.music._initialized) {
       game.music.update({
         state: game.state,
+        time: game.time,
         rally: game.rally,
         ball: game.ball,
         settings: game.settings,
         momentum: game.momentum,
         lastPoint: game.lastPoint,
+        score: game.score,
+        scoreTarget: game.settings.targetScore,
+        freePlay: game.freePlay,
       });
     }
 
@@ -423,7 +427,7 @@ function stepGamePhysics(game, dt) {
           setCaptureForgiveness(game._cordBaseForgive * 1.5);
           game._cordForgiveUntil = game.time + 0.9;
         }
-        game.buzz([12, 22, 12]);
+        game.buzz([12, 22, 12], 'rigid');
       } else {
         bounceNet(b.p, b.v, b.w, Math.sign(p0.z) || 1);
         game.audio.hitNet();

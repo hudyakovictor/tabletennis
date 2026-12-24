@@ -135,6 +135,19 @@ function matchHudSnapshot(seq = 1) {
     contacts: [null, null], whiffs: [null, null], event: null, result: null };
 }
 
+test('a snapshot with a malformed cue or advice is refused, a valid or absent one passes', () => {
+  const f = hostFixture(); f.ready(); f.GameHost.send('match', { sessionKind: 'ranked' });
+  let seq = 2;
+  const accept = (over = {}) => f.GameHost.acceptMatchSnapshot(
+    { ...matchHudSnapshot(seq), ...over }, f.GameHost.hudRequestId);
+  assert.equal(accept({ cue: { level: 'nuclear' } }), false, 'unknown cue levels do not cross the bridge');
+  assert.equal(accept({ advice: 42 }), false, 'advice must be a string');
+  // Refusals never consume the sequence; each accepted snapshot must advance it.
+  assert.equal(accept({ cue: { level: 'streak', streak: 3 }, advice: 'ok' }), true); seq++;
+  assert.equal(accept({ cue: null, advice: null }), true); seq++;
+  assert.equal(accept({}), true, 'the fields stay optional: older engines keep working');
+});
+
 test('match snapshots reject a different frame, stale sequence, old request and malformed resources', () => {
   const f = hostFixture(); f.ready(); f.GameHost.send('match', { sessionKind: 'ranked' });
   const received = []; f.GameHost.on(m => { if (m.type === 'hud') received.push(m); });

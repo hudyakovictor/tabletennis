@@ -55,8 +55,14 @@ test('slow edge bounces remain real contacts and a second receiver bounce ends t
 });
 
 test('recorded weak-normal edge witness has one live/predicted contact and cannot award a premature point', () => {
+  /* Re-recorded for the measured-only aero model: the original witness
+   * (vy .4693, vz -7.6545) flies ~10 cm past the far edge under the measured
+   * C_d/C_m tables, so it is a long ball now. The replacement keeps the
+   * recorded-graze property the test is about: one contact in the 27 mm
+   * edge band (landed z -1.37004, edge at -1.37), no second bounce, no
+   * premature point award, and exact live/predicted parity. */
   const p = V3.new(.37435006549318794, 1.4956347050357772, 1.200767946336776);
-  const v = V3.new(-.9023632048174567, .4692986016484436, -7.654537023117085);
+  const v = V3.new(-.9024, .21, -7.68);
   const w = V3.new(-28.177399564617033, -13.783426272581995, 6.400938055664742);
   const dt = PH.SIM_DT, steps = 270, forecast = predict(p, v, w, { dt, maxT: steps * dt - 1e-9 });
   let contacts = 0, winner = 0;

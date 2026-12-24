@@ -214,3 +214,95 @@ function benchmarkInputTelemetry(iterations = 5000, options = {}) {
     projection: `${projection || 'supplied viewProj'} + Game.prototype.project`,
     viewport: [width, height] };
 }
+
+/* ------------------ input command queue (replay v2) ------------------
+ * Контракт replay v2, сделанный явным: ввод собирается в очередь команд с
+ * таймстампами СИМУЛЯЦИИ (game.strokeTime + timeScale-поправка, тот же
+ * evSimTime, что уже кормит swipe и shotJournal). Очередь — это весь поток
+ * ввода матча в порядке поступления: фиксируем его — можно переиграть матч
+ * на фиксированном шаге симуляции. Потребление — replay v2; сам свайп-путь
+ * (контракт MATCH_RULES v4) не меняется. */
+const INPUT_QUEUE_SCHEMA = 1;
+const INPUT_QUEUE_MAX_COMMANDS = 8192;
+
+class InputCommandQueue {
+  constructor(options = {}) {
+    this.capacity = Math.max(4, Math.min(INPUT_QUEUE_MAX_COMMANDS,
+      Number.isFinite(options.maxCommands) ? Math.floor(options.maxCommands) : INPUT_QUEUE_MAX_COMMANDS));
+    this.buffer = new Array(this.capacity);
+    this.head = 0;                       // oldest command
+    this.count = 0;
+    this.dropped = 0;                    // overwritten by the ring, never silently
+    this.sequence = 0;
+    this.epoch = 0;                      // bump on reset: timestamps may jump back
+    this.lastSimT = -Infinity;
+  }
+
+  /** Append a command; returns it, or null when the stamp is not a finite
+   *  sim time. Timestamps must be non-decreasing within an epoch — an older
+   *  stamp means a sim reset and starts a new epoch instead of lying. */
+  push(type, simTime, payload = null) {
+    if (!Number.isFinite(simTime)) return null;
+    if (simTime < this.lastSimT - 1e-9) {
+      this.clear();
+      this.epoch++;
+    }
+    if (this.count === this.capacity) {  // ring overwrite: the oldest yields
+      this.dropped++;
+      this.head = (this.head + 1) % this.capacity;
+      this.count--;
+    }
+    const cmd = { schema: INPUT_QUEUE_SCHEMA, seq: ++this.sequence, epoch: this.epoch,
+      type: String(type), simTime, payload };
+    this.buffer[(this.head + this.count) % this.capacity] = cmd;
+    this.count++;
+    this.lastSimT = simTime;
+    return cmd;
+  }
+
+  /** Pop and return, in arrival order, every command stamped <= simTime.
+   *  The fixed-step sim drains up to its current step before advancing. */
+  drainUpTo(simTime) {
+    const out = [];
+    if (!Number.isFinite(simTime)) return out;
+    while (this.count && this.buffer[this.head].simTime <= simTime + 1e-9) {
+      out.push(this.buffer[this.head]);
+      this.buffer[this.head] = null;
+      this.head = (this.head + 1) % this.capacity;
+      this.count--;
+    }
+    return out;
+  }
+
+  /** Non-destructive view for debugging/inspection. */
+  peek() {
+    const out = [];
+    for (let i = 0; i < this.count; i++) out.push(this.buffer[(this.head + i) % this.capacity]);
+    return out;
+  }
+
+  clear() {
+    this.buffer.fill(null);
+    this.head = 0; this.count = 0; this.lastSimT = -Infinity;
+  }
+
+  toJSONL() { return this.peek().map(c => JSON.stringify(c)).join('\n') + (this.count ? '\n' : ''); }
+  stats() { return { schema: INPUT_QUEUE_SCHEMA, capacity: this.capacity, stored: this.count,
+    dropped: this.dropped, epoch: this.epoch, firstSimT: this.count ? this.buffer[this.head].simTime : null,
+    lastSimT: this.count ? this.lastSimT : null }; }
+}
+
+/** Rebuild a queue from a replay v2 stream — the inverse of toJSONL. */
+function loadInputCommandQueue(lines, options = {}) {
+  const q = new InputCommandQueue(options);
+  for (const line of lines) {
+    const line2 = String(line).trim();
+    if (!line2) continue;
+    let cmd;
+    try { cmd = JSON.parse(line2); } catch (_) { return null; }   // a corrupt stream must fail loudly, not partially
+    if (!cmd || cmd.schema !== INPUT_QUEUE_SCHEMA || !Number.isFinite(cmd.simTime)) return null;
+    q.push(cmd.type, cmd.simTime, cmd.payload ?? null);
+  }
+  return q;
+}
+

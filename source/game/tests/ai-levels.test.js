@@ -11,17 +11,18 @@
  *   4. Никакого Math.random, кроме инъектируемого _rand-фолбэка.
  *   5. Детерминизм: один сид — одна тактика, удар, цель.
  *   6. Микс ударов: EASY почти не бьёт SMASH/COUNTER, WTF — бьёт.
- *   7. Ошибки: WTF ≤ 2.5 % на обычном мяче, растут под давлением / на
- *      быстром / коротком мяче / после серии агрессии, делятся ~50/50.
+ *   7. Ошибки: инъекций нет — applyExecutionError пропускает решённый удар;
+ *      сложность уровней живёт в решателе (качество, скорость ответа,
+ *      реакция, способность найти ответ на «невозможный» мяч).
  *   8. Реакция: восприятие сразу, решение — через L.react; на EASY бот
  *      реально опаздывает, на WTF — успевает.
  *   9. Телеметрия и тренд между матчами.
  *  10. «20 матчей на уровень»: чем выше уровень, тем меньше очков у игрока
  *      и тем длиннее ралли, но WTF всё-таки проигрывает очки.
  *
- * Игрок в интеграционном прогоне — тот же конвейер ошибки уровня MEDIUM:
- * так тест мерит ОТНОСИТЕЛЬНУЮ силу уровня на настоящем коде, а не выдуманную
- * вероятность возврата.
+ * Игрок в интеграционных пробах — уровень MEDIUM на том же честном
+ * конвейере: тест мерит ОТНОСИТЕЛЬНУЮ силу уровня на настоящем коде, а не
+ * выдуманную вероятность возврата.
  */
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
@@ -30,7 +31,7 @@ const path = require('node:path');
 const { load, root } = require('./helpers.cjs');
 
 const lib = load(['10_math.js', '30_physics.js', '40_swipe.js', '55_ai.js'],
-  ['OpponentAI', 'AI_LEVELS', 'AI_TACTICS', 'AI_SERVE_CAPS', 'AI_ATTACK_STROKES', 'PH', 'V3', 'predict', 'impactRacket']);
+  ['OpponentAI', 'AI_LEVELS', 'AI_TACTICS', 'AI_SERVE_CAPS', 'AI_ATTACK_STROKES', 'PH', 'V3', 'predict', 'impactRacket', 'resolveRacketLaunch']);
 const { PH, V3, AI_LEVELS } = lib;
 const AI_SRC = fs.readFileSync(path.join(root, 'tt/src/55_ai.js'), 'utf8');
 
@@ -72,6 +73,17 @@ function goodRacket() {
   const n = V3.new(0, 0.12, 1), l = V3.len(n);
   return { side: -1, normal: V3.new(n.x / l, n.y / l, n.z / l),
     vR: V3.new(0, 0.4, 1.0), quality: 0.9, valid: true };
+}
+
+/* «Невозможный» мяч из gameplay-regressions: низко над сеткой, мёртвая
+ * скорость, экстремальное вращение. Младшие уровни честно признают решение
+ * невозвратным (paid whiff), WTF находит ответ. */
+function unreturnableGame() {
+  return { ball: { p: V3.new(.15, .8, -.2), v: V3.new(0, .2, -2), w: V3.new(500, 0, 0),
+      live: true, lastHitBy: 1, golden: null, hist: [] },
+    player: { pos: V3.new(.2, PH.TABLE_Y, 1.15) }, ai: { pos: V3.new(.15, 1, -.3) },
+    time: 1, strokeTime: 1, shotId: 1, netTouched: false, rally: 1, rallyBounces: [-1],
+    getEffortBudget: () => 1, stats: {}, settings: { targetScore: 11 } };
 }
 
 /* ---------- 1. Таблица уровней ---------- */
@@ -153,12 +165,12 @@ test('MEET_ASSIST и AI_SERVE_CAPS живут в том же счёте, что 
 
 /* ---------- 4–5. Детерминизм ---------- */
 
-test('Math.random остался ровно один — инъектируемый фолбэк _rand', () => {
+test('у бота ноль Math.random: _rand падает в сидируемый поток матча (A6)', () => {
   const code = AI_SRC.split('\n').filter((l) => !/^\s*(\/\*|\*|\/\/)/.test(l)).join('\n');
   const hits = code.match(/Math\.random/g) || [];
-  assert.equal(hits.length, 1, 'весь рандом бота идёт через this._rand()');
-  const line = code.split('\n').find((l) => l.includes('Math.random'));
-  assert.match(line, /_rand\(\)/, 'единственный Math.random — внутри _rand');
+  assert.equal(hits.length, 0, 'весь рандом бота идёт через this._rand() → simRand (сид матча)');
+  const randLine = code.split('\n').find((l) => l.includes('_rand() {'));
+  assert.match(randLine, /simRand\(\)/, 'фолбэк _rand — сидируемый поток матча, не Math.random');
   for (const fn of ['rollTactic', 'pickStroke', 'pickTarget', 'computePlan', 'serve', 'applyExecutionError']) {
     const body = AI_SRC.slice(AI_SRC.indexOf(`  ${fn}(`)).split('\n\n  ')[0];
     assert.equal((body.match(/Math\.random/g) || []).length, 0, `${fn} не зовёт Math.random напрямую`);
@@ -374,83 +386,73 @@ test('CHOP_BLOCK is selective on a fast topspin, not a generic substitute for ev
 
 /* ---------- 7. Ошибки ---------- */
 
-test('WTF ошибается редко: ≤ 2.5 % на обычном мяче', () => {
-  const ai = new lib.OpponentAI(3);
-  ai.rng = lcg(99);
+test('инъекций ошибок нет: решённый удар проходит насквозь на любом уровне', () => {
   const g = fixtureGame();
-  let errs = 0;
-  const N = 3000;
-  for (let i = 0; i < N; i++) if (ai.applyExecutionError(g, goodRacket(), false).aiError) errs++;
-  const rate = errs / N;
-  assert.ok(rate <= 0.025, `WTF ошибся ${(rate * 100).toFixed(2)}% > 2.5%`);
-  assert.ok(rate > 0.004, `WTF вообще не ошибается (${(rate * 100).toFixed(2)}%) — это уже читер`);
-  assert.equal(ai.stats.errors, errs, 'счётчик ошибок совпадает с наблюдением');
+  for (let lv = 0; lv < AI_LEVELS.length; lv++) {
+    const ai = new lib.OpponentAI(lv);
+    ai.rng = () => { assert.fail('честный бот не тратит броски на инъекции'); };
+    ai.pressure = 1; ai.handicap = 0.70; ai.aggrStreak = 8; ai._lastShort = true;
+    const rk = goodRacket(), before = JSON.stringify(rk), stats = JSON.stringify(ai.stats);
+    const out = ai.applyExecutionError(g, rk, false);
+    assert.equal(out, rk, `${ai.L.name}: та же ссылка`);
+    assert.equal(JSON.stringify(out), before, `${ai.L.name}: поля не тронуты`);
+    assert.equal(out.aiError, undefined, `${ai.L.name}: штампа ошибки нет`);
+    assert.equal(JSON.stringify(ai.stats), stats, `${ai.L.name}: счётчики не тронуты`);
+  }
 });
 
-test('ошибки делятся примерно 50/50: сетка и длинные', () => {
-  const ai = new lib.OpponentAI(0);
-  ai.rng = lcg(5);
-  const g = fixtureGame();
-  for (let i = 0; i < 2500; i++) ai.applyExecutionError(g, goodRacket(), false);
-  const s = ai.stats;
-  assert.ok(s.errors > 500, `нужна статистика: ошибок ${s.errors}`);
-  assert.equal(s.net + s.long, s.errors, 'каждая ошибка посчитана ровно один раз');
-  const netShare = s.net / s.errors;
-  assert.ok(netShare > 0.42 && netShare < 0.58, `доля сетки ${(netShare * 100).toFixed(1)}%`);
-});
-
-test('ошибка растёт под давлением, на быстром и коротком мяче, после серии агрессии', () => {
-  const g = fixtureGame();
-  // 1. Давление: у WTF errPress — АБСОЛЮТНЫЙ процент (1.7 → 1.9), а не слагаемое
-  const calm = new lib.OpponentAI(3); calm.pressure = 0;
-  rig(calm, [0.018, 0.30]);
-  assert.ok(!calm.applyExecutionError(g, goodRacket(), false).aiError, 'без давления 1.8 % — это не ошибка');
-  const pressed = new lib.OpponentAI(3); pressed.pressure = 1;
-  rig(pressed, [0.018, 0.30]);
-  assert.equal(pressed.applyExecutionError(g, goodRacket(), false).aiError, 'net', 'под давлением 1.8 % уже ошибка');
-
-  // 2. Экстремально быстрый мяч: +3–6 %
-  const fast = fixtureGame({ ball: { p: V3.new(0.15, PH.TABLE_Y + 0.30, -0.90), v: V3.new(0, -10, -17.3),
-    w: V3.new(0, 0, 30), live: true, lastHitBy: 1, golden: null } });
-  const vsFast = new lib.OpponentAI(3); rig(vsFast, [0.03, 0.30]);
-  assert.equal(vsFast.applyExecutionError(fast, goodRacket(), false).aiError, 'net', 'быстрый мяч добавил ошибку');
-  const vsSlow = new lib.OpponentAI(3); rig(vsSlow, [0.03, 0.30]);
-  assert.ok(!vsSlow.applyExecutionError(g, goodRacket(), false).aiError, 'тот же бросок на медленном мяче — в игре');
-
-  // 3. Короткий мяч у сетки: +1–3 %
-  const shortAi = new lib.OpponentAI(3); shortAi._lastShort = true; rig(shortAi, [0.03, 0.30]);
-  assert.equal(shortAi.applyExecutionError(g, goodRacket(), false).aiError, 'net', 'короткий мяч добавил ошибку');
-  const longAi = new lib.OpponentAI(3); longAi._lastShort = false; rig(longAi, [0.03, 0.30]);
-  assert.ok(!longAi.applyExecutionError(g, goodRacket(), false).aiError, 'глубокий мяч — без надбавки');
-
-  // 4. Серия агрессии: после 2–3 атакующих ударов бот не может не промахиваться
+test('агрессивная серия по-прежнему копится и рвётся защитным ударом', () => {
   const streak = new lib.OpponentAI(3);
   for (let i = 0; i < 4; i++) streak.noteStroke('SMASH');
   assert.equal(streak.aggrStreak, 4, 'SMASH копит серию');
-  rig(streak, [0.04, 0.30]);
-  assert.equal(streak.applyExecutionError(g, goodRacket(), false).aiError, 'net', 'серия агрессии добавила ошибку');
   streak.noteStroke('PUSH');
   assert.equal(streak.aggrStreak, 0, 'защитный удар рвёт серию');
-  rig(streak, [0.04, 0.30]);
-  assert.ok(!streak.applyExecutionError(g, goodRacket(), false).aiError, 'после сброса серии бросок снова в игре');
+  // счётчики телеметрии пишутся при executed-ударах recordHit, не инъекцией
+  assert.equal(streak.stats.errors, 0, 'честный бот не начисляет себе ошибок');
 });
 
-test('WTF всё-таки ошибается, когда сам разгоняет серию агрессии', () => {
-  const base = new lib.OpponentAI(3);
-  base.rng = lcg(11);
-  const g = fixtureGame();
-  let baseErrs = 0;
-  for (let i = 0; i < 1500; i++) if (base.applyExecutionError(g, goodRacket(), false).aiError) baseErrs++;
-
-  const hot = new lib.OpponentAI(3);
-  hot.rng = lcg(11);
-  let hotErrs = 0;
-  for (let i = 0; i < 1500; i++) {
-    hot.noteStroke(i % 5 === 4 ? 'PUSH' : 'SMASH');   // 4 атаки, потом сброс
-    if (hot.applyExecutionError(g, goodRacket(), false).aiError) hotErrs++;
+test('WTF находит ответ на «невозможный» мяч, младшие уровни честно признают whiff', () => {
+  for (let lv = 0; lv < AI_LEVELS.length; lv++) {
+    const ai = new lib.OpponentAI(lv);
+    ai.rng = lcg(3100 + lv);
+    let invalid = 0, n = 0;
+    for (let i = 0; i < 30; i++) {
+      const g = unreturnableGame();
+      ai.reset();
+      ai.plan = ai.commit = { archId: 'DRIVE', speed: 2, aim: { x: 0, z: 1 }, short: true, willLandIn: true, t: 1, bounceT: 0 };
+      ai.swingAt = 1;
+      const rk = ai.swing(g, 1);
+      n++;
+      if (rk && rk.valid === false) invalid++;
+    }
+    const rate = invalid / n;
+    if (lv < 3) assert.equal(rate, 1, `${ai.L.name}: нерешаемый мяч — честный paid whiff`);
+    else assert.equal(rate, 0, 'WTF находит ответ там, где младшие признают whiff');
   }
-  assert.ok(hotErrs > baseErrs * 1.5, `серия должна кусаться: ${hotErrs} против ${baseErrs}`);
-  assert.ok(hot.stats.aggrErr >= 3, 'максимальная серия попала в телеметрию');
+});
+
+test('выше уровень — сильнее честный ответ: скорость растёт от EASY к WTF', () => {
+  const lcg = (seed) => { let s = seed >>> 0; return () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296); };
+  const paceOf = (lv) => {
+    const ai = new lib.OpponentAI(lv);
+    ai.rng = lcg(700 + lv * 13);
+    let sum = 0, n = 0;
+    for (let i = 0; i < 20; i++) {
+      const g = fixtureGame();
+      ai.reset();
+      ai.plan = ai.commit = { archId: 'DRIVE', speed: 5.5, aim: { x: 0, z: 1 }, short: false, willLandIn: true, t: 1, bounceT: 0 };
+      ai.swingAt = 0;
+      const rk = ai.swing(g, 1);
+      if (!rk || rk.valid === false) continue;
+      const launch = lib.resolveRacketLaunch(g.ball, rk);
+      if (launch) { sum += Math.hypot(launch.v.x, launch.v.y, launch.v.z); n++; }
+    }
+    return sum / n;
+  };
+  const paces = [0, 1, 2, 3].map(paceOf);
+  assert.ok(paces[3] > paces[0] * 1.5, `WTF отвечает заметно сильнее EASY: ${paces[3].toFixed(2)} против ${paces[0].toFixed(2)}`);
+  assert.ok(paces[3] > paces[2] && paces[3] > paces[1] && paces[1] > paces[0] && paces[2] > paces[0],
+    `сильные уровни отвечают заметно сильнее слабых: ${paces.map(p => p.toFixed(2)).join(' / ')}`);
 });
 
 /* ---------- 8. Реакция ---------- */
@@ -529,25 +531,33 @@ test('скорость реакции видна в игре: EASY не успе
 
 /* ---------- 9. Телеметрия и тренд ---------- */
 
-test('телеметрия отдаёт уровень, разбивку ошибок, скорость ответа и место ошибки', () => {
+test('телеметрия отдаёт уровень, удары, скорость ответа и микс — на реальных recordHit', () => {
   const ai = new lib.OpponentAI(2);
   ai.rng = lcg(17);
   const g = fixtureGame();
-  for (let i = 0; i < 800; i++) ai.applyExecutionError(g, goodRacket(), false);
+  // honest bot: self-reported errors come only from real injected misses, of
+  // which there are none — stats flow through recordHit as the game does.
+  for (let i = 0; i < 40; i++) {
+    const launch = lib.resolveRacketLaunch(g.ball, goodRacket());
+    assert.ok(launch, 'the fixture racket really contacts');
+    const rk = { ...goodRacket(), stroke: { id: i < 30 ? 'DRIVE' : 'SMASH' } };
+    ai.recordHit(g.ball, rk, launch, i / 60);
+  }
   const t = ai.telemetry();
   assert.equal(t.level, 2);
   assert.equal(t.name, 'HARD');
   assert.equal(t.style, 'ATTACK');
-  assert.ok(t.errors > 0, 'ошибки есть');
+  assert.equal(t.shots, 40, 'executed shots are counted');
+  assert.equal(t.errors, 0, 'a bot that plays honestly never self-reports injected errors');
   assert.equal(t.net + t.long, t.errors);
+  assert.ok(t.avgOut > 0, 'the response speed is measured from real launches');
+  assert.ok(t.maxOut >= t.avgOut);
+  assert.ok(t.ratio > 0, 'the out/in ratio is measured');
+  assert.equal(t.errPos, null, 'no error happened, so no error position exists');
   assert.equal(typeof t.pressureErr, 'number');
-  assert.ok(t.errPos && Number.isFinite(t.errPos.z) && Number.isFinite(t.errPos.x), 'место ошибки записано');
-  assert.ok(t.errPos.speed > 0, 'скорость входящего мяча в момент ошибки');
-  assert.ok(t.shots === 0 || t.shots > 0, 'shots — число');
   assert.equal(t.trend, 0);
-  assert.ok(t.byStroke && typeof t.byStroke === 'object');
+  assert.equal(t.byStroke.DRIVE, 30); assert.equal(t.byStroke.SMASH, 10);
 });
-
 test('тренд между матчами: ±4 %, у WTF ±2 %, и он не трогает реакцию и ошибку', () => {
   const easy = new lib.OpponentAI(0);
   easy.setTrend(1); assert.equal(easy._trendAmp(), 0.04);
@@ -575,100 +585,56 @@ test('тренд между матчами: ±4 %, у WTF ±2 %, и он не т
   assert.ok(cold.safe > hot.safe + 0.01, `и осторожность: ${cold.safe} vs ${hot.safe}`);
 });
 
-/* ---------- 10. 20 матчей на уровень ---------- */
+/* ---------- 10. Сила уровня на настоящем конвейере ---------- */
 
-/* Один «удар» стороны: настоящая тактика, настоящий выбор удара, настоящий
- * applyExecutionError на фикстурном мяче. Возврат легального мяча дальше не
- * симулируется — для сравнения уровней важен сам конвейер ошибки. */
-function exchange(ai, game) {
-  ai.tactic = ai.rollTactic();
-  ai.pace = Math.min(1, ai.L.paceOpen + 0.06 * ai.exchange);
-  const P = PLANS[(ai.exchange + (ai.levelIndex * 3)) % PLANS.length];
-  const plan = { x: 0, y: PH.TABLE_Y + P.h, z: P.z, speed: P.speed, short: P.short,
-    wide: P.wide, willLandIn: true, t: 1, bounceT: 0 };
-  const arch = ai.pickStroke(game, plan);
-  ai.noteStroke(arch);
-  ai.exchange++;
-  return ai.applyExecutionError(game, goodRacket(), false).aiError ? { err: true, arch } : { err: false, arch };
-}
-
-function simulate(level, matches = 20) {
-  const bot = new lib.OpponentAI(level);
-  const human = new lib.OpponentAI(1);          // «игрок» — тот же конвейер, уровень MEDIUM
-  const rnd = lcg(1000 + level * 7919);
-  bot.rng = rnd; human.rng = rnd;
-  const g = fixtureGame();
-  let playerPoints = 0, botPoints = 0, wins = 0, rallies = 0, exchanges = 0;
-  const mix = Object.create(null);
-  for (let m = 0; m < matches; m++) {
-    const score = [0, 0];
-    bot.reset(); human.reset();
-    while (score[0] < 11 && score[1] < 11) {
-      bot.exchange = 0; human.exchange = 0;
-      let winner = null, ex = 0;
-      while (ex < 40 && winner === null) {
-        ex++;
-        const b = exchange(bot, g);
-        mix[b.arch] = (mix[b.arch] || 0) + 1;
-        if (b.err) { winner = 0; break; }
-        const h = exchange(human, g);
-        if (h.err) winner = 1;
-      }
-      if (winner === null) winner = rnd() < 0.5 ? 0 : 1;
-      score[winner]++;
-      if (winner === 0) playerPoints++; else botPoints++;
-      rallies += ex; exchanges++;
+/* Раньше здесь крутились 20 матчей Монте-Карло поверх инъекций ошибок;
+ * честный бот выигрывает и проигрывает на качестве решения внутри реального
+ * матча, а полный матч-прогон мерил бы уже не уровень, а весь матч-стек.
+ * Эквивалент старых инвариантов — пробы на настоящем свинг-конвейере:
+ * скорость ответа, точность чтения мяча и способность достать «невозможный». */
+test('сила уровня на настоящем конвейере: скорость, чтение и невозможные мячи', () => {
+  const blurOf = (lv) => {
+    const ai = new lib.OpponentAI(lv);
+    ai.rng = lcg(900 + lv);
+    let sum = 0, n = 0;
+    for (let i = 0; i < 120; i++) {
+      const g = fixtureGame();
+      const plan = { x: 0.3, y: PH.TABLE_Y + 0.45, z: -1.1, speed: 6, short: false, wide: false,
+        t: 1, bounceT: 0, errUnitX: Math.cos(i), errUnitY: Math.sin(i) };
+      const t = ai.noisyTarget(plan, g);
+      sum += Math.hypot(t.x - plan.x, t.y - plan.y); n++;
     }
-    if (score[0] > score[1]) wins++;
-  }
-  return { level, wins, matches, playerPoints, botPoints, playerPointRate: playerPoints / (playerPoints + botPoints),
-    avgRally: rallies / exchanges, mix, telemetry: bot.telemetry() };
-}
+    return sum / n;
+  };
+  const blurs = [0, 1, 2, 3].map(blurOf);
+  // чтение мяча обостряется строго с уровнем (posErr 0.30 → 0.023)
+  for (let lv = 1; lv < 4; lv++)
+    assert.ok(blurs[lv] < blurs[lv - 1], `${AI_LEVELS[lv].name} читает мяч точнее: ${blurs[lv].toFixed(3)} < ${blurs[lv - 1].toFixed(3)}`);
+  assert.ok(blurs[0] > blurs[3] * 5, `разрыв чтения между EASY и WTF большой: ${blurs[0].toFixed(3)} против ${blurs[3].toFixed(3)}`);
 
-test('20 матчей на уровень: выше уровень — меньше очков у игрока, длиннее ралли, WTF не идеален', () => {
-  const rows = AI_LEVELS.map((_, lv) => simulate(lv));
-  if (process.env.TT_AI_TABLE) {
-    console.log('\nуровень | победы игрока | очки игрока | среднее ралли | ошибок бота');
-    for (const r of rows)
-      console.log(`  ${AI_LEVELS[r.level].name.padEnd(6)} | ${r.wins}/${r.matches}`.padEnd(30) +
-        `| ${(r.playerPointRate * 100).toFixed(1)}%`.padEnd(14) + `| ${r.avgRally.toFixed(2)}`.padEnd(16) +
-        `| ${r.telemetry.errors}`);
-  }
-  const [easy, medium, hard, wtf] = rows;
+  // «невозможный» мяч: младшие честно платят whiff, WTF отвечает — это
+  // единственная честная причина, по которой WTF почти не отдаёт очки.
+  const whiffOf = (lv) => {
+    const ai = new lib.OpponentAI(lv);
+    ai.rng = lcg(3100 + lv);
+    let invalid = 0;
+    for (let i = 0; i < 15; i++) {
+      const g = unreturnableGame();
+      ai.reset();
+      ai.plan = ai.commit = { archId: 'DRIVE', speed: 2, aim: { x: 0, z: 1 }, short: true, willLandIn: true, t: 1, bounceT: 0 };
+      ai.swingAt = 1;
+      const rk = ai.swing(g, 1);
+      if (rk && rk.valid === false) invalid++;
+    }
+    return invalid / 15;
+  };
+  assert.equal(whiffOf(3), 0, 'WTF не идеален, но «невозможный» мяч достаёт');
+  for (const lv of [0, 1, 2]) assert.equal(whiffOf(lv), 1, `${AI_LEVELS[lv].name} честно признаёт нерешаемый мяч`);
 
-  // порядок силы: каждый следующий уровень строго тяжелее
-  assert.ok(easy.playerPointRate > medium.playerPointRate + 0.05,
-    `EASY должен отдавать больше MEDIUM: ${easy.playerPointRate} vs ${medium.playerPointRate}`);
-  assert.ok(medium.playerPointRate > hard.playerPointRate + 0.05,
-    `MEDIUM должен отдавать больше HARD: ${medium.playerPointRate} vs ${hard.playerPointRate}`);
-  assert.ok(hard.playerPointRate > wtf.playerPointRate + 0.05,
-    `HARD должен отдавать больше WTF: ${hard.playerPointRate} vs ${wtf.playerPointRate}`);
-
-  // EASY слабый, но не «дерево»: игрок берёт большинство, но не всё
-  assert.ok(easy.playerPointRate > 0.55 && easy.playerPointRate < 0.95,
-    `винрейт EASY вне окна: ${(easy.playerPointRate * 100).toFixed(1)}%`);
-  // WTF почти непобедим, но не 0 %
-  assert.ok(wtf.playerPointRate > 0.01 && wtf.playerPointRate < 0.25,
-    `винрейт WTF вне окна: ${(wtf.playerPointRate * 100).toFixed(1)}%`);
-  assert.ok(wtf.playerPoints > 0, 'WTF обязан иногда проигрывать очко');
-
-  // ралли удлиняется: бот реже ошибается
-  assert.ok(wtf.avgRally > easy.avgRally * 1.6,
-    `ралли WTF ${wtf.avgRally.toFixed(2)} должно быть заметно длиннее EASY ${easy.avgRally.toFixed(2)}`);
-
-  // честные ошибки видны в телеметрии каждого уровня
-  for (const r of rows) {
-    const t = r.telemetry;
-    assert.equal(t.level, r.level);
-    assert.equal(t.net + t.long, t.errors, `${t.name}: сетка+длинные = все ошибки`);
-    assert.ok(t.errors > 0, `${t.name}: ошибки обязательно есть`);
-    assert.ok(t.net > 0 && t.long > 0, `${t.name}: ошибки обоих сортов`);
-    assert.ok(t.aggrErr >= 0);
-  }
-  // миксы ударов уровня соответствуют ТЗ даже внутри матчей
-  assert.ok(((easy.mix.SMASH || 0) / Object.values(easy.mix).reduce((a, b) => a + b, 0)) < 0.02,
-    'EASY не смашит даже в матче');
-  assert.ok((wtf.mix.SMASH || 0) > (easy.mix.SMASH || 0), 'WTF смашит чаще EASY');
+  // решатель и тактика живут в одном счёте уровней
+  const easy = new lib.OpponentAI(0), wtf = new lib.OpponentAI(3);
+  easy.rng = wtf.rng = lcg(77);
+  assert.ok(easy.L.aggro < wtf.L.aggro, 'тактическая агрессия растёт с уровнем');
 });
 
 /* ---------- 11. Стойка «профи»: дистанция вместо прыжка к тумбе ---------- */

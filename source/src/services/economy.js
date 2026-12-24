@@ -3,6 +3,7 @@
    немедленно (saveNow): деньги не должны воскресать после краша.
    WALLET — изменения валют всегда видимы: монеты летят в счётчик,
    счётчик подпрыгивает, иконка крутится, играет звук на каждую монету.
+   Сезонный XP живёт в data/season.js (addSeasonXp) — домен сезона.
    ===================================================================== */
 const Wallet = {
   add(kind, amount, fromPt, { count } = {}) {
@@ -59,7 +60,9 @@ const Rewards = {
     if (claim && (!['f', 'p'].includes(claim.lane) || !Number.isSafeInteger(claim.level) || claim.level < 1 || !S.claimed || !Array.isArray(S.claimed[claim.lane]))) return fail('unavailable');
     if (claim && S.claimed[claim.lane].includes(claim.level)) return fail('claimed');
     if (receipts.some((id) => this.has(id))) return fail('claimed');
-    const balances = { coins: S.coins, gems: S.gems }, credits = { coins: 0, gems: 0 };
+    const balances = { coins: S.coins, gems: S.gems,
+      passXp: Number.isSafeInteger(S.passXp) ? S.passXp : 0,
+      passLvl: Number.isSafeInteger(S.passLvl) ? S.passLvl : 0 }, credits = { coins: 0, gems: 0 };
     if (Object.values(balances).some((n) => !Number.isSafeInteger(n) || n < 0) || !Array.isArray(S.owned) || !Array.isArray(S.chests)) return fail('unavailable');
     if (cost) {
       if (!['coins', 'gems'].includes(cost.cur) || !Number.isSafeInteger(cost.amt) || cost.amt <= 0) return fail('unavailable');
@@ -72,6 +75,12 @@ const Rewards = {
       if (r.k === 'coins' || r.k === 'gems') {
         balances[r.k] += r.n; credits[r.k] += r.n;
         if (!Number.isSafeInteger(balances[r.k])) return fail('unavailable');
+      } else if (r.k === 'pass') {
+        /* Сезонный XP — валюта прогресса, а не баланса: копится в passXp,
+         * каждые 100 XP открывают следующий уровень пропуска. Начисляется
+         * только внутри той же транзакции с квитанцией, что и монеты. */
+        addSeasonXp(balances, r.n);
+        if (!Number.isSafeInteger(balances.passXp)) return fail('unavailable');
       } else if (r.k === 'card') {
         const item = Catalog.rewardItem(r); if (!item) return fail('unavailable');
         if (!owned.includes(item.id)) { owned.push(item.id); items.push(item.id); }
@@ -80,7 +89,7 @@ const Rewards = {
         chests[slot] = { id: receipts[0], kind: r.kind, state: 'ready' };
       } else return fail('unavailable');
     }
-    const before = { coins: S.coins, gems: S.gems, owned: S.owned, chests: S.chests, claimed: S.claimed, premium: S.premium, rewardReceipts: S.rewardReceipts };
+    const before = { coins: S.coins, gems: S.gems, passXp: S.passXp, passLvl: S.passLvl, owned: S.owned, chests: S.chests, claimed: S.claimed, premium: S.premium, rewardReceipts: S.rewardReceipts };
     Object.assign(S, { ...balances, owned, chests, rewardReceipts: (S.rewardReceipts || []).concat(receipts) });
     if (claim) S.claimed = { ...S.claimed, [claim.lane]: S.claimed[claim.lane].concat(claim.level) };
     if (premium) S.premium = true;

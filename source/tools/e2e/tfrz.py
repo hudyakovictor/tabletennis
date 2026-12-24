@@ -1,5 +1,6 @@
 import os
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.abspath(os.path.join(HERE, '..', '..'))
+PLAY = os.environ.get('E2E_BUNDLE') or os.path.abspath(os.path.join(HERE, '..', '..', '..', 'play', 'index.html'))
 import asyncio
 from playwright.async_api import async_playwright
 G="(GameHost.frame && GameHost.frame.contentWindow.__game)"
@@ -8,7 +9,7 @@ async def main():
         b = await p.chromium.launch(args=['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist'])
         ctx = await b.new_context(viewport={'width':390,'height':844}, device_scale_factor=2, has_touch=True, is_mobile=True)
         pg = await ctx.new_page()
-        await pg.goto('file://' + ROOT + '/index.html?s=train')
+        await pg.goto('file://' + PLAY + '?s=train')
         for i in range(60):
             if await pg.evaluate(f"() => !!({G} && {G}.training && {G}.training.frozen)"): break
             await pg.wait_for_timeout(400)

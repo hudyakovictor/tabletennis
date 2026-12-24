@@ -22,6 +22,27 @@ const EMOTION_STATE = {
   SURPRISE: 'surprise',
 };
 
+/* Три градации драмы момента очка (фронт 1, факторы B3/A5). Система только
+ * считает градацию и отдаёт cue: весь вывод (баннер, музыка, камера) остаётся
+ * у владельцев соответствующих каналов — 66_match_flow, 75_music, 50_audio. */
+const POINT_CUE_LEVELS = ['plain', 'streak', 'decider'];
+
+function computePointCue(game) {
+  const g = game;
+  if (!g || !g.score || g.training || g.demoMode || g.freePlay) return null;
+  const tgt = g.settings?.targetScore || 11;
+  const lead = g.score[0] - g.score[1];
+  const high = Math.max(g.score[0], g.score[1]);
+  const decided = high >= tgt && Math.abs(lead) >= 2;
+  if (decided) return null;                       // матч решён — финальная сцена, не градация
+  const matchPoint = high >= tgt - 1 && lead !== 0;
+  const deuce = g.score[0] >= tgt - 1 && g.score[1] >= tgt - 1;
+  if (matchPoint || deuce) return { level: 'decider', matchPoint, deuce };
+  const streak = g.director ? g.director.streak : 0;
+  if (streak >= 3) return { level: 'streak', streak };
+  return { level: 'plain' };
+}
+
 class EmotionalSystem {
   constructor(game) {
     this.game = game;
@@ -66,6 +87,33 @@ class EmotionalSystem {
   }
 
   /**
+   * Сыграть градацию драмы момента очка. Вызывается ОДИН раз из awardMatchPoint
+   * после записи счёта — не из кадра update. Баннер пишет gs.msg (без частиц),
+   * музыку ведёт gs.music.trigger, камеру — gs.cine.kick.
+   */
+  playPointCue(cue) {
+    if (!cue || !POINT_CUE_LEVELS.includes(cue.level)) return null;
+    const g = this.game;
+    if (!g) return cue;
+    this.lastPointCue = cue;
+    if (cue.level === 'decider') {
+      // Матчбол/дьюс: своя музыкальная ступень и акцент камеры, баннер без частиц.
+      // Хаптика уже выдана awardMatchPoint по исходу очка — второй vibrate
+      // отменил бы её (vibrate заменяет активный паттерн), не дублируем.
+      if (g.music && g.music._initialized) g.music.trigger(cue.matchPoint ? 'climax' : 'resolution');
+      if (g.cine && g.cine.kick) g.cine.kick(cue.matchPoint ? 'climax' : 'resolution');
+    } else if (cue.level === 'streak') {
+      // Серия ×3+: зал подхватывает, музыкальная интенсивность растёт.
+      if (g.music && g.music._initialized) g.music.trigger('build');
+      if (g.cine && g.cine.kick) g.cine.kick('streak');
+    } else {
+      // Обычное очко: короткий стингер + микрореакция камеры, кадр чистый.
+      if (g.cine && g.cine.kick) g.cine.kick('plain');
+    }
+    return cue;
+  }
+
+  /**
    * Detect match point situation.
    */
   _detectMatchPoint(g) {
@@ -93,7 +141,7 @@ class EmotionalSystem {
     if (this.game.music && this.game.music._initialized) {
       this.game.music.targetLayerGain.tension = 0.8;
     }
-    if (this.game.buzz) this.game.buzz([10, 30, 10]);
+    if (this.game.buzz) this.game.buzz([10, 30, 10], 'warning');
   }
 
   /**
@@ -203,7 +251,7 @@ class EmotionalSystem {
     if (this.game.music && this.game.music._initialized) {
       this.game.music._triggerClimax();
     }
-    if (g.buzz) g.buzz([15, 30, 15, 30]);
+    if (g.buzz) g.buzz([15, 30, 15, 30], 'success');
   }
 
   /**
@@ -255,6 +303,29 @@ class EmotionalSystem {
       intensity: this.intensity,
       matchPoint: this.matchPointTriggered,
       lastBigMoment: this.lastBigMoment,
+      lastPointCue: this.lastPointCue,
     };
   }
+}
+
+/* ------------------------------------------------------------------ */
+/*  POINT CINE — короткая режиссёрская реакция камеры на очко.          */
+/*  Без частиц и вспышек в точке удара: только темп и подъём FOV.       */
+/* ------------------------------------------------------------------ */
+class PureScene {
+  constructor() { this.kickT = -Infinity; this.kind = null; }
+  kick(kind) {
+    if (kind !== 'plain' && kind !== 'streak' && kind !== 'climax' && kind !== 'resolution') return;
+    this.kickT = 0; this.kind = kind;
+  }
+  /** Возвращает 0..1 активность сцены; вызывается из игрового цикла. */
+  update(dt) {
+    if (this.kickT === -Infinity) return 0;
+    this.kickT += dt;
+    const life = this.kind === 'climax' ? 0.9 : this.kind === 'resolution' ? 0.8 : 0.5;
+    if (this.kickT > life) { this.kickT = -Infinity; this.kind = null; return 0; }
+    // Плавный подъём с резким стартом — «вдох» зала, а не тряска.
+    return Math.min(1, this.kickT / 0.08) * (1 - this.kickT / life);
+  }
+  get active() { return this.kickT !== -Infinity; }
 }

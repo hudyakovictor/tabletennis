@@ -47,7 +47,7 @@ function awardMatchPoint(game, who, reason) {
     const lh = game.ball.lastHitBy;
     game.stats.rallies++;
     game.lastPoint = { who, reason, at: game.time, seq: game.stats.rallies };
-    game.buzz(who > 0 ? [14, 50, 22] : 42);
+    game.buzz(who > 0 ? [14, 50, 22] : 42, who > 0 ? 'success' : 'error');
     if (game.rally > game.bestRally) game.bestRally = game.rally;
     if (who > 0) {
       if (lh === 1) game.stats.winners++;
@@ -90,6 +90,19 @@ function awardMatchPoint(game, who, reason) {
       game.audio.setCrowd(clamp(0.30 + streak * 0.10, 0, 0.9));
     }
     game.msg(ET(reason) + tag, 1.5, who > 0 ? '#6ee7a8' : '#ff8a8a', true);
+    /* Потерянное очко разбирается прямо в баннере (A5, честность поражения):
+     * не отдельным экраном диагностики, а строкой причины и указанием на
+     * жест/выбор удара — момент драмы и момент обучения совпадают. */
+    if (who < 0 && game.pointNote && game.pointNote.text) {
+      game.msg(game.pointNote.text, 2.6, '#cfe0ff', false);
+    }
+    /* Три градации драмы (B3): cue считает computePointCue (76_emotion.js),
+     * музыку и камеру ведёт EmotionalSystem.playPointCue — после обновления
+     * streak. Гард типа — как для setCaptureForgiveness: 66_match_flow может
+     * грузиться в тестах без 76_emotion. */
+    if (game.emotion && typeof computePointCue === 'function') {
+      game._lastPointCue = game.emotion.playPointCue(computePointCue(game));
+    }
     // the filter: keep game rally only if it is worth watching again
     game.lastMoment = game.moments.endRally(game.time, game, {
       winner: who, reason, score: game.score, target: game.settings.targetScore,
@@ -130,7 +143,7 @@ function applyMatchHit(game, side, racket, contactP, quality, info) {
     } else { b_gradeAssign(game, null); }
     function b_gradeAssign(g2, grade) {
       g2.ball.trailGrade = grade;
-      g2.ball.golden = (grade === 'green' && !g2.training && Math.random() < 0.88) ? 'win' : null;
+      g2.ball.golden = (grade === 'green' && !g2.training && simRand() < 0.88) ? 'win' : null;
     }
     if (side < 0 && game.shotJournal) game.shotJournal.returned(game.time);
     const b = game.ball;
@@ -192,7 +205,8 @@ function applyMatchHit(game, side, racket, contactP, quality, info) {
     const sweet = side > 0 ? (game.lastSweet !== undefined ? game.lastSweet : 1) : 1;
     const isStrongHit = speed > 7.5 && (quality ?? 0.8) > 0.70 && sweet > 0.50;
     const isFastSloppy = !isStrongHit && speed > 7.5 && (sweet < 0.50 || (quality ?? 0.8) < 0.70);
-    game.audio.hitRacket(speed, info ? info.contactSlip : 0, !isStrongHit && softHit, side + '/' + game.shotId, isStrongHit ? 1 : 0);
+    game.audio.hitRacket(speed, info ? info.contactSlip : 0, !isStrongHit && softHit, side + '/' + game.shotId, isStrongHit ? 1 : 0,
+      spinTypeOf(b.w, side));
     if (isStrongHit) {
       game.audio.whoosh(clamp(speed / 10, 0.6, 1.4), 'hit/' + game.shotId);
     } else if (isFastSloppy) {
@@ -322,6 +336,11 @@ function startMatchFlow(game, diff, resume = null) {
     // career and online are scored modes: no bullet time there
     game.setSlowmoAllowed(!(game.career.active || game.network.isInMatch));
     game._matchId = restored ? restored.matchId : Date.now().toString(36) + '-' + (++matchSerial).toString(36);
+    /* Seeded sim stream (A6/D7): каждый матч пересеивает RNG симуляции —
+     * физика, подача и ИИ воспроизводимы по сиду. Сид остаётся на game
+     * для replay v2; возобновлённый снапшот продолжает на новом потоке. */
+    game.simSeed = (Date.now() ^ Math.floor(Math.random() * 0x100000000)) >>> 0;
+    setSimSeed(game.simSeed);
     game.stamina = restored ? restored.stamina.map(s => ({ ...s })) : [Stamina.fresh(), Stamina.fresh()];
     game._hudSeq = restored ? restored.seq : 0;
     game._hudEventId = restored ? restored.eventId : 0;
@@ -335,6 +354,7 @@ function startMatchFlow(game, diff, resume = null) {
     game._matchWhiffs = restored ? restored.whiffs.map(w => w && { ...w }) : [null, null];
     game._matchEvent = restored?.event ? { ...restored.event } : null;
     game._matchResult = restored?.result ? { ...restored.result } : null;
+    game._lastPointCue = null;   // градация драмы прошлого матча не переходит в новый
     game._hudElapsed = 0; game._matchHudDirty = false;
     game.score = [0, 0]; game.games = [0, 0];
     game.rally = 0; game.bestRally = 0;

@@ -1,4 +1,14 @@
 /* ---------- dev-панель (только десктоп) ---------- */
+/* Demo — фабрика демо-данных для прямых переходов на экран результата
+ * (?s=result и пункты dev-панели «Победа»/«Поражение»). applied:true — демо-экран
+ * не двигает прогресс: отчёт не считаетсяPending и Progress.match не вызывается. */
+window.Demo = {
+  result(win) {
+    return { win: win === true, applied: true, mode: 'demo', me: win === true ? 7 : 4, op: win === true ? 5 : 7,
+      stats: { maxRally: 12 }, durationMs: 180000 };
+  }
+};
+
 const Dev = {
   list: [
     ['splash', 'loader.loading'], ['hub', 'nav.hub'], ['mm', 'mm.searching'], ['vs', 'mm.found'], ['match', 'match.go'], ['train', 'train.title'],

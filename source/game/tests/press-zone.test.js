@@ -8,11 +8,11 @@ const { load, root } = require('./helpers.cjs');
 
 const lib = load(['10_math.js', '12_match_rules.js', '25_career.js', '30_physics.js', '38_paddle_motion.js',
   '40_swipe.js', '42_shot_diagnostics.js', '43_input_telemetry.js', '55_ai.js', '56_rig.js', '57_camera.js',
-  '59_replay.js', '70_game.js', '80_ui.js'],
+  '59_replay.js', '70_game.js', '80_ui.js', '84_racket.js'],
   ['MATCH_RULES', 'PRESS_REJECTION_REASONS', 'pressHitZone', 'pressContactZone', 'pressHitZoneOval', 'pressServeZoneOval',
     'pressZoneForBall', 'serveTossRise', 'InputTelemetryLog', 'makeInputLogEvent', 'benchmarkInputTelemetry',
     'ZoneCalibrationSession', 'ZONE_CALIBRATION_STEPS', 'ShotJournal', 'SwipeTracker', 'isRealStroke',
-    'Game', 'GS', 'V3', 'PH', 'MomentRecorder', 'REPLAY_FLOATS', 'installUnifiedControls']);
+    'Game', 'GS', 'V3', 'PH', 'MomentRecorder', 'REPLAY_FLOATS', 'installUnifiedControls', 'Equipment']);
 const rules = lib.MATCH_RULES, { V3, GS, PH } = lib;
 const W = 1000, H = 500, center = { x: .5, y: .5, ok: true };
 const atPx = (dx, dy) => ({ x: .5 + dx / W, y: .5 + dy / H });
@@ -27,6 +27,7 @@ function gameFixture() {
     player: { pos: V3.new(0, 1, 1.5), normal: V3.new(0, 0, -1), motionStage: 'ready' },
     rallyBounces: [1], tossApex: 1.4, pointer: { x: .5, y: .5 }, pointerFine: true, vw: W, vh: H,
     R: { viewProj: [] }, inputLog: new lib.InputTelemetryLog(), moments: null,
+    equip: new lib.Equipment(),
   });
   g.project = (p, out = {}) => { out.x = .5 + p.x * .05; out.y = .5 - (p.y - 1) * .05; out.ok = true; return out; };
   return g;
@@ -36,14 +37,14 @@ test('rules v4 publish one shared oval contract, the contact gate and the reject
   assert.equal(rules.version, 4);
   assert.equal(rules.zoneAnchor, 'contact');
   assert.equal(rules.contactForwardPx, 150); assert.equal(rules.contactBackPx, 120);
-  assert.equal(rules.contactSideTouchPx, 64); assert.equal(rules.contactSideMousePx, 46);
+  assert.equal(rules.contactSideTouchPx, 64); assert.equal(rules.contactSideMousePx, 64);
   assert.equal(rules.zoneScale, 'world');
   assert.equal(rules.zoneShape, 'oval');
   assert.equal(rules.ovalLeadSec, .16); assert.equal(rules.ovalForwardPx, 24);
   assert.equal(rules.ovalForwardMaxPx, 120); assert.equal(rules.ovalMinSpeedPx, 8);
   assert.equal(rules.ovalFullSpeedPx, 120);
   assert.equal(rules.ovalBackPx, 18); assert.equal(rules.ovalSideMousePx, 44);
-  assert.equal(rules.ovalSideTouchPx, 60); assert.equal(rules.serveTossMinRise, .16);
+  assert.equal(rules.ovalSideTouchPx, 60); assert.equal(rules.serveTossMinRise, .1);
   assert.deepEqual([...lib.PRESS_REJECTION_REASONS], ['OUTSIDE_ZONE', 'NO_FRESH_SWIPE', 'STATIC_CLICK',
     'DEPTH_FAIL', 'TIMING_LATE', 'TIMING_EARLY', 'CONSUMED', 'SERVE_TOSS_LOW', 'WRONG_DIRECTION', 'BOUNCE_ILLEGAL', 'RACKET_TABLE_COLLISION']);
 });
@@ -154,7 +155,7 @@ test('serve oval follows the fall line and requires a legal falling toss', () =>
   const opts = { screenVelocityPx: { x: 0, y: 300 }, pointerType: 'touch', falling: true, tossRise: .30 };
   const below = lib.pressServeZoneOval(center, atPx(0, 60), W, H, opts);
   assert.equal(below.accepted, true); assert.ok(below.along > 0);
-  assert.equal(lib.pressServeZoneOval(center, atPx(0, 60), W, H, { ...opts, tossRise: .10 }).reason, 'SERVE_TOSS_LOW');
+  assert.equal(lib.pressServeZoneOval(center, atPx(0, 60), W, H, { ...opts, tossRise: .05 }).reason, 'SERVE_TOSS_LOW');
   assert.equal(lib.pressServeZoneOval(center, atPx(0, 60), W, H, { ...opts, falling: false }).reason, 'SERVE_TOSS_LOW');
   assert.ok(Math.abs(lib.serveTossRise(1.2, .9, PH.TABLE_Y) - .3) < 1e-12);
   // The authored toss rises ~0.31-0.36 m from release (vy 2.45-2.65, g 9.81).
@@ -230,9 +231,9 @@ test('rejection reasons from gameplay and the collision diagnostic gate are visi
     g.rallyBounces = []; realSwipe(g);
     g.tryPlayerHit(V3.clone(g.ball.p)); take(g);
 
-    g = gameFixture(); // SERVE_TOSS_LOW: falling, but only 0.10 m of rise
+    g = gameFixture(); // SERVE_TOSS_LOW: falling, but only 0.05 m of rise (min is 0.10)
     g.state = GS.SERVE_TOSS; g.ball.lastHitBy = 0; V3.set(g.ball.v, 0, -1, 0);
-    g.tossStartY = 1; g.tossApex = 1.1; g.rallyBounces = []; realSwipe(g, { serving: true });
+    g.tossStartY = 1; g.tossApex = 1.05; g.rallyBounces = []; realSwipe(g, { serving: true });
     g.tryPlayerHit(V3.clone(g.ball.p)); take(g);
 
     g = gameFixture(); // DEPTH_FAIL: aligned laterally, already past in depth

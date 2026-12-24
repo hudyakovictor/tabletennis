@@ -4,6 +4,7 @@ precision = share of admitted presses (after the direction rule) the physics ret
 Usage: tzagree.py label:file_up,file_down [label:...]"""
 import json, sys, os
 HERE = os.path.dirname(os.path.abspath(__file__))
+PLAY = os.environ.get('E2E_BUNDLE') or os.path.abspath(os.path.join(HERE, '..', '..', '..', 'play', 'index.html'))
 def load(f): return json.load(open(os.path.join(HERE, 'shots', f)))
 for arg in sys.argv[1:]:
     label, files = arg.split(':'); ups, downs = files.split(',')

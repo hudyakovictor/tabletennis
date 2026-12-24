@@ -8,11 +8,21 @@ const TT_AUDIO_LEVELS = Object.freeze({ master: 0.8, effects: 0.9, music: 0.25, 
 // Offsets are in gapless-decoded seconds. Reserve the brighter ball2 attack
 // for a short dry table tick; ball1/ball3 keep the fuller racket contact.
 // Gains leave headroom for MP3 overshoot; the swing is deliberately quieter.
+// Spin variants reuse the two racket recordings at different rates: topspin
+// brushes (brighter, rate 1.18), backspin digs (duller, rate 0.86) — the same
+// physical wood-and-rubber body, a different timbre. The bank stays at four
+// MP3s; the bundle budget does not grow.
 const TT_AUDIO_MANIFEST = Object.freeze([
-  Object.freeze({ key: 'ball1', events: Object.freeze(['hitRacket']), offset: 0, duration: 0.12, gain: 0.62 }),
-  Object.freeze({ key: 'ball2', events: Object.freeze(['hitTable']), offset: 0, duration: 0.08, gain: 0.51 }),
-  Object.freeze({ key: 'ball3', events: Object.freeze(['hitRacket']), offset: 0, duration: 0.15, gain: 0.61 }),
-  Object.freeze({ key: 'swing', events: Object.freeze(['whoosh']), offset: 0.16, duration: 0.275, gain: 0.18 }),
+  Object.freeze({ key: 'ball1', events: Object.freeze(['hitRacket']), offset: 0, duration: 0.12, gain: 0.62, rate: 1 }),
+  Object.freeze({ key: 'ball2', events: Object.freeze(['hitTable']), offset: 0, duration: 0.08, gain: 0.51, rate: 1 }),
+  Object.freeze({ key: 'ball3', events: Object.freeze(['hitRacket']), offset: 0, duration: 0.15, gain: 0.61, rate: 1 }),
+  Object.freeze({ key: 'swing', events: Object.freeze(['whoosh']), offset: 0.16, duration: 0.275, gain: 0.18, rate: 1 }),
+  Object.freeze({ key: 'ball1', events: Object.freeze(['hitRacketTopspin']), offset: 0, duration: 0.12, gain: 0.62, rate: 1.18 }),
+  Object.freeze({ key: 'ball3', events: Object.freeze(['hitRacketBackspin']), offset: 0, duration: 0.15, gain: 0.61, rate: 0.86 }),
+  Object.freeze({ key: 'ball2', events: Object.freeze(['hitNet']), offset: 0, duration: 0.08, gain: 0.4, rate: 0.72 }),
+  Object.freeze({ key: 'ball2', events: Object.freeze(['hitEdge']), offset: 0, duration: 0.08, gain: 0.55, rate: 1.45 }),
+  Object.freeze({ key: 'ball1', events: Object.freeze(['winner']), offset: 0, duration: 0.12, gain: 0.5, rate: 1.3 }),
+  Object.freeze({ key: 'ball1', events: Object.freeze(['out']), offset: 0, duration: 0.12, gain: 0.4, rate: 0.8 }),
 ]);
 
 // A handful of individual spectators, never a continuous stadium noise wash.
@@ -169,7 +179,7 @@ class AudioEngine {
     if (this._eventIds.size > 128) this._eventIds.delete(this._eventIds.keys().next().value);
     return true;
   }
-  _playSample(event, level, pan = 0, rate = 1) {
+  _playSample(event, level, pan = 0, callerRate = 1) {
     const variants = TT_AUDIO_MANIFEST.filter(sample => sample.events.includes(event));
     for (const sample of variants) this._decodeSample(sample.key);
     const ready = variants.filter(sample => {
@@ -180,7 +190,9 @@ class AudioEngine {
     const index = this._sampleRotation[event] ?? 0, sample = ready[index % ready.length];
     this._sampleRotation[event] = index + 1;
     const c = this.ctx, buffer = this._sampleBuffers.get(sample.key);
-    const duration = Math.min(sample.duration, buffer.duration - sample.offset), t = c.currentTime;
+    // A variant's own rate sets its timbre; an explicit caller rate (boost)
+    // multiplies on top of it.
+    const rate = sample.rate * callerRate, duration = Math.min(sample.duration, buffer.duration - sample.offset), t = c.currentTime;
     let source;
     try {
       source = c.createBufferSource(); source.buffer = buffer;
@@ -313,12 +325,20 @@ class AudioEngine {
     this._tone(1050 + v * 250, 0.055, 0.24 * v * positionGain, 'triangle', this.ctx.currentTime, 0.7, this.tableBus, pan);
   }
   /** Contact speed sets level; slip shapes only an unavailable-sample fallback.
-   *  boost > 0: higher playback rate and louder (strong clean hit). */
-  hitRacket(speed, slip, soft, eventId, boost = 0) {
+   *  boost > 0: higher playback rate and louder (strong clean hit).
+   *  spin: 'topspin' | 'backspin' | 'sidespin*' | 'flat' (see spinTypeOf) —
+   *  picks the timbre variant; sidespin adds a lateral brush swish over the
+   *  base sample. The dedup key stays 'hitRacket' regardless of spin. */
+  hitRacket(speed, slip, soft, eventId, boost = 0, spin = 'flat') {
     if (!this.canPlay() || !this._once('hitRacket', eventId)) return;
     const v = clamp((Number.isFinite(speed) ? Math.abs(speed) : 0) / 13, 0.1, 1.5), t = this.ctx.currentTime;
     const rate = 1 + boost * 0.25; // up to 1.25× pitch for a clean power hit
-    if (this._playSample('hitRacket', (0.45 + v * 0.5) * (soft ? 0.8 : 1) * (1 + boost * 0.4), 0, rate)) return;
+    const event = spin === 'topspin' ? 'hitRacketTopspin' : spin === 'backspin' ? 'hitRacketBackspin' : 'hitRacket';
+    if (this._playSample(event, (0.45 + v * 0.5) * (soft ? 0.8 : 1) * (1 + boost * 0.4), 0, rate)) {
+      // Sidespin is a sideways brush: a short swish over the contact body.
+      if (typeof spin === 'string' && spin.startsWith('sidespin')) this._noise(0.09, 0.10 * v, 'bandpass', 2600, 1.2, t);
+      return;
+    }
     const body = soft ? 0.55 : 1;
     this._tone(300 + v * 240, 0.085, 0.34 * v * body * (1 + boost * 0.3), 'triangle', t, 0.42);
     this._noise(0.05, 0.16 * v * body, 'bandpass', 1300 + v * 1200, 1.4, t);
@@ -328,6 +348,8 @@ class AudioEngine {
   hitNet(eventId) {
     if (!this.canPlay() || !this._once('hitNet', eventId)) return;
     const t = this.ctx.currentTime;
+    // The mesh is a dull, dead thud against the ball's own bright body.
+    if (this._playSample('hitNet', 0.7)) return;
     this._noise(0.14, 0.14, 'bandpass', 640, 1.0, t);
     this._tone(150, 0.17, 0.08, 'sine', t, 0.5);
   }
@@ -336,6 +358,8 @@ class AudioEngine {
     const t = this.ctx.currentTime;
     if (!(typeof eventId === 'string' || Number.isFinite(eventId)) && t - this._lastEdge < 0.18) return;
     this._lastEdge = t;
+    // Wood: a bright, hard click, clearly not rubber.
+    if (this._playSample('hitEdge', 0.8)) return;
     this._noise(0.035, 0.12, 'highpass', 3000, 0.7, t);
     this._tone(1050, 0.045, 0.055, 'triangle', t, 0.42);
   }
@@ -363,6 +387,9 @@ class AudioEngine {
   }
   point(won) {
     if (!this.canPlay() && !this.canPlay('ambient')) return;
+    // A won point is a bright rising hit; a lost one a dull drop — distinct
+    // verdict voices over the crowd, not a second scoreboard beep.
+    if (this.canPlay()) this._playSample(won ? 'winner' : 'out', 0.5);
     this._tone(won ? 660 : 392, 0.12, 0.035, 'sine');
     if (won) this.applause(0.35); // two nearby spectators, a couple of claps
   }

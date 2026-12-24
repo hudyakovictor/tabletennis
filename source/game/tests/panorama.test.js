@@ -35,7 +35,10 @@ test('the table has one planar marked top at the physical height and an unmarked
   const top = scene.mesh.tableTop, body = scene.mesh.tableBody;
   assert.equal(top.nv, 4); assert.equal(top.ni, 6); assert.equal(body.ni, 30);
   assert.equal(scene.mat.table.tex, scene.tex.table); assert.equal(scene.mat.tableBody.tex, undefined);
-  assert.ok(scene.mat.table.rough > .8 && scene.mat.tableBody.rough > .8);
+  // the marked top reads as painted wood (semi-gloss), the body stays matte
+  assert.ok(scene.mat.table.rough > .5 && scene.mat.table.rough < .7,
+    `marked top roughness ${scene.mat.table.rough}`);
+  assert.ok(scene.mat.tableBody.rough > .8, `body roughness ${scene.mat.tableBody.rough}`);
   for (const [mesh, matrix, bottom] of [[top, scene.M.tableTop, PH.T_H], [body, scene.M.tableBody, PH.T_H - PH.T_THICK]]) {
     const min = V3.new(Infinity, Infinity, Infinity), max = V3.new(-Infinity, -Infinity, -Infinity);
     for (let i = 0; i < mesh.nv; i++) {

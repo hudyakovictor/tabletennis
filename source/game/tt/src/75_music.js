@@ -37,6 +37,7 @@ class MusicSystem {
     this._initialized = false;
     this._texturePromise = null;
     this._sources = new Map();
+    this._forced = null;        // драматургическая ступень из playPointCue
 
     // Music parameters
     this._bpm = 90;
@@ -155,6 +156,12 @@ class MusicSystem {
    */
   update(gameState) {
     if (!this._initialized) return;
+    const g = gameState || {};
+
+    // Драматургическая ступень живёт на матч-времени: пока hold не истёк,
+    // состояние не пересчитывается из кадра. После истечения — обычный
+    // determineState.
+    this._consumeForced(g.time);
 
     // Compute target intensity from game state
     const newIntensity = this.computeIntensity(gameState);
@@ -162,7 +169,7 @@ class MusicSystem {
     this.intensity = lerp(this.intensity, this.targetIntensity, 0.05);
 
     // Determine music state
-    const newState = this.determineState(gameState);
+    const newState = this._forced ? this._forced.state : this.determineState(gameState);
     if (newState !== this.state) {
       this._onStateTransition(newState);
     }
@@ -204,6 +211,8 @@ class MusicSystem {
 
   /**
    * Compute music intensity from game state.
+   * Rally length and score tension carry the arc: a long exchange or a
+   * close/deuce score builds intensity; the hush between points releases it.
    */
   computeIntensity(gameState) {
     const g = gameState || {};
@@ -237,11 +246,31 @@ class MusicSystem {
       intensity += g.momentum.current * 0.15;
     }
 
+    // Score tension: near the target or level late, the match itself is loud
+    if (typeof g.scoreTarget === 'number' && Array.isArray(g.score)) {
+      const [p, a] = g.score, t = g.scoreTarget;
+      if (p + a > 0) {
+        const high = Math.max(p, a), lead = Math.abs(p - a);
+        // one point from the target, or level from 9-9 on: the room tightens
+        if (high >= t - 1) intensity += 0.25;
+        else if (p >= t - 3 && a >= t - 3 && lead <= 1) intensity += 0.15;
+        // a close match keeps a floor of tension even in short rallies
+        if (high >= t - 3 && lead <= 2) intensity = Math.max(intensity, 0.35);
+      }
+    }
+
+    // The hush between points: a dead ball or the POINT banner drops the bed
+    if (g.state === GS.POINT || (g.ball && g.ball.live === false)) {
+      intensity = Math.min(intensity, 0.15);
+    }
+
     return clamp(intensity, 0, 1);
   }
 
   /**
    * Determine music state from game state.
+   * Deuce and match point are named dramatic states, not just loud rallies:
+   * the score alone can push the music to CLIMAX even in a short exchange.
    */
   determineState(gameState) {
     const g = gameState;
@@ -251,7 +280,8 @@ class MusicSystem {
     }
 
     if (g.state === GS.SERVE_READY || g.state === GS.SERVE_TOSS) {
-      return MUSIC_STATE.CALM;
+      // Serving at deuce or match point keeps the tension, not the calm
+      return this.isScoreClimax(g) ? MUSIC_STATE.CLIMAX : MUSIC_STATE.CALM;
     }
 
     if (g.state === GS.POINT) {
@@ -262,6 +292,9 @@ class MusicSystem {
     }
 
     if (g.state === GS.RALLY) {
+      if (this.isScoreClimax(g)) {
+        return MUSIC_STATE.CLIMAX;
+      }
       const intensity = this.intensity;
       if (intensity > 0.7) {
         return MUSIC_STATE.CLIMAX;
@@ -273,6 +306,17 @@ class MusicSystem {
     }
 
     return MUSIC_STATE.CALM;
+  }
+
+  /** Deuce (level at target-1 or beyond) or any match point. */
+  isScoreClimax(gameState) {
+    const g = gameState || {};
+    if (typeof g.scoreTarget !== 'number' || !Array.isArray(g.score) || g.freePlay) return false;
+    const [p, a] = g.score, t = g.scoreTarget;
+    if (p + a === 0) return false;
+    const high = Math.max(p, a), low = Math.min(p, a);
+    // match point for either side, or deuce: level at t-1 or beyond
+    return high >= t - 1 && (high > low || high === low);
   }
 
   /**
@@ -338,9 +382,37 @@ class MusicSystem {
     // No musical point stingers: keep the table/ball audio unobstructed.
   }
 
-  /** Intensity remains available for visuals, never a synthesized beep. */
+  /**
+   * Intensity remains available for visuals, never a synthesized beep.
+   */
   _triggerClimax() {
     // Deliberately silent, including calls from EmotionalSystem.
+  }
+
+  /**
+   * Драматургия очка (фронт 1): намеренная музыкальная ступень, а не
+   * интенсивность из кадра. CLIMAX — матчбол, RESOLUTION — дьюс, BUILD —
+   * серия ×3+. Ступень держится hold секунд МАТЧ-времени (слоу-мо её не
+   * растягивает), затем состояние снова вычисляется из игры.
+   */
+  trigger(kind, hold = 2.2) {
+    if (!this._initialized) return;
+    const map = { build: MUSIC_STATE.BUILDING, intense: MUSIC_STATE.INTENSE,
+      climax: MUSIC_STATE.CLIMAX, resolution: MUSIC_STATE.RESOLUTION_WIN };
+    const state = map[kind];
+    if (!state) return;
+    this._forced = { state, hold: Math.max(0.2, hold), startedAt: undefined };
+    this.state = state;
+    this._onStateTransition(state);
+  }
+
+  /** Absolute-time expiry: the first frame with game time starts the clock. */
+  _consumeForced(time) {
+    const f = this._forced;
+    if (!f) return;
+    if (!Number.isFinite(time)) return;
+    if (!Number.isFinite(f.startedAt)) { f.startedAt = time; return; }
+    if (time - f.startedAt >= f.hold) this._forced = null;
   }
 
   /**

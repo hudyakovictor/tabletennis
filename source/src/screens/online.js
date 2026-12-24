@@ -12,6 +12,19 @@ const netCode = (v) => {
   return /^[A-Z0-9]{5}$/.test(c) ? c : '';
 };
 const netEsc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+/* Шаринг в чат Telegram: внутри Mini App — нативный t.me/share (открывает
+ * выбор чата), снаружи — системный share-лист. false значит «показать
+ * фолбэк с копированием ссылки». Текст и ссылка раздельно: t.me/share
+ * подставляет их в черновик сообщения. */
+const netShare = (text, url) => {
+  const w = TGX.w;
+  if (w && typeof w.openTelegramLink === 'function') {
+    try { w.openTelegramLink('https://t.me/share/url?url=' + encodeURIComponent(url) + (text ? '&text=' + encodeURIComponent(text) : '')); return true; }
+    catch (e) { /* нативный шаринг недоступен — пробуем веб-пути */ }
+  }
+  if (navigator.share) { navigator.share({ text, url }).then(() => {}, () => {}); return true; }
+  return false;
+};
 
 Router.def('online', {
   full: true, mood: 'arena',
@@ -42,6 +55,7 @@ Router.def('online', {
         Net.st = 'connecting'; Net.code = code; Net.hud = null; this.paint(); GameHost.send('net', { cmd: 'join', code });
       }
       if (k === 'invite') this.invite(b);
+      if (k === 'share') this.share(b);
       if (k === 'again') { Net.over = null; Net.hud = null; Net.st = 'idle'; Net.room = ''; Net.code = ''; GameHost.send('net', { cmd: 'leave' }); this.paint(); }
       if (k === 'leave') { Net.st = 'idle'; Net.room = ''; Net.code = ''; Net.err = ''; Net.hud = null; GameHost.send('net', { cmd: 'leave' }); this.paint(); }
       if (k === 'exit') this.quitMatch();
@@ -88,10 +102,19 @@ Router.def('online', {
   },
   invite(btn) {
     const link = location.href.split('?')[0].split('#')[0] + '?room=' + Net.code;
+    if (netShare('', link)) return;
     const show = () => { btn.textContent = t('net.copied'); setTimeout(() => this.paint(), 1200); };
-    if (navigator.share) { navigator.share({ url: link }).then(() => {}, () => prompt(t('net.linkPh'), link)); return; }
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(link).then(show, () => prompt(t('net.linkPh'), link));
     else prompt(t('net.linkPh'), link);
+  },
+  share(btn) {
+    const link = location.href.split('?')[0].split('#')[0];
+    const text = t('net.shareText', { score: Net.over.score });
+    if (netShare(text, link)) return;
+    const full = text + ' ' + link;
+    const show = () => { btn.textContent = t('net.copied'); setTimeout(() => this.paint(), 1200); };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(full).then(show, () => prompt(t('net.linkPh'), full));
+    else prompt(t('net.linkPh'), full);
   },
   paint() {
     if (!this.alive || !this.el) return;
@@ -116,7 +139,8 @@ Router.def('online', {
       body.innerHTML = head(`<span class="chip">${t('net.score')} <b class="num">${Net.over.score}</b></span>`) +
         `<div class="pnl net-card rise" style="--d:1">
           <div class="net-note">${t(Net.over.won ? 'net.won' : 'net.lost')}</div>
-          <button class="b3 gold" data-act="again">${t('net.again')}</button>
+          <button class="b3 gold" data-act="share" data-l10n="net.share">${t('net.share')}</button>
+          <button class="b3 dark" data-act="again">${t('net.again')}</button>
           <button class="b3 dark" data-act="exit">${t('common.exit')}</button></div>`;
       return;
     }

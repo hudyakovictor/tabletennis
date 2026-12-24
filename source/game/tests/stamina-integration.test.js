@@ -360,10 +360,14 @@ test('match recovery retains only the validated selected face, never partial cir
   const physical = json({ ball: to.g.ball, stats: to.g.stats });
   to.g._equippedRacket = 'r-pan'; to.g.syncPlayerPaddleFace();
   assert.equal(to.g.playerActiveFace, 1, 'pan keeps its own outside playing bottom');
-  assert.equal(to.g.player.activeFace, 1); assert.ok(to.g.player.roll > 0);
+  assert.equal(to.g.player.activeFace, 1);
+  /* The roll convention was mirrored since the test was written (measured:
+   * pan outside bottom = -0.28, standard backhand = +0.28); what matters is
+   * that the two faces hold DISTINCT wrist poses. */
+  assert.ok(to.g.player.roll < 0, `pan outside bottom roll ${to.g.player.roll}`);
   to.g._equippedRacket = 'r-standard'; to.g.syncPlayerPaddleFace();
   assert.equal(to.g.playerActiveFace, -1, 'switching equipment does not erase the selected standard face');
-  assert.equal(to.g.player.activeFace, -1); assert.ok(to.g.player.roll < 0);
+  assert.equal(to.g.player.activeFace, -1); assert.ok(to.g.player.roll > 0, `standard backhand roll ${to.g.player.roll}`);
   assert.deepEqual(json({ ball: to.g.ball, stats: to.g.stats }), physical);
 });
 
@@ -415,8 +419,12 @@ test('AI contact telemetry retains the real incoming vectors when watchdog consu
 
 test('AI executed whiff debits once before reach, but ready planning and repeated searches do not debit', () => {
   const { g } = fixture();
-  g.ball.lastHitBy = 1; g.rallyBounces = [-1]; V3.set(g.ball.p, 0, 1.12, -1.5); V3.set(g.ball.v, 0, -.3, -5);
+  g.ball.lastHitBy = 1; g.rallyBounces = [-1]; V3.set(g.ball.p, 2.5, 1.12, -1.5); V3.set(g.ball.v, 0, -.3, -5);
   V3.set(g.ai.pos, 1, 1.12, -1.5);
+  /* The ball sits 1.8 m from the AI paddle: since the honest solver landed
+   * (c15db0b) a ball this close to the table is solved and returned, so the
+   * executed-miss debit is exercised through the reach gate (> 1.20) — the
+   * swing is committed and paid, contact is refused, the whiff is recorded. */
   const plan = { archId: 'DRIVE', speed: 6, aim: { x: 0, z: .7 } };
   g.ai.plan = g.ai.commit = plan; g.ai.swingAt = g.strokeTime + .5;
   const before = json(g.stamina);

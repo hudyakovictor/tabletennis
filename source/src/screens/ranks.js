@@ -51,17 +51,25 @@ Router.def('ranks', {
       const list = PEOPLE.map((p, i) => ({ ...p, key: 'p' + i })).concat([meRow]).sort((a, b) => b.r - a.r);
       return list.map((x, i) => ({ ...x, pos: i + 1 }));
     }
-    const base = PEOPLE.map((p, i) => ({ ...p, key: 'p' + i }));
-    const list = tab === 'friends' ? base.filter((_, i) => [0, 1, 3, 5].includes(i)) : base.filter((_, i) => [0, 2, 4].includes(i));
-    return list.concat([meRow]).sort((a, b) => b.r - a.r).map((x, i) => ({ ...x, pos: i + 1 }));
+    /* Друзья и клубы: сервер их пока не знает — ни одной выдуманной строки. */
+    return [meRow];
   },
   body(tab) {
-    const real = tab === 'world' && !!serverBoard();
-    /* Подпись есть у каждого списка: для мира — источник, для друзей и клуба
-     * — честное «сервер их пока не знает», чтобы демо-игроки не выглядели
+    /* Друзья и клубы — честное пустое состояние вместо выдуманного списка:
+     * сервер их пока не знает, и демо-игроки не должны выглядеть рейтингом. */
+    if (tab !== 'world') {
+      const friends = tab === 'friends';
+      const note = t(friends ? 'ranks.friendsLocal' : 'ranks.clubLocal');
+      const text = t(friends ? 'ranks.friendsEmpty' : 'ranks.clubEmpty');
+      return `<div class="rk-note">${note}</div><div class="rk-empty rise" style="--d:1">
+        <span class="rk-empty-glyph" aria-hidden="true">${Art.icon(friends ? 'users' : 'cup')}</span>
+        <p data-l10n="${friends ? 'ranks.friendsEmpty' : 'ranks.clubEmpty'}">${text}</p>
+        ${friends ? `<button class="b3 gold" data-net-open data-l10n="ranks.inviteFriend">${t('ranks.inviteFriend')}</button>` : ''}</div>`;
+    }
+    const real = !!serverBoard();
+    /* Подпись у списка одна: источник данных — чтобы демо-игроки не выглядели
      * живым рейтингом. */
-    const note = tab === 'world' ? (real ? t('ranks.live') : t('ranks.localNote'))
-      : t(tab === 'friends' ? 'ranks.friendsLocal' : 'ranks.clubLocal');
+    const note = real ? t('ranks.live') : t('ranks.localNote');
     const list = this.data(tab); const top = list.filter((x) => x.pos <= 3); const rest = list.filter((x) => x.pos > 3 && !(tab === 'world' && x.me));
     const order = [top[1], top[0], top[2]].filter(Boolean);
     const me = list.find((x) => x.me);
@@ -86,6 +94,11 @@ Router.def('ranks', {
   mount(el) {
     UI.bindHud(el); let cancelAnim = this.anim(el), alive = true;
     this.tab = this.tab || 'world';
+    const openNet = (e) => {
+      if (!e.target.closest('[data-net-open]')) return;
+      haptic('medium'); Sfx.soft(); Router.go('online');
+    };
+    el.addEventListener('click', openNet);
     const paint = (animate = true) => {
       if (!alive) return;
       const b = el.querySelector('#rkBody'); if (!b) return;
@@ -101,7 +114,7 @@ Router.def('ranks', {
       if (alive && el.isConnected && this.tab === 'world') paint();
     });
     if (!Progress.board && Api.enabled) Progress.leaderboard().catch(() => {});
-    return () => { alive = false; stop(); cancelAnim(); if (this.paint === paint) this.paint = null; };
+    return () => { alive = false; stop(); cancelAnim(); el.removeEventListener('click', openNet); if (this.paint === paint) this.paint = null; };
   },
   refreshLocale(el) {
     UI.refreshHud(el); UI.localize(el); if (this.paint) this.paint(false);

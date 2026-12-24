@@ -72,10 +72,11 @@ for (const [w, h] of VIEWPORTS) {
   });
 }
 
-test('a neutral trim is the authored rig, the dead height control stays dead, and the ball never steers the view', () => {
+test('a neutral trim is the authored rig, the dead height control stays dead, and the ball only steers the look point', () => {
   for (const a of [16 / 9, 1.5, 0.75, 390 / 844]) {
     for (const mode of lib.CAMERA_ORDER) {
       const base = norm(lib.cameraRigFor(mode, null, a));
+      const baseRig = snap(lib.cameraRigFor(mode, null, a));
       // no trim, an empty trim and an identity trim are all the same rig
       for (const controls of [undefined, {}, { zoom: 1 }, { pitch: 0 }, { zoom: 1, pitch: 0 },
         { zoom: NaN, pitch: NaN }, { zoom: undefined, pitch: undefined }]) {
@@ -87,9 +88,28 @@ test('a neutral trim is the authored rig, the dead height control stays dead, an
         const rig = lib.cameraRigFor(mode, null, a, undefined, controls);
         assert.equal(norm(rig), base, `${mode} @ ${a}: the dead height control moved the view`);
       }
-      // and neither does a moving ball
-      const withBall = lib.cameraRigFor(mode, { x: 1.2, y: 2.4, z: -1 }, a);
-      assert.equal(norm(withBall), base, `${mode} @ ${a}: the view follows the ball`);
+      // a ball object without a live position never steers the view: the rig
+      // is only re-grounded, and the recomputed shiftY matches the fit within
+      // rounding — the eye, the aim and the lens stay exactly authored
+      const ghost = lib.cameraRigFor(mode, { x: 1.2, y: 2.4, z: -1 }, a);
+      assert.equal(ghost.eye.x, baseRig.eye.x); assert.equal(ghost.eye.y, baseRig.eye.y);
+      assert.equal(ghost.look.x, baseRig.look.x); assert.equal(ghost.look.z, baseRig.look.z);
+      assert.equal(ghost.fov, baseRig.fov);
+      assert.ok(Math.abs(ghost.shiftY - baseRig.shiftY) < 1e-3,
+        `${mode} @ ${a}: ghost-ball re-ground drifted ${(ghost.shiftY - baseRig.shiftY).toFixed(6)}`);
+      // a live ball DOES steer the aim — subtle follow keeps fast shots
+      // readable. The eye never dollies; the lens may only widen to keep the
+      // widened frame inside its cap, and the near edge stays grounded.
+      const live = lib.cameraRigFor(mode, { p: { x: 1.2, y: 2.4, z: -1 } }, a);
+      const P = lib.CAMERA_PRESETS[mode];
+      assert.equal(live.eye.x, baseRig.eye.x); assert.equal(live.eye.y, baseRig.eye.y); assert.equal(live.eye.z, baseRig.eye.z);
+      assert.ok(live.fov >= baseRig.fov - 1e-9, `${mode}: follow only widens the lens, never narrows it`);
+      assert.ok(live.fov <= 84, `${mode}: the lens stays inside its hard cap`);
+      assert.ok(live.look.x > baseRig.look.x, `${mode}: the aim drifts toward the ball`);
+      assert.ok(Math.abs(live.look.x - baseRig.look.x) <= 1.1 && Math.abs(live.look.z - baseRig.look.z) <= 2.2,
+        `${mode}: the drift stays inside the authored cap`);
+      const lvb = lib.tabletopBounds(lib.rigViewProj(live, a));
+      assert.ok(Math.abs(lvb.bottom - P.nearY) < 0.004, `${mode}: follow keeps the near edge grounded`);
     }
   }
 });

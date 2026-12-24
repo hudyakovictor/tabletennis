@@ -379,8 +379,8 @@ function bounceNet(p, v, w, side) {
   v.x *= PH.NET_DAMP_T;
   v.y = v.y * PH.NET_DAMP_T - Math.abs(vz) * 0.06;
   // the mesh scatters a little
-  v.x += gauss(0.12 * Math.min(1, Math.abs(vz) / 6));
-  v.y += gauss(0.08);
+  v.x += simGauss(0.12 * Math.min(1, Math.abs(vz) / 6));
+  v.y += simGauss(0.08);
   w.x *= PH.NET_SPIN_KEEP; w.y *= PH.NET_SPIN_KEEP; w.z *= PH.NET_SPIN_KEEP;
   p.z = side * (PH.R + 0.004);
 }
@@ -391,8 +391,8 @@ function clipTape(p, v, w) {
   v.y = Math.abs(v.y) * 0.18 + sp * 0.07 + 0.25;
   v.z *= 0.42;
   v.x *= 0.58;
-  v.x += gauss(0.22);
-  v.z += gauss(0.10);
+  v.x += simGauss(0.22);
+  v.z += simGauss(0.10);
   w.x *= 0.45; w.y *= 0.45; w.z *= 0.45;
   p.y = PH.NET_TOP + PH.R + 0.002;
 }

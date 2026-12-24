@@ -3,6 +3,7 @@ Prints: DOMContentLoaded, splash → hub, engine ready, long tasks, hub FPS with
 import asyncio, os, sys, json
 from playwright.async_api import async_playwright
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.abspath(os.path.join(HERE, '..', '..'))
+PLAY = os.environ.get('E2E_BUNDLE') or os.path.abspath(os.path.join(HERE, '..', '..', '..', 'play', 'index.html'))
 RATE = float(sys.argv[1]) if len(sys.argv) > 1 else 4
 INIT = """
 window.__perf = { lt: [], hub: null, ready: null };
@@ -20,7 +21,7 @@ async def main():
         pg = await ctx.new_page()
         cdp = await ctx.new_cdp_session(pg); await cdp.send('Emulation.setCPUThrottlingRate', {'rate': RATE})
         await pg.add_init_script(INIT)
-        await pg.goto('file://' + ROOT + '/index.html', wait_until='domcontentloaded')
+        await pg.goto('file://' + PLAY, wait_until='domcontentloaded')
         dcl = await pg.evaluate("Math.round(performance.getEntriesByType('navigation')[0].domContentLoadedEventEnd)")
         for i in range(300):
             if await pg.evaluate("!!(__perf.hub && __perf.ready)"): break
@@ -34,7 +35,9 @@ async def main():
         shop_awake = await pg.evaluate(FPS)
         P = await pg.evaluate("__perf")
         lt = P['lt']; big = sorted(lt, key=lambda x: -x[1])[:5]
+        bundle = os.path.getsize(PLAY) // 1024
         print(json.dumps({'cpu': RATE, 'dcl_ms': dcl, 'hub_ms': P['hub'], 'engine_ready_ms': P['ready'], 'ready_after_hub_ms': (P['ready'] or 0) - (P['hub'] or 0),
+            'bundle_kb': bundle, 'engine_ready_before_hub': bool(P['ready'] and P['hub'] and P['ready'] <= P['hub']),
             'longtasks': len(lt), 'longtask_total_ms': sum(x[1] for x in lt), 'top5': big, 'hub_fps': fps, 'shop_fps_engine_asleep': shop_sleep, 'shop_fps_engine_awake_old_behaviour': shop_awake}, ensure_ascii=False))
         await b.close()
 asyncio.run(main())

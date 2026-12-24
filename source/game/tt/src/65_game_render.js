@@ -139,9 +139,18 @@ function drawGameFX(game) {
        const col = [parseInt(hex.slice(1,3),16)/255, parseInt(hex.slice(3,5),16)/255, parseInt(hex.slice(5,7),16)/255];
        const k = 0.9;
        const grade = game.ball.trailGrade && game.ball.lastHitBy === 1 ? game.ball.trailGrade : null;
+       /* The verdict stays in the hue; for the player's own shots the glow
+        * picks up the rarity accent of the racket that made them. */
+       let er = col[0] * k * 1.4, eg = col[1] * k * 1.4, eb = col[2] * k * 1.4;
+       if (game.ball.lastHitBy === 1 && game.equip && game.equip.identity) {
+         const acc = game.equip.identity().accent, m = 0.35;
+         er = er * (1 - m) + acc[0] * k * 1.4 * m;
+         eg = eg * (1 - m) + acc[1] * k * 1.4 * m;
+         eb = eb * (1 - m) + acc[2] * k * 1.4 * m;
+       }
        R.draw(me.trail, M4.identity(tmp.m), {
          color: [col[0], col[1], col[2]], rough: 1, blend: 'add', doubleSided: true, unlit: 1,
-         emissive: [col[0] * k * 1.4, col[1] * k * 1.4, col[2] * k * 1.4], opacity: grade ? 0.8 : 0.3,
+         emissive: [er, eg, eb], opacity: grade ? 0.8 : 0.3,
        });
     }
 

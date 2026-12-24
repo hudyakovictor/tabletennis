@@ -23,6 +23,63 @@ function gauss(sigma = 1) {
   _g2 = r * Math.sin(TAU * v);
   return r * Math.cos(TAU * v) * sigma;
 }
+
+/* ------------------- seeded simulation RNG (A6/D7) -------------------
+ * Симуляция (шум отскоков, подброс подачи, ошибки ИИ) идёт через отдельный
+ * сидируемый поток; частицы, тряска камеры и звук остаются на Math.random,
+ * чтобы рендер и аудио никогда не расходовали энтропию симуляции — иначе
+ * FPS-зависимые потребители ломали бы воспроизводимость матча. */
+function makeRng(seed) {
+  let s = seed >>> 0;
+  return () => {
+    s = (s + 0x6D2B79F5) | 0;
+    let t = Math.imul(s ^ (s >>> 15), 1 | s);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+let _simRand = Math.random, _simSpare = null;
+/** Re-seed the simulation stream; without a seed the stream falls back to
+ *  Math.random, which is exactly the pre-seeding behaviour. */
+function setSimSeed(seed) { _simRand = makeRng(seed); _simSpare = null; }
+function clearSimSeed() { _simRand = Math.random; _simSpare = null; }
+function simRand() { return _simRand(); }
+/* Same semantics as rnd()/rndSym(), but on the seeded stream. */
+const simRnd = (a = 1, b) => (b === undefined ? simRand() * a : a + simRand() * (b - a));
+const simSym = (a) => (simRand() * 2 - 1) * a;
+
+/** Semantic haptic kind for the Telegram bridge. A named call-site kind wins;
+ *  otherwise the pattern shape infers one: a long pattern that opens strong
+ *  and ends heavy is a celebration, other arrays are ordinary impacts, and a
+ *  bare number scales with its duration. */
+function hapticKindFor(ms, kind) {
+  if (typeof kind === 'string') return kind;
+  if (Array.isArray(ms)) return ms[0] >= 14 && ms[ms.length - 1] >= 20 ? 'success' : 'medium';
+  return ms >= 30 ? 'heavy' : ms >= 17 ? 'medium' : 'light';
+}
+
+/* Spin character of a contact by the 30_physics convention: for the player
+ * (+1, hitting toward -z) w.x < 0 is topspin; the opponent mirrors it.
+ * Coarse vocabulary for audio/haptic timbre — never read by the simulation. */
+function spinTypeOf(w, side = 1) {
+  if (!w || !Number.isFinite(w.x)) return 'flat';
+  const topSigned = -(side || 1) * w.x;
+  const top = Math.abs(topSigned), lat = Math.abs(w.y || 0), slice = Math.abs(w.z || 0);
+  if (top > lat * 1.5 && top > slice * 1.5) return topSigned > 0 ? 'topspin' : 'backspin';
+  if (lat > top * 1.2 && lat > slice * 1.2) return 'sidespin';
+  return 'flat';
+}
+/* Box–Muller over the seeded stream, with its own cached second value —
+ * the visual gauss() cache must stay independent of the simulation. */
+function simGauss(sigma = 1) {
+  if (_simSpare !== null) { const g = _simSpare; _simSpare = null; return g * sigma; }
+  let u = 0, v = 0;
+  while (u === 0) u = simRand();
+  while (v === 0) v = simRand();
+  const r = Math.sqrt(-2 * Math.log(u));
+  _simSpare = r * Math.sin(TAU * v);
+  return r * Math.cos(TAU * v) * sigma;
+}
 // frame-rate independent exponential smoothing
 const expSmooth = (cur, target, rate, dt) => cur + (target - cur) * (1 - Math.exp(-rate * dt));
 

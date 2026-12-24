@@ -15,7 +15,7 @@ Router.def('hub', {
       <nav class="arena-dock" data-label="nav.hub" aria-label="${t('nav.hub')}">
         <div class="arena-modes">${mode('ranked', 'paddle', 'desk.bot')}${mode('free', 'ball', 'mode.free', 'hub.warmup')}
           ${mode('practice', 'target', 'desk.practice', 'arena.drillHint')}${mode('online', 'users', 'hub.invitePlay', 'arena.friendHint')}</div>
-        <div class="arena-sections">${section('tournaments', 'cup', 'nav.tournaments')}${section('shop', 'market', 'nav.shop')}</div>
+        <div class="arena-sections">${section('tournaments', 'cup', 'nav.tournaments')}${section('career', 'swords', 'nav.career')}${section('shop', 'market', 'nav.shop')}</div>
       </nav></main>`;
   },
   mount(el, data) {

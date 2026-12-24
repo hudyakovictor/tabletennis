@@ -215,12 +215,20 @@ test('physical contact and swing each play one sample with no synthetic layers',
 test('manifest trims the existing assets and reserves distinct variants for each contact type', async () => {
   const f = fixture(), a = await ready(f);
   const lengths = { ball1: .311519274, ball2: .251383220, ball3: .444195011, swing: 1.169319728 };
+  const baseEvents = { ball1: 'hitRacket', ball2: 'hitTable', ball3: 'hitRacket', swing: 'whoosh' };
   for (const sample of f.TT_AUDIO_MANIFEST) {
     assert.ok(Object.isFrozen(sample)); assert.ok(Object.isFrozen(sample.events));
     assert.ok(sample.offset >= 0 && sample.duration > 0 && sample.offset + sample.duration <= lengths[sample.key]);
     assert.ok(sample.gain > 0 && sample.gain < 1);
-    assert.deepEqual([...sample.events], [sample.key === 'swing' ? 'whoosh' : sample.key === 'ball2' ? 'hitTable' : 'hitRacket']);
+    assert.ok(Number.isFinite(sample.rate) && sample.rate >= .5 && sample.rate <= 1.5, 'timbre rate stays audible but sane');
+    assert.equal(sample.events.length, 1);
+    if (sample.rate === 1) assert.equal(sample.events[0], baseEvents[sample.key]);
   }
+  // every contact family has at least one voice; spin/net/edge/winner reuse
+  // the four recordings at different rates instead of new MP3s
+  const events = new Set(f.TT_AUDIO_MANIFEST.flatMap(sample => sample.events));
+  for (const event of ['hitRacket', 'hitRacketTopspin', 'hitRacketBackspin', 'hitTable', 'hitNet', 'hitEdge', 'whoosh', 'winner', 'out'])
+    assert.ok(events.has(event), event);
   a.whoosh(1, 0); const source = f.effects()[0];
   assert.deepEqual(source.starts[0], [10, .16, .275]);
   assert.equal(source.connections[0].gain.events.at(-1)[1], 0);
@@ -280,8 +288,8 @@ test('event IDs including zero deduplicate contact and the entire active swing',
 test('legacy whoosh and edge throttles work at audio time zero', async () => {
   const f = fixture(), a = await ready(f); a.ctx.currentTime = 0;
   a.whoosh(1); a.whoosh(1); assert.equal(f.effects().length, 1);
-  a.hitEdge(); a.hitEdge(); assert.equal(f.sources().length, 3);
-  a.ctx.currentTime = .1; a.whoosh(1); assert.equal(f.effects().length, 2);
+  a.hitEdge(); a.hitEdge(); assert.equal(f.effects().length, 2);
+  a.ctx.currentTime = .1; a.whoosh(1); assert.equal(f.effects().length, 3);
 });
 test('a floor bounce is a short bright tick, not a low tennis-ball thud', async () => {
   const f = fixture(), a = await ready(f);
@@ -336,7 +344,7 @@ test('onended releases source and connected nodes exactly once', async () => {
 test('stopEffects cancels samples and scheduled fallback/UI notes with immediate disconnect', async () => {
   const f = fixture(), a = await ready(f);
   a.hitRacket(13, 0); a.hitNet(); a.ui('good');
-  assert.equal(a._effectSources.size, 5);
+  assert.equal(a._effectSources.size, 4);
   const voices = f.sources(); assert.ok(voices.some(source => source.starts[0][0] > a.ctx.currentTime));
   a.ctx.options.stopFails = true;
   a.stopEffects(); a.stopEffects();
@@ -553,4 +561,101 @@ test('preview, pause, menu and mute cannot start music or musical stingers', asy
   assert.equal(f.sources().length, 0); assert.equal(f.offline.length, 0);
   a.setMuted(true); music.update({ state: f.GS.RALLY, rally: 12 });
   assert.equal(f.sources().length, 0); assert.equal(f.offline.length, 0);
+});
+
+/* ---- Front 2: sound as a gameplay layer (B4/B2) ---- */
+
+test('every engine event code maps to its own contact voice', async () => {
+  const f = fixture(), a = await ready(f);
+  a.hitRacket(13, 0, false, 'r1');
+  a.hitTable(7, { x: 0, z: 0 }, 't1');
+  a.hitNet('n1');
+  a.hitEdge('e1');
+  a.whoosh(1, 'w1');
+  a.point(true); a.point(false);
+  const voices = f.effects().map(source => [source.buffer.key, source.playbackRate.value]);
+  assert.deepEqual(voices, [
+    ['ball1', 1], ['ball2', 1], ['ball2', .72], ['ball2', 1.45], ['swing', 1],
+    ['ball1', 1.3], ['ball1', .8],
+  ]);
+  const [, table, net, edge] = f.effects();
+  assert.ok(net.playbackRate.value < 0.9, 'the mesh is a duller voice than the ball body');
+  assert.ok(edge.playbackRate.value > 1.3, 'the wooden edge clicks brighter than any rubber contact');
+  assert.ok(net.playbackRate.value !== edge.playbackRate.value, 'net and edge are distinguishable by ear');
+});
+
+test('spin timbre distinguishes topspin, backspin and sidespin on the same contact', async () => {
+  const f = fixture(), a = await ready(f);
+  a.hitRacket(13, 0, false, 'top', 0, 'topspin');
+  a.hitRacket(13, 0, false, 'back', 0, 'backspin');
+  a.hitRacket(13, 0, false, 'side', 0, 'sidespin-right');
+  a.hitRacket(13, 0, false, 'flat', 0, 'flat');
+  const [top, back, side, flat] = f.effects();
+  assert.equal(top.buffer.key, 'ball1'); assert.equal(top.playbackRate.value, 1.18, 'topspin brushes bright');
+  assert.equal(back.buffer.key, 'ball3'); assert.equal(back.playbackRate.value, 0.86, 'backspin digs dull');
+  assert.equal(side.playbackRate.value, 1, 'sidespin keeps the base body');
+  assert.equal(f.sources().filter(node => node.kind === 'source').length, 5, 'sidespin adds one lateral brush swish');
+  assert.equal(flat.playbackRate.value, 1, 'flat contact keeps its recorded timbre');
+  assert.equal(f.effects().length, 4, 'flat adds no extra layer');
+});
+
+test('boost multiplies on top of the spin timbre and dedup ignores spin', async () => {
+  const f = fixture(), a = await ready(f);
+  a.hitRacket(13, 0, false, 'x', 1, 'topspin');
+  assert.equal(f.effects()[0].playbackRate.value, 1.18 * 1.25);
+  a.hitRacket(13, 0, false, 'x', 1, 'backspin');
+  assert.equal(f.effects().length, 1, 'the same event id is one contact whatever the spin');
+});
+
+test('point verdicts carry distinct winner and out voices with the crowd', async () => {
+  const f = fixture(), a = await ready(f);
+  a.point(true);
+  assert.equal(f.effects()[0].playbackRate.value, 1.3, 'a won point is the bright rising voice');
+  assert.ok(a._audienceSources.size > 0, 'a won point brings the applause');
+  const after = f.effects().length, audience = a._audienceSources.size;
+  a.point(false);
+  assert.equal(f.effects()[after].playbackRate.value, 0.8, 'a lost point is the dull drop voice');
+  assert.equal(a._audienceSources.size, audience, 'a lost point adds no new applause');
+});
+
+test('feedback haptics carry semantic kinds the bridge can forward', () => {
+  const f = fixture(), pulses = [];
+  const game = { time: 0, particles: null, reducedMotion: true, settings: { haptics: true }, hitFlash: 0,
+    audio: { ok: true }, buzz: (ms, kind) => pulses.push([ms, kind]) };
+  const feedback = new f.HitFeedbackSystem(game);
+  feedback.execute({ quality: .9, speed: 13, spin: f.V3.new(-400, 0, 0), side: 1, isWinner: true, contactId: 'w' });
+  assert.deepEqual(pulses[0][1], 'success', 'a winner celebration is a success pulse');
+  game.time += 1; // clear the feedback cooldown between contacts
+  feedback.execute({ quality: .9, speed: 13, spin: f.V3.new(), side: 1, isNetCord: true, contactId: 'n', hapticKind: 'rigid' });
+  assert.deepEqual(pulses[1][1], 'rigid', 'a named call-site kind wins over shape inference');
+  game.time += 1;
+  feedback.execute({ quality: .5, speed: 8, spin: f.V3.new(), side: 1, contactId: 'h' });
+  assert.deepEqual(pulses[2][1], 'medium', 'an ordinary impact stays an ordinary pulse');
+});
+
+test('music reaches CLIMAX on deuce and match point from the score alone', async () => {
+  const f = fixture(), a = await ready(f), music = new f.MusicSystem(a); await music.init();
+  const deuce = { state: f.GS.RALLY, rally: 1, score: [10, 10], scoreTarget: 11 };
+  music.update(deuce);
+  assert.equal(music.getParams().state, 'climax', 'deuce is a named dramatic state');
+  const matchPoint = { state: f.GS.SERVE_READY, rally: 0, score: [10, 3], scoreTarget: 11 };
+  music.update(matchPoint);
+  assert.equal(music.getParams().state, 'climax', 'serving at match point keeps the tension');
+  const early = { state: f.GS.SERVE_READY, rally: 0, score: [3, 2], scoreTarget: 11 };
+  music.update(early);
+  assert.equal(music.getParams().state, 'calm', 'an early serve stays calm');
+  const free = { state: f.GS.RALLY, rally: 1, score: [10, 10], scoreTarget: 11, freePlay: true };
+  music.update(free);
+  assert.equal(music.getParams().state, 'building', 'free play has no scored drama');
+});
+
+test('music intensity follows the score and hushes between points', async () => {
+  const f = fixture(), a = await ready(f), music = new f.MusicSystem(a); await music.init();
+  const close = music.computeIntensity({ state: f.GS.RALLY, rally: 0, score: [9, 9], scoreTarget: 11 });
+  const early = music.computeIntensity({ state: f.GS.RALLY, rally: 0, score: [1, 0], scoreTarget: 11 });
+  assert.ok(close >= 0.35, 'a close late match keeps a floor of tension');
+  assert.ok(close > early, 'score tension exceeds an early exchange');
+  const hush = music.computeIntensity({ state: f.GS.POINT, rally: 20,
+    ball: { v: f.V3.new(30, 0, 0), w: f.V3.new(400, 0, 0) }, score: [5, 5], scoreTarget: 11 });
+  assert.ok(hush <= 0.15, 'the bed drops while the point banner is up');
 });

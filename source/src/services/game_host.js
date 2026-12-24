@@ -106,6 +106,11 @@ const GameHost = {
         !Array.isArray(snapshot.contacts) || snapshot.contacts.length !== 2) return false;
     const previous = this.matchSnapshot;
     if (previous && (previous.matchId !== snapshot.matchId || snapshot.seq <= previous.seq)) return false;
+    // Драматургия очка (B3) и разбор потерянного очка (A5): необязательные
+    // поля снапшота, презентационные — неизвестные ключи не ломают мост.
+    if (snapshot.cue !== undefined && snapshot.cue !== null &&
+        !(snapshot.cue && ['plain', 'streak', 'decider'].includes(snapshot.cue.level))) return false;
+    if (snapshot.advice !== undefined && snapshot.advice !== null && typeof snapshot.advice !== 'string') return false;
     for (let i = 0; i < 2; i++) {
       const side = i === 0 ? 1 : -1, player = snapshot.players[i], contact = snapshot.contacts[i];
       if (!player || player.side !== side || ![player.energy, player.capacity, player.fatigue].every(Number.isFinite) ||

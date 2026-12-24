@@ -90,6 +90,8 @@ class Game {
 
     // Emotional design system (99-level dramatic arc)
     this.emotion = new EmotionalSystem(this);
+    // POINT CINE: короткий камерный «вдох» на очке (B3), из 76_emotion.js
+    this.cine = new PureScene();
     this.aiEquip = new Equipment('b_carb', 'r_base', 'r_base');
     /* the commercial layer: profile, shop, analytics, and where we run */
     this.platform = new Platform(typeof navigator !== 'undefined' ? navigator : null);
@@ -511,6 +513,7 @@ class Game {
       staminaEnabled: this.staminaEnabled(), phase: this.state, score, target, server: this.server, opponentRating: this.ai?.L?.elo,
       rally: this.rally, paused: !!this.paused, matchPoint,
       players: [1, -1].map(side => ({ side, ...this.getStaminaState(side) })),
+      cue: this._lastPointCue && visible ? { ...this._lastPointCue } : null,
       contacts: [0, 1].map(i => {
         const c = visible && this._matchContacts?.[i];
         return c ? { ...c, velocity: c.velocity && { ...c.velocity },
@@ -518,7 +521,11 @@ class Game {
       }),
       whiffs: [0, 1].map(i => visible && this._matchWhiffs?.[i] ? { ...this._matchWhiffs[i] } : null),
       event: visible && this._matchEvent ? { ...this._matchEvent } : null,
-      result: visible && this._matchResult ? { ...this._matchResult, winner } : null };
+      result: visible && this._matchResult ? { ...this._matchResult, winner } : null,
+      /* Честность поражения в драме очка (A5): разбор потерянного очка идёт
+       * в баннере — причина и что игрок сделал не так, без экрана диагностики. */
+      advice: visible && this.pointNote?.text && (this.lastPoint?.who || 0) < 0
+        ? this.pointNote.text : null };
   }
 
   _syncMatchHud(immediate = false, type = null, side = 0) {
@@ -652,14 +659,17 @@ class Game {
     this.startMatch(this.settings.difficulty);
   }
 
-  returnToMenu() {
+  returnToMenu(options = {}) {
     this.preview?.close(false);
     this.lobbyScene?.stop();
     this.endReplay(false);
     this.freePlay = false;
     this.stopTraining();
-    this.career.save();
-    this.career.stop();
+    /* Активный забег карьеры переживает выход из экрана матча (keepCareer):
+     * сетка турнира и перки сохранены, игрок продолжает с экрана карьеры.
+     * Все остальные пути в меню завершают забег как раньше. */
+    if (options.keepCareer && this.career.isRunActive) this.career.save();
+    else this.career.stop();
     this.network.disconnect();
     this.stopDemo();
     this.audio.stopAudience();
@@ -808,7 +818,7 @@ class Game {
     this._pointBall = null;
     const s = this.server;
     const b = this.ball;
-    const x = s > 0 ? 0 : rndSym(toss.readyXJitter);
+    const x = s > 0 ? 0 : simSym(toss.readyXJitter);
     V3.set(b.p, x, PH.TABLE_Y + toss.readyHeight, s * (PH.T_HALF_LEN + toss.readyEndMargin));
     V3.zero(b.v); V3.zero(b.w); Q.identity(b.q);
     b.live = false; b.hist.length = 0; b.lastHitBy = 0; b.trailStroke = null; this.netTouched = false;
@@ -832,10 +842,10 @@ class Game {
     this.moments.beginRally(this.time, this.score);
     this.ai.setPressure(this.score[1], this.score[0], this.settings.targetScore);
     if (s < 0) {
-      this.aiServeTimer = rnd(...toss.aiReadyDelay);
+      this.aiServeTimer = simRnd(...toss.aiReadyDelay);
       /* точка подачи выбирается один раз на подачу — умеренно у края или
        * по центру, НИКОГДА с последней позиции розыгрыша */
-      this.aiServeX = rndSym(toss.aiServeXJitter);
+      this.aiServeX = simSym(toss.aiServeXJitter);
     }
     this._syncMatchHud(true, 'serve', this.server);
   }
@@ -853,7 +863,7 @@ class Game {
     /* Высота подброса из калибровки: 2.10..2.85 м/с throw (нейтраль 0.45 →
      * прежние ~2.45). Выше — больше времени на замах, ниже — быстрее темп. */
     const tossK = (this._cal && Number.isFinite(this._cal.tossHeight)) ? clamp(this._cal.tossHeight, 0, 1) : toss.calibrationDefault;
-    V3.set(b.v, rndSym(toss.lateralJitter), toss.speed + tossK * toss.speedSpan + rnd(0, toss.speedJitter), rndSym(toss.lateralJitter));
+    V3.set(b.v, simSym(toss.lateralJitter), toss.speed + tossK * toss.speedSpan + simRnd(0, toss.speedJitter), simSym(toss.lateralJitter));
     this.tossStartY = b.p.y;
     this.tossApex = b.p.y;
     V3.zero(b.w);
@@ -1307,6 +1317,10 @@ class Game {
     if (this.preview && this.preview.active) this.preview.close(false);
     if (kind !== this.sessionKind) { this.inspectSlowmoRequested = false; this.inspectSlowmo = false; }
     this.sessionKind = kind;
+    /* Atmosphere follows the session: the arena reads a ranked match, a
+     * drill and a career run as different places, by light and sky colour
+     * only — geometry and the calibrated table stay untouched. */
+    if (this.scene && this.scene.setMood) this.scene.setMood(kind);
     if (typeof refreshGameCalibrationPolicy === 'function') refreshGameCalibrationPolicy(this);
     return true;
   }
@@ -1381,6 +1395,16 @@ class Game {
       red: Object.assign({}, ma.rubberRed, { color: tint(c.fore, ma.rubberRed, 0.22) }),
       black: Object.assign({}, ma.rubberBlack, { color: tint(c.back, ma.rubberBlack, 0.22) }),
     };
+    /* Rarity reads in the hand: the higher the tier, the more the rim light
+     * picks the series accent. Starter gear keeps its calm matte look. */
+    const look = e.identity ? e.identity() : null;
+    if (look && look.rim > 0) {
+      for (const [key, base] of [['wood', ma.bladeWood], ['red', ma.rubberRed], ['black', ma.rubberBlack]]) {
+        const m = this._eqMats[key];
+        m.rim = (base.rim || 0) + look.rim;
+        m.rimCol = look.accent;
+      }
+    }
     this._eqCache[key] = this._eqMats;
     return this._eqMats;
   }
@@ -1389,6 +1413,12 @@ class Game {
   applyEquipment() {
     const e = this.profile ? this.profile.data.equip : { blade: 'b_base', fh: 'r_base', bh: 'r_base' };
     this.equip.set(e.blade, e.fh, e.bh);
+    /* The rarity accent rides the hit flash: a strong contact glows in the
+     * colour of the racket that made it. Default stays white. */
+    if (this.R && this.R.post) {
+      const id = this.equip.identity();
+      this.R.post.flashCol = id.rim > 0 ? id.accent.slice() : [1, 1, 1];
+    }
     return this.equip;
   }
 
@@ -1848,7 +1878,7 @@ class Game {
     const swipeSpd = m && Number.isFinite(m.releaseSpeed) ? m.releaseSpeed * 1.9
       : m && Number.isFinite(m.peakSpeed) ? m.peakSpeed * 1.9 : 0;
     const carry = clamp(Math.max(pv, swipeSpd) * R.padVelK, R.minCarryMs, R.maxCarryMs);
-    const rand = () => (Math.random() * 2 - 1);
+    const rand = () => simSym(1);
     const lat = m ? clamp(m.right || 0, -1, 1) * 0.55 : 0;
     const mkNormal = () => {
       /* грань царапины: вверх и на чужую половину + пара градусов дрейфа */
@@ -1987,7 +2017,7 @@ class Game {
       gripped.forehand, this.settings.followThrough !== false);
     if (this.audio && this.audio.hitRacket) this.audio.hitRacket(V3.len(b.v) + 1.5, 0.5, true);
     this.msg('БЛОК', 0.7, '#9fd0ff');
-    this.buzz([4, 12]);
+    this.buzz([4, 12], 'soft');
     if (this.stats) {
       this.stats.blocks = (this.stats.blocks || 0) + 1;
       this.stats.shots = (this.stats.shots || 0) + 1;
@@ -2653,6 +2683,17 @@ class Game {
     V3.set(this.camPosT, rig.eye.x, rig.eye.y, rig.eye.z);
     V3.set(this.camLookT, rig.look.x + swayAmt, rig.look.y, rig.look.z);
     this.fovT = rig.fov;
+    /* POINT CINE (B3): режиссёрский «вдох» объектива на очке — короткий
+     * подъём FOV поверх пригнанного рига. _liveRig ниже остаётся БЕЗ пульса,
+     * как и при impact-FOV: карта ввода и HUD-полоса не смещаются. */
+    if (this.cine && !this.reducedMotion) {
+      const energy = this.cine.update(dt);
+      if (energy > 0) {
+        const k = this.cine.kind;
+        const fovUp = k === 'climax' ? 3.2 : k === 'resolution' ? 2.4 : k === 'streak' ? 1.6 : 0.8;
+        this.fovT += fovUp * energy;
+      }
+    }
     if (!Number.isFinite(this.fov) || Math.abs(this.fov - rig.fov) > 8) this.fov = rig.fov;
     this.camShiftY = rig.shiftY;
     this.applyCamera(dt);
@@ -2952,9 +2993,13 @@ class Game {
     if (onTable(ap.x, ap.z)) S.blob(R, ap.x, ap.y, ap.z, TY, 0.15, 0.27, 1.15);
   }
 
-  /** Short haptic pulse on touch devices. Silent no-op everywhere else. */
-  buzz(ms) {
+  /** Short haptic pulse on touch devices. Silent no-op everywhere else.
+   *  kind: optional semantic type forwarded by the embed bridge to the
+   *  Telegram host ('success' | 'error' | 'warning' | 'light' | 'medium' |
+   *  'heavy' | 'rigid' | 'soft'); the numeric pattern stays the fallback. */
+  buzz(ms, kind) {
     if (!this.settings.haptics) return;
+    this._hapticKind = typeof kind === 'string' ? kind : null;
     if (navigator.vibrate) { try { navigator.vibrate(ms); } catch (e) { /* ignore */ } }
   }
 
