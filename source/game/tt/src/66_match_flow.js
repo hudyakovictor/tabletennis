@@ -47,7 +47,7 @@ function awardMatchPoint(game, who, reason) {
     const lh = game.ball.lastHitBy;
     game.stats.rallies++;
     game.lastPoint = { who, reason, at: game.time, seq: game.stats.rallies };
-    game.buzz(who > 0 ? [14, 50, 22] : 42);
+    game.buzz(who > 0 ? [14, 50, 22] : 42, who > 0 ? 'success' : 'error');
     if (game.rally > game.bestRally) game.bestRally = game.rally;
     if (who > 0) {
       if (lh === 1) game.stats.winners++;
@@ -205,7 +205,8 @@ function applyMatchHit(game, side, racket, contactP, quality, info) {
     const sweet = side > 0 ? (game.lastSweet !== undefined ? game.lastSweet : 1) : 1;
     const isStrongHit = speed > 7.5 && (quality ?? 0.8) > 0.70 && sweet > 0.50;
     const isFastSloppy = !isStrongHit && speed > 7.5 && (sweet < 0.50 || (quality ?? 0.8) < 0.70);
-    game.audio.hitRacket(speed, info ? info.contactSlip : 0, !isStrongHit && softHit, side + '/' + game.shotId, isStrongHit ? 1 : 0);
+    game.audio.hitRacket(speed, info ? info.contactSlip : 0, !isStrongHit && softHit, side + '/' + game.shotId, isStrongHit ? 1 : 0,
+      spinTypeOf(b.w, side));
     if (isStrongHit) {
       game.audio.whoosh(clamp(speed / 10, 0.6, 1.4), 'hit/' + game.shotId);
     } else if (isFastSloppy) {

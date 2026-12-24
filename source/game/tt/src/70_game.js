@@ -2017,7 +2017,7 @@ class Game {
       gripped.forehand, this.settings.followThrough !== false);
     if (this.audio && this.audio.hitRacket) this.audio.hitRacket(V3.len(b.v) + 1.5, 0.5, true);
     this.msg('БЛОК', 0.7, '#9fd0ff');
-    this.buzz([4, 12]);
+    this.buzz([4, 12], 'soft');
     if (this.stats) {
       this.stats.blocks = (this.stats.blocks || 0) + 1;
       this.stats.shots = (this.stats.shots || 0) + 1;
@@ -2993,9 +2993,13 @@ class Game {
     if (onTable(ap.x, ap.z)) S.blob(R, ap.x, ap.y, ap.z, TY, 0.15, 0.27, 1.15);
   }
 
-  /** Short haptic pulse on touch devices. Silent no-op everywhere else. */
-  buzz(ms) {
+  /** Short haptic pulse on touch devices. Silent no-op everywhere else.
+   *  kind: optional semantic type forwarded by the embed bridge to the
+   *  Telegram host ('success' | 'error' | 'warning' | 'light' | 'medium' |
+   *  'heavy' | 'rigid' | 'soft'); the numeric pattern stays the fallback. */
+  buzz(ms, kind) {
     if (!this.settings.haptics) return;
+    this._hapticKind = typeof kind === 'string' ? kind : null;
     if (navigator.vibrate) { try { navigator.vibrate(ms); } catch (e) { /* ignore */ } }
   }
 

@@ -141,7 +141,7 @@ class EmotionalSystem {
     if (this.game.music && this.game.music._initialized) {
       this.game.music.targetLayerGain.tension = 0.8;
     }
-    if (this.game.buzz) this.game.buzz([10, 30, 10]);
+    if (this.game.buzz) this.game.buzz([10, 30, 10], 'warning');
   }
 
   /**
@@ -251,7 +251,7 @@ class EmotionalSystem {
     if (this.game.music && this.game.music._initialized) {
       this.game.music._triggerClimax();
     }
-    if (g.buzz) g.buzz([15, 30, 15, 30]);
+    if (g.buzz) g.buzz([15, 30, 15, 30], 'success');
   }
 
   /**
