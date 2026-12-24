@@ -26,8 +26,8 @@ docs/ARCHITECTURE.ru.md
 | `locales/` | словари `ru.js`, `en.js` (см. i18n) | |
 | `data/` | чистые данные и каталоги без DOM | `leagues.js`, `catalog.js` (маркетплейс), `season.js` |
 | `ui/` | переиспользуемый рендер: иконки, арт предметов, фон, FX | `art.js`, `item_art.js`, `bg.js`, `fx.js`, `ui.js` |
-| `services/` | состояние и правила поверх data | `economy.js` (кошелёк), `career.js` (лиги/миссии/ачивки), `game_host.js` (мост в движок), `api.js` (единственная точка сети), `progress.js` (очередь фактов + слияние серверного прогресса) |
-| `screens/` | экраны: один файл = один экран, регистрируется `Router.def('<id>', {...})` | `hub`, `shop`, `pass`, `ranks`, `profile`, `settings`, `matchmaking`, `match`, `training`, `result` |
+| `services/` | состояние и правила поверх data | `economy.js` (кошелёк), `career.js` (лиги/миссии/ачивки), `metagame.js` (CareerLink: кубки и перки рогалика → монеты и сезонный XP по квитанциям — ноль фальшивого прогресса), `game_host.js` (мост в движок), `api.js` (единственная точка сети), `progress.js` (очередь фактов + слияние серверного прогресса) |
+| `screens/` | экраны: один файл = один экран, регистрируется `Router.def('<id>', {...})` | `hub`, `shop`, `pass`, `ranks`, `profile`, `settings`, `matchmaking`, `match`, `training`, `result`, `career` (витрина рогалика над движковой карьерой), `online` (матч с другом поверх существующего релея + шаринг в Telegram-чат), `tournaments` (календарь турниров из серверного liveops-календаря) |
 | `main.js` | бут: порядок инициализации и сплэш. Всегда последний в order | |
 
 CSS: `css/base.css` (устройство, навигация, листы, десктоп/альбомные правила) + `css/screens_{hub,battle,meta,misc}.css` по экранам; порядок — `build.py:CSS_ORDER`.
@@ -48,7 +48,7 @@ CSS: `css/base.css` (устройство, навигация, листы, де�
 - **Seeded RNG:** физика (шум отскоков `simGauss` в `30_physics.js`), подача (разброс подброса и точки `simSym`/`simRnd` в `70_game.js`, `69_game_loop.js`), ИИ (`55_ai.js`, `_rand` → `simRand`) и «золотой» мяч (`66_match_flow.js`) читают ОДИН сидируемый поток — `setSimSeed(seed)` в `startMatchFlow`, сид хранится на `game.simSeed` для replay v2. Частицы, тряска камеры и звук остаются на `Math.random` — рендер не расходует энтропию симуляции.
 - **Ввод отделён от симуляции:** события указателя собираются в `InputCommandQueue` (`43_input_telemetry.js`) с таймстампами симуляции (`evSimTime`); фиксированный шаг 600 Гц потребляет команды порциями `drainUpTo(t)`. Очередь сериализуется (`toJSONL`/`loadInputCommandQueue`) — это явный контракт replay v2.
 - **Детерминизм — гейт CI:** `game/tests/determinism.test.js` гоняет две серии ралли на реальном интеграторе и ИИ: один сид + одинаковые команды → побитово идентичные снапшоты состояния; другой сид обязан разойтись.
-- **Снапшот матча** (`70_game.js` `_matchResumeSnapshot`/`_validateMatchResume`) сериализуется в JSON без ссылок на DOM/GL — база для сервер-совместимого слоя.
+- **Снапшот матча** (`70_game.js` `_matchResumeSnapshot`/`_validateMatchResume`) сериализуется в JSON без ссылок на DOM/GL — база для сервер-совместимого слоя. Точка расширения под Telegram Serverless: та же функция-валидатор может быть поднята на serverless-функции без изменений в движке (снапшот + очередь ввода — полные входы для авторитетной перепроверки очка); сетевой код при этом не пишется — WebSocket-релей `27_network.js` остаётся единственным транспортом.
 
 ## Производительность (бюджет)
 
