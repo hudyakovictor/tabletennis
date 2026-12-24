@@ -808,7 +808,7 @@ class Game {
     this._pointBall = null;
     const s = this.server;
     const b = this.ball;
-    const x = s > 0 ? 0 : rndSym(toss.readyXJitter);
+    const x = s > 0 ? 0 : simSym(toss.readyXJitter);
     V3.set(b.p, x, PH.TABLE_Y + toss.readyHeight, s * (PH.T_HALF_LEN + toss.readyEndMargin));
     V3.zero(b.v); V3.zero(b.w); Q.identity(b.q);
     b.live = false; b.hist.length = 0; b.lastHitBy = 0; b.trailStroke = null; this.netTouched = false;
@@ -832,10 +832,10 @@ class Game {
     this.moments.beginRally(this.time, this.score);
     this.ai.setPressure(this.score[1], this.score[0], this.settings.targetScore);
     if (s < 0) {
-      this.aiServeTimer = rnd(...toss.aiReadyDelay);
+      this.aiServeTimer = simRnd(...toss.aiReadyDelay);
       /* точка подачи выбирается один раз на подачу — умеренно у края или
        * по центру, НИКОГДА с последней позиции розыгрыша */
-      this.aiServeX = rndSym(toss.aiServeXJitter);
+      this.aiServeX = simSym(toss.aiServeXJitter);
     }
     this._syncMatchHud(true, 'serve', this.server);
   }
@@ -853,7 +853,7 @@ class Game {
     /* Высота подброса из калибровки: 2.10..2.85 м/с throw (нейтраль 0.45 →
      * прежние ~2.45). Выше — больше времени на замах, ниже — быстрее темп. */
     const tossK = (this._cal && Number.isFinite(this._cal.tossHeight)) ? clamp(this._cal.tossHeight, 0, 1) : toss.calibrationDefault;
-    V3.set(b.v, rndSym(toss.lateralJitter), toss.speed + tossK * toss.speedSpan + rnd(0, toss.speedJitter), rndSym(toss.lateralJitter));
+    V3.set(b.v, simSym(toss.lateralJitter), toss.speed + tossK * toss.speedSpan + simRnd(0, toss.speedJitter), simSym(toss.lateralJitter));
     this.tossStartY = b.p.y;
     this.tossApex = b.p.y;
     V3.zero(b.w);
@@ -1848,7 +1848,7 @@ class Game {
     const swipeSpd = m && Number.isFinite(m.releaseSpeed) ? m.releaseSpeed * 1.9
       : m && Number.isFinite(m.peakSpeed) ? m.peakSpeed * 1.9 : 0;
     const carry = clamp(Math.max(pv, swipeSpd) * R.padVelK, R.minCarryMs, R.maxCarryMs);
-    const rand = () => (Math.random() * 2 - 1);
+    const rand = () => simSym(1);
     const lat = m ? clamp(m.right || 0, -1, 1) * 0.55 : 0;
     const mkNormal = () => {
       /* грань царапины: вверх и на чужую половину + пара градусов дрейфа */

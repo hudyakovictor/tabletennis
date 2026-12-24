@@ -153,12 +153,12 @@ test('MEET_ASSIST и AI_SERVE_CAPS живут в том же счёте, что 
 
 /* ---------- 4–5. Детерминизм ---------- */
 
-test('Math.random остался ровно один — инъектируемый фолбэк _rand', () => {
+test('у бота ноль Math.random: _rand падает в сидируемый поток матча (A6)', () => {
   const code = AI_SRC.split('\n').filter((l) => !/^\s*(\/\*|\*|\/\/)/.test(l)).join('\n');
   const hits = code.match(/Math\.random/g) || [];
-  assert.equal(hits.length, 1, 'весь рандом бота идёт через this._rand()');
-  const line = code.split('\n').find((l) => l.includes('Math.random'));
-  assert.match(line, /_rand\(\)/, 'единственный Math.random — внутри _rand');
+  assert.equal(hits.length, 0, 'весь рандом бота идёт через this._rand() → simRand (сид матча)');
+  const randLine = code.split('\n').find((l) => l.includes('_rand() {'));
+  assert.match(randLine, /simRand\(\)/, 'фолбэк _rand — сидируемый поток матча, не Math.random');
   for (const fn of ['rollTactic', 'pickStroke', 'pickTarget', 'computePlan', 'serve', 'applyExecutionError']) {
     const body = AI_SRC.slice(AI_SRC.indexOf(`  ${fn}(`)).split('\n\n  ')[0];
     assert.equal((body.match(/Math\.random/g) || []).length, 0, `${fn} не зовёт Math.random напрямую`);

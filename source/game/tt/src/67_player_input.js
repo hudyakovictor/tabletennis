@@ -49,6 +49,13 @@ function bindGameInput(game) {
     };
     const evSimTime = (tReal) => game.strokeTime + Math.max(0, tReal - game.time) * (game.timeScale || 1);
 
+    /* Replay v2 input contract: every sim-affecting pointer event lands in
+     * the command queue with its simulation timestamp (43_input_telemetry). */
+    const inputQueuePush = (type, simEv, payload) => {
+      if (!game.inputQueue) game.inputQueue = new InputCommandQueue();
+      game.inputQueue.push(type, simEv, payload);
+    };
+
     // Primary pointer strikes; right drag and two-finger gestures adjust the view.
     const ptrs = new Map();
     let activeStrokePointerId = null;
@@ -158,6 +165,7 @@ function bindGameInput(game) {
       game.pointerFine = pointerType !== 'touch' && pointerType !== 'pen';
 
       game.swipe.down(n.rawX, n.rawY, tEv, simEv, c.getBoundingClientRect());
+      inputQueuePush('pointerdown', simEv, { x: n.x, y: n.y, pointerId: e.pointerId ?? null });
       game._beginPlayerWork(n.rawX, n.rawY, tEv, simEv);
       game.swipe.tapMaxMovePx = 0;
       const rect = c.getBoundingClientRect();
@@ -325,6 +333,7 @@ function bindGameInput(game) {
           if (z) game.swipe.tapMaxMovePx = Math.max(game.swipe.tapMaxMovePx || 0,
             Math.hypot((n.rawX - z.pressX) * z.vw, (n.rawY - z.pressY) * z.vh));
           game.swipe.move(n.rawX, n.rawY, tEv, simEv);
+          inputQueuePush('pointermove', simEv, { x: n.x, y: n.y });
           game._samplePlayerWork(n.rawX, n.rawY, tEv, simEv);
           game.promotePendingServeZone();
           game.promotePendingRallyBackswing(n);
@@ -387,6 +396,7 @@ function bindGameInput(game) {
         Math.hypot((n.rawX - zone.pressX) * zone.vw, (n.rawY - zone.pressY) * zone.vh));
       game.promotePendingServeZone();
       sw.up(n.rawX, n.rawY, tEv, simEv);
+      inputQueuePush('pointerup', simEv, { x: n.x, y: n.y });
       game.promotePendingRallyBackswing(n);
       // Only a stationary toss tap is disarmed. A completed early serve swipe
       // must survive release and meet the ball when the toss starts falling.

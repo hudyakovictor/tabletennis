@@ -130,7 +130,7 @@ function applyMatchHit(game, side, racket, contactP, quality, info) {
     } else { b_gradeAssign(game, null); }
     function b_gradeAssign(g2, grade) {
       g2.ball.trailGrade = grade;
-      g2.ball.golden = (grade === 'green' && !g2.training && Math.random() < 0.88) ? 'win' : null;
+      g2.ball.golden = (grade === 'green' && !g2.training && simRand() < 0.88) ? 'win' : null;
     }
     if (side < 0 && game.shotJournal) game.shotJournal.returned(game.time);
     const b = game.ball;
@@ -322,6 +322,11 @@ function startMatchFlow(game, diff, resume = null) {
     // career and online are scored modes: no bullet time there
     game.setSlowmoAllowed(!(game.career.active || game.network.isInMatch));
     game._matchId = restored ? restored.matchId : Date.now().toString(36) + '-' + (++matchSerial).toString(36);
+    /* Seeded sim stream (A6/D7): каждый матч пересеивает RNG симуляции —
+     * физика, подача и ИИ воспроизводимы по сиду. Сид остаётся на game
+     * для replay v2; возобновлённый снапшот продолжает на новом потоке. */
+    game.simSeed = (Date.now() ^ Math.floor(Math.random() * 0x100000000)) >>> 0;
+    setSimSeed(game.simSeed);
     game.stamina = restored ? restored.stamina.map(s => ({ ...s })) : [Stamina.fresh(), Stamina.fresh()];
     game._hudSeq = restored ? restored.seq : 0;
     game._hudEventId = restored ? restored.eventId : 0;
