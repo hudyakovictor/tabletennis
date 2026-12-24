@@ -85,7 +85,7 @@ test('v9 equipment migration retires only known goods and preserves all unrelate
     training: { version: 1, lastLesson: 'TOPSPIN', lessons: { TOPSPIN: { mastered: true, practiced: true, attempts: 7, correct: 6 } } },
     earnedBadge: { id: 'tournament-winner' } };
   const { S, SAVE_VERSION, entries } = loadState(raw);
-  assert.equal(SAVE_VERSION, 10); assert.equal(S.v, SAVE_VERSION);
+  assert.equal(SAVE_VERSION, 11); assert.equal(S.v, SAVE_VERSION);
   assert.deepEqual(plain(S.owned), ['r-standard', 'r-pan', 'r-unreleased', 't-event']);
   assert.deepEqual(plain(S.equipped), { racket: 'r-pan' });
   for (const key of Object.keys(raw).filter(key => !['v', 'owned', 'equipped'].includes(key))) assert.deepEqual(plain(S[key]), raw[key], key);
@@ -94,7 +94,7 @@ test('v9 equipment migration retires only known goods and preserves all unrelate
 });
 
 test('legacy and current saves safely repair corrupt ownership containers before choosing equipment', () => {
-  for (const v of [5, 9, 10]) for (const owned of [null, {}, 'r-pan', 42, false, []]) {
+  for (const v of [5, 9, 10, 11]) for (const owned of [null, {}, 'r-pan', 42, false, []]) {
     const { S } = loadState({ v, owned, equipped: { racket: 'r-pan', trail: 't-gold', table: 'tb-neon' },
       coins: 777, gems: 19, passLvl: 7, premium: true, claimed: { f: [1], p: [3] }, rewardReceipts: ['pass:4:p:3'] });
     assert.deepEqual(plain(S.owned), ['r-standard'], `${v}: ${JSON.stringify(owned)}`);
@@ -108,7 +108,7 @@ test('legacy and current saves safely repair corrupt ownership containers before
 });
 
 test('pan selection requires ownership and a valid explicit racket choice, on migration and reload', () => {
-  for (const v of [9, 10]) for (const row of [
+  for (const v of [9, 10, 11]) for (const row of [
     { owned: [], equipped: { racket: 'r-pan' }, expected: 'r-standard' },
     { owned: ['r-unreleased'], equipped: { racket: 'r-pan' }, expected: 'r-standard' },
     { owned: ['r-pan'], equipped: { racket: 'r-pan', rubber: 'r-coral', blade: 'b-ink', trail: 't-gold', table: 'tb-neon' }, expected: 'r-pan' },
@@ -124,7 +124,7 @@ test('pan selection requires ownership and a valid explicit racket choice, on mi
 });
 
 test('current-version cleanup and repeated persisted reloads are idempotent and keep the original backup', () => {
-  const raw = { v: 10, owned: ['t-event', 'r-standard', 'r-standard', 'r-coral', 'r-pan', 't-event', 'tb-neon'],
+  const raw = { v: 11, owned: ['t-event', 'r-standard', 'r-standard', 'r-coral', 'r-pan', 't-event', 'tb-neon'],
     equipped: { racket: 'r-pan', trail: 't-gold', table: 'tb-neon' }, rewardReceipts: ['purchase:charge', 'bundle:4'],
     claimed: { f: [2], p: [3] }, coins: 731, gems: 99 };
   const backup = JSON.stringify({ v: 9, owned: ['r-coral'], gems: 99 });
@@ -153,10 +153,10 @@ test('corrupt primary containers recover real ownership from backup rather than 
 });
 
 test('newer save schemas retain their version and foreign data while retired equipment is removed', () => {
-  const raw = { v: 11, owned: ['r-pan', 't-event', 't-gold'], equipped: { racket: 'r-pan', table: 'tb-neon' },
+  const raw = { v: 12, owned: ['r-pan', 't-event', 't-gold'], equipped: { racket: 'r-pan', table: 'tb-neon' },
     coins: 777, claimsV11: { event: 'earned' } };
   const { S, entries } = loadState(raw);
-  assert.equal(S.v, 11); assert.deepEqual(plain(S.claimsV11), raw.claimsV11); assert.equal(S.coins, 777);
+  assert.equal(S.v, 12); assert.deepEqual(plain(S.claimsV11), raw.claimsV11); assert.equal(S.coins, 777);
   assert.deepEqual(plain(S.owned), ['r-standard', 'r-pan', 't-event']);
   assert.deepEqual(plain(S.equipped), { racket: 'r-pan' });
   assert.equal(entries.has('ttu-v2.bak'), false);

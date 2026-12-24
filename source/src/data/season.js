@@ -45,6 +45,16 @@ function currentSeason(now = Date.now()) {
 function seasonNumber(now = Date.now()) { return currentSeason(now).n; }
 
 const seasonEnd = (now = Date.now()) => currentSeason(now).end;
+/* Сезонный XP: единый ролловер для всех начислений (матч, кубок, перк) —
+ * каждые 100 XP открывают следующую ступень пропуска, выше длины календаря
+ * уровня нет. Работает на любом объекте с полями passXp/passLvl. */
+function addSeasonXp(state, n) {
+  state.passXp = (Number.isSafeInteger(state.passXp) ? state.passXp : 0) + n;
+  if (!Number.isSafeInteger(state.passLvl)) state.passLvl = 0;
+  const passLen = currentPass().length;
+  while (state.passXp >= 100 && state.passLvl < passLen) { state.passXp -= 100; state.passLvl++; }
+  return state;
+}
 const seasonLeft = (now = Date.now()) => seasonOver(now) ? 0 : Math.max(0, seasonEnd(now) - now);
 const seasonOver = (now = Date.now()) => {
   const s = currentSeason(now);

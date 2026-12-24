@@ -30,8 +30,8 @@ illjs = 'const ILL = ' + json.dumps(ill) + ';\n'
 # Файл, отсутствующий в этом списке, в сборку НЕ попадёт.
 order = ['core/util.js','core/i18n.js','locales/ru.js','locales/en.js','core/state.js','core/platform.js','core/audio.js','core/ui_core.js','core/dev.js',
          'data/leagues.js','ui/art.js','ui/fx.js','services/economy.js','services/api.js','services/progress.js','ui/bg.js',
-         'ui/ui.js','ui/stroke_icons.js','ui/match_hud.js','services/miss_shots.js','services/game_host.js','services/diagnostics.js','services/career.js',
-         'screens/hub.js','screens/settings.js','screens/matchmaking.js','screens/online.js','screens/battle_common.js',
+         'ui/ui.js','ui/stroke_icons.js','ui/match_hud.js','services/miss_shots.js','services/game_host.js','services/diagnostics.js','services/career.js','services/metagame.js',
+         'screens/hub.js','screens/settings.js','screens/matchmaking.js','screens/online.js','screens/battle_common.js','screens/career.js',
          'screens/match.js','screens/training.js','screens/result.js',
            'ui/item_art.js','data/catalog.js','screens/shop.js','data/season.js','screens/pass.js','screens/tournaments.js','screens/ranks.js','screens/profile.js','ui/preloader.js','main.js']
 # --- настоящий движок: собираем game/ и встраиваем как строку для iframe srcdoc ---

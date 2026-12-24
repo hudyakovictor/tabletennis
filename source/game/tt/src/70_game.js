@@ -652,14 +652,17 @@ class Game {
     this.startMatch(this.settings.difficulty);
   }
 
-  returnToMenu() {
+  returnToMenu(options = {}) {
     this.preview?.close(false);
     this.lobbyScene?.stop();
     this.endReplay(false);
     this.freePlay = false;
     this.stopTraining();
-    this.career.save();
-    this.career.stop();
+    /* Активный забег карьеры переживает выход из экрана матча (keepCareer):
+     * сетка турнира и перки сохранены, игрок продолжает с экрана карьеры.
+     * Все остальные пути в меню завершают забег как раньше. */
+    if (options.keepCareer && this.career.isRunActive) this.career.save();
+    else this.career.stop();
     this.network.disconnect();
     this.stopDemo();
     this.audio.stopAudience();

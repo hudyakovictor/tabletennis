@@ -111,6 +111,17 @@ class Career {
     this.pendingPerks = null;   // three perks to choose from
     this.state = 'IDLE';        // IDLE TOURNAMENT_INTRO OPPONENT_SELECT PERK_SELECT MATCH MATCH_END TOURNAMENT_END RUN_END
     this.runStats = { totalPoints: 0, totalRallies: 0, longestRally: 0, maxSpeed: 0 };
+    /* Метагейм-мост: наблюдатель (92_embed) получает каждое событие карьеры и
+     * пересылает его оболочке — там оно превращается в награды (кубок → монеты
+     * и сезонный XP, перк → сезонный XP) и в запись о забеге. */
+    this.onEvent = null;
+    this.runId = null;
+  }
+
+  _emit(type, data) {
+    if (typeof this.onEvent !== 'function') return;
+    try { this.onEvent(Object.assign({ type }, data)); }
+    catch (e) { console.warn('career event listener failed', e); }
   }
 
   start() {
@@ -125,16 +136,22 @@ class Career {
     this.matchHistory = [];
     this.pendingPerks = null;
     this.runStats = { totalPoints: 0, totalRallies: 0, longestRally: 0, maxSpeed: 0 };
+    this.runId = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
     this._resetCareerBoosts();
     this.enterTournament();
     this.save();
+    this._emit('run', { phase: 'start', runId: this.runId });
   }
 
   stop() {
+    const abandoned = this.active && this.state !== 'IDLE' && this.state !== 'RUN_END';
     if (this._baseSettings) Object.assign(this.game.settings, this._baseSettings);
     this._baseSettings = null;
     this.active = false;
     this._resetCareerBoosts();
+    // Забег брошен (новый старт, тренировка, демо) — оболочка узнаёт об этом
+    // тем же событием, что и честное поражение; наград за бросок нет.
+    if (abandoned) this._emitRunEnd({ reason: 'abandoned' });
   }
 
   _resetCareerBoosts() {
@@ -157,6 +174,7 @@ class Career {
       this.opponents.push(generateOpponent(t.eloMin, t.eloMax));
     }
     this.state = 'TOURNAMENT_INTRO';
+    this._emit('tournament', { tournament: t.id, name: t.name, place: t.place, rounds: t.rounds });
   }
 
   /** Called by UI when the player dismisses the intro screen */
@@ -202,14 +220,21 @@ class Career {
     });
     this.runStats.totalPoints += this.game.score[0];
     this.runStats.maxSpeed = Math.max(this.runStats.maxSpeed, this.game.stats.maxSpeed);
+    this._emit('match', { won, tournament: this.currentTournament, round: this.currentRound,
+      score: [...this.game.score] });
 
     if (!won) {
       this.state = 'RUN_END';
+      this.save();
+      this._emitRunEnd({ reason: 'loss' });
       return;
     }
     // check tournament complete
     if (this.currentRound >= TOURNAMENTS[this.currentTournament].rounds) {
       this.state = 'TOURNAMENT_END';
+      this.save();
+      // Кубок — реальное событие забега: оболочка платит за него награду.
+      this._emit('cup', { tournament: this.currentTournament, runId: this.runId });
       return;
     }
     // offer perks if applicable
@@ -233,6 +258,8 @@ class Career {
     this.pendingPerks = null;
     this.state = 'OPPONENT_SELECT';
     this.save();
+    this._emit('perk', { id: perk.id, name: perk.name, rarity: perk.rarity,
+      tournament: this.currentTournament, runId: this.runId });
   }
 
   /** Advance to next tournament */
@@ -242,10 +269,57 @@ class Career {
     if (this.currentTournament >= TOURNAMENTS.length) {
       this.state = 'RUN_END';
       this.save();
+      this._emitRunEnd({ reason: 'complete' });
       return;
     }
     this.enterTournament();
     this.save();
+  }
+
+  /** Сдача матча посреди забега: в рогалике это поражение — забег закрыт.
+   *  Честность поражения (A5): выход из матча не может оставить забег
+   *  висящим в состоянии MATCH без итога. */
+  forfeit() {
+    if (this.state !== 'MATCH') return false;
+    this.totalLosses++;
+    this.matchHistory.push({
+      tournament: this.currentTournament, round: this.currentRound,
+      opponent: this.selectedOpponent ? { ...this.selectedOpponent } : null, won: false,
+      score: [...this.game.score],
+    });
+    this.state = 'RUN_END';
+    this.save();
+    this._emitRunEnd({ reason: 'forfeit' });
+    return true;
+  }
+
+  _runSummary(reason) {
+    return {
+      runId: this.runId, reason,
+      tournamentsCleared: this.currentTournament,
+      wins: this.totalWins, losses: this.totalLosses,
+      perks: this.perks.map((p) => p.id),
+      points: this.runStats.totalPoints, maxSpeed: Math.round(this.runStats.maxSpeed),
+    };
+  }
+
+  _emitRunEnd(reason) {
+    this._emit('run', { phase: 'end', summary: this._runSummary(reason) });
+  }
+
+  /** Полный снимок состояния для моста: оболочка рендерит экран карьеры из него. */
+  snapshot() {
+    const t = TOURNAMENTS[this.currentTournament];
+    return {
+      runId: this.runId, state: this.state, active: this.active,
+      tournament: t ? { id: t.id, name: t.name, place: t.place, rounds: t.rounds } : null,
+      round: this.currentRound,
+      opponents: Array.isArray(this.opponents) ? this.opponents.map((o) => ({ id: o.id, name: o.name, style: o.style, elo: o.elo, level: o.level })) : [],
+      perks: this.perks.map((p) => ({ id: p.id, name: p.name, rarity: p.rarity })),
+      pendingPerks: this.pendingPerks ? this.pendingPerks.map((p) => ({ id: p.id, name: p.name, desc: p.desc, rarity: p.rarity })) : null,
+      totalWins: this.totalWins, totalLosses: this.totalLosses,
+      runStats: { ...this.runStats },
+    };
   }
 
   /** Tournament name for display */

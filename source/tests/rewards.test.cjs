@@ -348,7 +348,7 @@ function reportFixture(raw = {}) {
     localStorage: { getItem: k => entries.get(k) ?? null, setItem(k, v) { entries.set(k, v); if (k === 'ttu-v2') trace.saves.push(JSON.parse(v)); }, removeItem: k => entries.delete(k) },
     setTimeout(fn, ms = 0) { const id = ++timerId; timers.set(id, { fn, due: now + ms }); return id; }, clearTimeout: id => timers.delete(id),
     Router, GameHost: host, PEOPLE: [{ s: 'Full Opponent Name', n: 'Full Opponent Name', r: 1200, club: 'Club', c: ['#fff', '#ccc'] }],
-    BATTLE: { opp: 0, t0: now - 5000 }, MODE: { id: 'career', tk: 'hub.career' }, TARGET: { career: 11 },
+    BATTLE: { opp: 0, t0: now - 5000 }, MODE: { id: 'ranked', tk: 'desk.bot' }, TARGET: { ranked: 11 },
     Art: new Proxy({ chestName: k => api.I18n.t('chest.' + k) }, { get: (o, k) => o[k] || (() => `<svg data-art="${k}"></svg>`) }),
     UI: { notificationButton: () => '<button data-act="notifications"></button>' }, devBtn: () => '', TGX: { guard() {} }, BG: { mood() {} }, REASON: () => '',
     Sfx: new Proxy({}, { get: (_, k) => () => trace.audio.push(k) }), FX: new Proxy({ W: 390, H: 844 }, { get: (o, k) => o[k] || (() => trace.effects.push(k)) }),
@@ -356,7 +356,7 @@ function reportFixture(raw = {}) {
     Progress: { match: d => trace.progress.push(['match', plain(d)]), level: d => trace.progress.push(['level', plain(d)]) },
     ZoneStats: { matchSummary: () => ({ n: 0, hit: 0, pct: 0, dots: [] }), logMatch: () => trace.effects.push('log-match') },
     animateAchievements: async (list, alive) => { if (alive()) trace.effects.push('achievements'); } });
-  const files = ['core/state.js', 'core/util.js', 'core/i18n.js', 'locales/ru.js', 'locales/en.js', 'data/leagues.js',
+  const files = ['core/state.js', 'core/util.js', 'core/i18n.js', 'locales/ru.js', 'locales/en.js', 'data/leagues.js', 'data/season.js',
     'services/career.js', 'ui/stroke_icons.js', 'ui/match_hud.js', 'screens/result.js', 'screens/match.js'];
   vm.runInContext(files.map(read).join('\n') + '\nachievementPops = animateAchievements; globalThis.api = { S, I18n, MatchHUD, Daily, Career, PEOPLE, ratingDelta, Router };', context);
   api = context.api; api.I18n.lang = 'en';
