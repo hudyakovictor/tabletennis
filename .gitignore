@@ -12,3 +12,7 @@ build/
 
 # Черновики браузерных проверок (скриншоты, puppeteer-скрипты)
 temp/
+
+# Локальные e2e-артефакты: скриншоты tspect/tdet и dev-сборка для прогонов e2e
+source/tools/e2e/shots/
+source/index.html
