@@ -51,6 +51,13 @@ async function pageFixture(t, browser, screens = [], { width = 390, height = 844
     ${leagues}
     ${read('screens/battle_common.js')}
     let BATTLE = {opp:0};
+    /* The real build always ships screens/hub.js, whose MODE declaration
+     * every screen may reference (result/career). The fixture loads only
+     * the screens under test — without hub.js there is no declaration, and
+     * result.js's bare MODE reference would throw. Declare the neutral
+     * non-career mode only when hub.js is absent; redeclaring alongside it
+     * would be a SyntaxError. */
+    ${screens.includes('hub') ? '' : 'var MODE = null;'}
     const listenerRecords = new WeakMap(), addListener = EventTarget.prototype.addEventListener, removeListener = EventTarget.prototype.removeEventListener;
     const listenerKey = (event, options) => event + ':' + !!(typeof options === 'boolean' ? options : options && options.capture);
     EventTarget.prototype.addEventListener = function(event, fn, options) { const map = listenerRecords.get(this) || new Map(), key = listenerKey(event,options), set = map.get(key) || new Set(); set.add(fn); map.set(key,set); listenerRecords.set(this,map); return addListener.call(this,event,fn,options); };
