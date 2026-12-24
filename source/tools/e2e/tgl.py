@@ -17,7 +17,7 @@ async def wait_ready(pg, label):
 async def main():
     async with async_playwright() as p:
         b = await p.chromium.launch(args=ARGS)
-        pg = await (await b.new_context(viewport={'width':390,'height':844}, has_touch=True, is_mobile=True)).new_page()
+        pg = await (await b.new_context(viewport={'width':390,'height':844}, device_scale_factor=2, has_touch=True, is_mobile=True)).new_page()
         errs=[]; pg.on('pageerror', lambda e: errs.append(str(e)))
         await pg.add_init_script("localStorage.setItem('ttu-v2', JSON.stringify({ tutorialDone: true }))")
         await pg.goto('file://' + PLAY + '?s=hub'); await pg.wait_for_timeout(800)
@@ -60,13 +60,13 @@ async def main():
         print('train step after', await frame(pg).evaluate("window.__game.training && window.__game.training.step"))
         print('errs', errs)
         # --- landscape
-        pl = await (await b.new_context(viewport={'width':844,'height':390}, has_touch=True, is_mobile=True)).new_page()
+        pl = await (await b.new_context(viewport={'width':844,'height':390}, device_scale_factor=2, has_touch=True, is_mobile=True)).new_page()
         await pl.goto('file://' + PLAY + '?s=hub', wait_until='domcontentloaded'); await pl.wait_for_timeout(1500)
         # Шторка «Поверни телефон» удалена: альбомный режим работает напрямую.
         print('landscape ok', await pl.evaluate("document.getElementById('rotate') === null && !!document.querySelector('.screen.current')"))
         await pl.screenshot(path=HERE + '/shots/g_rotate.png')
         # --- rotate mid-match → pause sheet
-        pr = await (await b.new_context(viewport={'width':390,'height':844}, has_touch=True, is_mobile=True)).new_page()
+        pr = await (await b.new_context(viewport={'width':390,'height':844}, device_scale_factor=2, has_touch=True, is_mobile=True)).new_page()
         await pr.add_init_script("localStorage.setItem('ttu-v2', JSON.stringify({ tutorialDone: true }))")
         await pr.goto('file://' + PLAY + '?s=hub'); await pr.wait_for_timeout(800)
         await pr.evaluate("() => { MODE = MODES[0]; Router.go('match'); }")
