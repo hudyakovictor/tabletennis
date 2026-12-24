@@ -33,8 +33,11 @@ function canvasFixture() {
 
 test('shared gameplay contract is frozen and publishes the v3 racket-sized capture', () => {
   assert.equal(Object.isFrozen(rules), true);
-  assert.equal(rules.captureRadius, .22);
-  assert.equal(rules.depthTolerance, .22);
+  assert.equal(rules.version, 4);
+  // v3 widened both capture tolerances: .22 was measured too narrow on real
+  // phones (blade + finger forgiveness); the spec pins the widened values.
+  assert.equal(rules.captureRadius, .35);
+  assert.equal(rules.depthTolerance, .35);
   assert.equal(rules.serveCaptureRadius, .55);
   assert.equal(rules.contactAtClosest, true);
   assert.equal(rules.autoFootwork, true);
@@ -256,9 +259,10 @@ test('measured minimum radius includes alternate continuous collision instead of
   const m=lib.measureCaptureAllowance(pad,V3.new(.1,1,1.4),V3.new(.32,1,1.7),false,true);
   assert.ok(Math.abs(m.endpointRadius-.32)<1e-10);assert.ok(Math.abs(m.ccdRadius-(.1+.22*(.08/.3)))<1e-9);
   assert.equal(m.requiredRadius,m.ccdRadius);assert.ok(m.requiredRadius<rules.captureRadius);
-  // beyond the v3 depth tolerance the endpoint route is not eligible at all
-  const far=lib.measureCaptureAllowance(pad,V3.new(.1,1,1.4),V3.new(.32,1,1.8),false,true);
-  assert.equal(far.endpointRadius,null);
+  // beyond the v3 depth tolerance (0.35) the endpoint route is not eligible at all
+  const far=lib.measureCaptureAllowance(pad,V3.new(.1,1,1.4),V3.new(.32,1,1.86),false,true);
+  assert.equal(far.endpointRadius,null);assert.ok(far.ccdRadius>0,'the CCD route still answers');
+  assert.equal(far.requiredRadius,far.ccdRadius);
 });
 test('allowance measurement agrees with real CCD and is read-only over 100 deterministic crossings', () => {
   const g=fixture();const pad={pos:V3.new(0,1,1.5),prevPos:V3.new(.01,1,1.49),normal:V3.new(0,0,-1)};

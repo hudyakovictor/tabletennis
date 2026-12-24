@@ -219,41 +219,48 @@ test('Game._glanceRacket (serve mode) builds a solvable scuffed serve', () => {
 });
 
 /* Тренер: заморозка перед контактом срабатывает один раз на урок. */
-test('coach freeze fires once per drill per session', () => {
-  const lib = load(['10_math.js', '12_match_rules.js', '30_physics.js', '56_rig.js', '70_game.js', '65_train.js'],
-    ['Trainer', 'TRAIN_STEPS', 'GS']);
-  const { Trainer, TRAIN_STEPS, GS, V3: V } = lib;
-  // найдём любой урок с guide==='freeze' (подача предпочтительно)
-  /* не-SERVE урок: serve-ветка Trainer требует GS из 70_game — вне лёгкого
-   * vm-харнесса; freeze-контракт общий и у розыгрышной посадки тот же */
-  const useIdx = TRAIN_STEPS.findIndex((s) => s.coach !== 'none' && s.id !== 'SERVE');
-  assert.ok(useIdx >= 0, 'there is a coached (freeze-guidance) drill');
+test('coach freeze fires once per drill per session (SimpleTrainer)', () => {
+  const lib = load(['10_math.js', '12_match_rules.js', '25_career.js', '30_physics.js', '38_paddle_motion.js',
+    '40_swipe.js', '42_shot_diagnostics.js', '43_input_telemetry.js', '55_ai.js', '56_rig.js', '57_camera.js',
+    '59_replay.js', '70_game.js', '80_ui.js', '64_training_simple.js', '65_train_simple.js'],
+    ['SimpleTrainer', 'TRAIN_STROKES', 'GS', 'V3', 'PH', 'Q']);
+  const { SimpleTrainer, V3, PH } = lib;
+  /* The engine split replaced the 44-lesson Trainer with SimpleTrainer
+   * (64_training_simple.js catalog + 65_train_simple.js runtime); the old
+   * 64_training_data.js and 65_train.js no longer exist. The freeze
+   * contract survives: one approach-window freeze per attempt, released
+   * when the holding gesture dies, and no second freeze inside the attempt. */
   const mkGame = () => ({
-    time: 0, state: GS.RALLY, settings: {}, server: -1, demoMode: false,
-    ball: { p: { x: 0, y: CORE.PH.TABLE_Y + 0.3, z: 0 }, v: { x: 0, y: -1, z: 0 }, lastHitBy: -1 },
-    player: { pos: { x: 0, y: 0, z: 0 } },
-    rallyBounces: [1],
+    time: 0, state: 'RALLY', settings: { hand: 'right' }, server: 1, demoMode: false, hintContact: true,
+    ball: { p: V3.new(0, PH.TABLE_Y + 0.3, 0), v: V3.new(), w: V3.new(), q: lib.Q.new(), live: true,
+      lastHitBy: -1, hist: [], restT: 0, trailStroke: null, trailGrade: null, golden: null },
+    player: { pos: V3.new(0, 0, 0) }, ai: { pos: V3.new(0, 1, 0), reset() {} }, aiPaddle: { pos: V3.new(0, 1, 0) },
+    rallyBounces: [], serveBounces: 0, netTouched: false, shotId: 1, rally: 0, _acc: 0, isServeBall: false,
+    swipe: { active: false, gestureId: 1 },
     contactPrediction: () => ({ t: 0.05, p: { x: 0, y: 1, z: 0.5 } }),
-    tossApex: CORE.PH.TABLE_Y + 0.55,
-    previewPressZone: () => null,
-    msg() {}, audio: { ui() {} }, sync: null, canvas: { getBoundingClientRect: () => ({ width: 390, height: 844 }) },
+    resetPaddle() {}, cancelInput() {}, setState(s) { this.state = s; },
+    prepServe() {}, tossRiseNow: () => 0.3,
+    previewPressZone: () => null, msg() {}, audio: { ui() {} }, sync: null, ui: null,
+    canvas: { getBoundingClientRect: () => ({ width: 390, height: 844 }) },
   });
   const g = mkGame();
-  const tr = new Trainer(g);
-  // провалимся в live-фазу рассматриваемого шага
-  let guard = 0;
-  while (tr.step !== useIdx && guard++ < 30) tr.nextStep();
-  assert.equal(tr.step, useIdx, 'reached the freeze drill');
-  tr.phase = 'live'; tr.guided = false;
-  // первая возможность — freeze сработан
-  tr.update(0.001);
-  const firstFrozen = tr.frozen === true;
-  assert.equal(firstFrozen, true, 'first opportunity freezes');
-  // имитируем цикл: игрок нажал (unfreeze) и следующий мяч
-  tr.frozen = false; tr.heldOnce = false; tr.unfrozeAt = g.time; tr.nudge = 0;
-  tr.ballNo = (tr.ballNo || 0) + 1;
-  tr.update(0.001);
-  assert.equal(tr.frozen, false, 'no repeat freeze inside the same drill');
+  const tr = new SimpleTrainer(g, { strokeId: 'DRIVE' });
+  tr.begin();
+  assert.equal(tr.phase, 'live');
+  assert.equal(tr.cue, 'incoming');
+  // the incoming feed reaches the meet point while the swipe is idle
+  tr.bounced = true; g.ball.lastHitBy = -1; g.ball.p.z = 1.12;
+  tr.update(0.001, 0.001);
+  assert.equal(tr.frozen, true, 'first opportunity freezes');
+  assert.equal(tr.cue, 'strike');
+  // release: the holding gesture dies, the ball is freed, cue becomes swing
+  g.swipe = { active: false, gestureId: 2 };
+  tr.update(0.5, 0.001);
+  assert.equal(tr.frozen, false, 'a dead gesture releases the freeze');
+  assert.equal(tr.cue, 'swing');
+  // the same attempt never freezes twice: the cue is no longer incoming
+  tr.update(0.001, 0.001);
+  assert.equal(tr.frozen, false, 'no repeat freeze inside the same attempt');
 });
 
 

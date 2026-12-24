@@ -374,12 +374,19 @@ test('ranked AI legality fallback, execution errors and handicap keep the same i
     return impact(v, w, normal, swing, ...rest);
   };
   try {
+    /* Since the honest solver landed (c15db0b) applyExecutionError is a
+     * deliberate pass-through: no reroll, no impactRacket re-prediction, no
+     * RNG draw — the racket that was capped is the racket that flies. The
+     * immutable pre-impact budget still bounds what it returns. */
     for (const long of [false, true]) {
-      const draws = [0, long ? .99 : 0]; ai.rng = () => draws.length ? draws.shift() : .99;
+      let drew = 0;
+      ai.rng = () => { drew++; return long ? .99 : 0; };
       const actual = ai.applyExecutionError(game, raw, false);
+      assert.equal(actual, raw, long ? 'long error passes the racket through' : 'net error passes the racket through');
       assertCap(l, actual, budget, long ? 'long error' : 'net error');
+      assert.equal(drew, 0, 'pass-through consumes no RNG');
     }
-    assert.ok(candidates >= 2);
+    assert.equal(candidates, 0, 'pass-through never re-predicts impact');
   } finally { l.context.impactRacket = impact; }
 });
 

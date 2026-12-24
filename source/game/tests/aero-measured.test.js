@@ -5,7 +5,16 @@ const lib = load(['10_math.js', '30_physics.js'], ['PH', 'V3', 'STROKE_CONFIG', 
 const { PH, V3 } = lib;
 const near = (a, b, tol, msg) => assert.ok(Math.abs(a - b) <= tol, `${msg}: ${a} vs ${b}`);
 
-test('measured aero is the default model', () => assert.equal(PH.AERO_MODEL, 'measured'));
+/* The legacy arcade model was removed in c15db0b: the measured fit is the
+ * single source of truth (aeroAccel has no AERO_MODEL switch), and the
+ * gameplay magnusGain is pinned to 1.0 — the measured reference IS the game. */
+test('measured aero is the only model: no legacy switch remains', () => {
+  assert.equal(PH.AERO_MODEL, undefined, 'the AERO_MODEL switch is gone');
+  const src = require('node:fs').readFileSync('tt/src/30_physics.js', 'utf8');
+  assert.ok(!src.includes('AERO_MODEL'), 'no AERO_MODEL branches in the physics module');
+  assert.equal(require('node:fs').readFileSync('tt/src/05_stroke_config.js', 'utf8').match(/magnusGain:\s*([0-9.]+)/)[1], '1.0',
+    'the gameplay gain does not amplify the measured curve');
+});
 
 test('C_D reproduces the Sony AI table (arXiv:2606.28805, Table I)', () => {
   near(lib.aeroCdMeasured(2.5, 0), .55, 1e-9, 'slow ball, no spin');
@@ -31,43 +40,37 @@ test('topspin dips and backspin floats with the measured reference and shared ga
   lib.aeroAccel(a, v, V3.new(300, 0, 0)); assert.ok(a.y > -PH.G, 'backspin lifts');
 });
 
-test('arcade gain amplifies only Magnus once for both shared aero models; zero-spin flight is unchanged', () => {
+test('the magnus gain is exactly the measured curve — amplifying it is not part of the game', () => {
   const l = load(['10_math.js', '30_physics.js'], ['PH', 'V3', 'STROKE_CONFIG', 'aeroAccel', 'integrateBall']);
   const gain = l.STROKE_CONFIG.flight.magnusGain;
-  assert.ok(gain >= 1.8 && gain <= 3, 'strong bounded source-configured curve');
+  assert.equal(gain, 1.0, 'the gameplay curve is the measured one, not an arcade amplifier');
   const v = l.V3.new(1.2, -.4, -8);
-  for (const model of ['measured', 'legacy']) {
-    l.PH.AERO_MODEL = model;
-    for (const spin of [[0, 0, 0], [-200, 0, 0], [200, 0, 0], [0, -200, 0], [0, 200, 0], [-120, 160, 30]]) {
-      const w = l.V3.new(...spin), a = l.V3.new(), reference = l.V3.new(), drag = l.V3.new();
-      l.STROKE_CONFIG.flight.magnusGain = 0; l.aeroAccel(drag, v, w);
-      l.STROKE_CONFIG.flight.magnusGain = 1; l.aeroAccel(reference, v, w);
-      l.STROKE_CONFIG.flight.magnusGain = gain; l.aeroAccel(a, v, w);
-      for (const axis of ['x', 'y', 'z']) near(a[axis] - drag[axis], (reference[axis] - drag[axis]) * gain, 1e-9, model + axis);
-      if (!spin.some(Boolean)) for (const axis of ['x', 'y', 'z']) near(a[axis], reference[axis], 1e-12, 'zero spin');
-    }
+  for (const spin of [[0, 0, 0], [-200, 0, 0], [200, 0, 0], [0, -200, 0], [0, 200, 0], [-120, 160, 30]]) {
+    const w = l.V3.new(...spin), a = l.V3.new(), reference = l.V3.new(), drag = l.V3.new();
+    l.STROKE_CONFIG.flight.magnusGain = 0; l.aeroAccel(drag, v, w);
+    l.STROKE_CONFIG.flight.magnusGain = 1; l.aeroAccel(reference, v, w);
+    l.STROKE_CONFIG.flight.magnusGain = gain; l.aeroAccel(a, v, w);
+    for (const axis of ['x', 'y', 'z']) near(a[axis], reference[axis], 1e-12, 'gain axis ' + axis);
+    if (!spin.some(Boolean)) for (const axis of ['x', 'y', 'z']) near(a[axis] - drag[axis], 0, 1e-12, 'zero spin');
   }
 });
 
-test('strong signed curvature is integrated into the actual trajectory and prediction uses the same model', () => {
+test('measured spin curvature is integrated into the actual trajectory and prediction uses the same model', () => {
   const l = load(['10_math.js', '30_physics.js'], ['PH', 'V3', 'STROKE_CONFIG', 'integrateBall', 'predict']);
-  const run = (w, gain) => {
-    l.STROKE_CONFIG.flight.magnusGain = gain;
+  const run = (w) => {
     const p = l.V3.new(0, 4, 1.8), v = l.V3.new(0, 1, -8), spin = l.V3.new(...w);
     const forecast = l.predict(p, v, spin, { dt: l.PH.SIM_DT, maxT: .4, out: {} });
     for (let t = 0; t < .4; t += l.PH.SIM_DT) l.integrateBall(p, v, spin, l.PH.SIM_DT);
     for (const axis of ['x', 'y', 'z']) near(forecast.end[axis], p[axis], 1e-12, 'prediction/live ' + axis);
     return { p, v };
   };
-  const gain = l.STROKE_CONFIG.flight.magnusGain, zero = run([0, 0, 0], gain), referenceZero = run([0, 0, 0], 1);
-  near(l.V3.dist(zero.p, referenceZero.p), 0, 1e-12, 'zero launch');
+  const zero = run([0, 0, 0]);
   for (const direction of [-1, 1]) {
-    const reference = run([0, direction * 200, 0], 1), strong = run([0, direction * 200, 0], gain);
-    assert.ok(Math.abs(strong.p.x) > Math.abs(reference.p.x) * 1.6);
-    assert.equal(Math.sign(strong.p.x), -direction);
-    assert.ok(Math.abs(Math.atan2(strong.v.x, -strong.v.z)) > Math.abs(Math.atan2(reference.v.x, -reference.v.z)) * 1.6);
-    const verticalReference = run([direction * 200, 0, 0], 1), verticalStrong = run([direction * 200, 0, 0], gain);
-    assert.ok(Math.abs(verticalStrong.p.y - zero.p.y) > Math.abs(verticalReference.p.y - zero.p.y) * 1.5);
+    const curved = run([0, direction * 200, 0]);
+    assert.ok(Math.abs(curved.p.x) > 0.05, `measured topspin bends the flight (${curved.p.x})`);
+    assert.equal(Math.sign(curved.p.x), -direction, 'signed spin bends in the signed direction');
+    const vertical = run([direction * 200, 0, 0]);
+    assert.ok(Math.abs(vertical.p.y - zero.p.y) > 0.05, `measured sidespin shifts the apex (${vertical.p.y - zero.p.y})`);
   }
 });
 

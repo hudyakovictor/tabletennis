@@ -36,7 +36,11 @@ test('every section has a direct button and Back returns to the same mobile menu
     }
     return { visits, cur: Router.cur, buttons: document.querySelectorAll('.arena-dock button').length, sheet: !!fixture.Sheet.cur };
   });
-  assert.deepEqual(result, { visits: ['online','shop','tournaments','train'], cur: 'hub', buttons: 6, sheet: false }); assert.deepEqual(errors, []);
+  /* The hub dock grew from 6 to 7 buttons: 'online' joined the mode row
+   * (play-with-a-friend invite, one click from the hub) alongside ranked,
+   * free and practice. The navigation assertions above are unchanged —
+   * online still routes to the online screen. */
+  assert.deepEqual(result, { visits: ['online','shop','tournaments','train'], cur: 'hub', buttons: 7, sheet: false }); assert.deepEqual(errors, []);
 });
 
 test('tournaments read the public calendar, not season rewards; offline, empty and saved schedules stay distinct', async t => {

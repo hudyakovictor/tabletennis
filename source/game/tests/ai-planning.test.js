@@ -164,13 +164,27 @@ test('the actual first own bounce refreshes perception without rerolling noise, 
   }
 });
 
-test('intentional golden winners remain unread and unreturned even on a stationary post-bounce ball', () => {
-  const game = fixture(3, false, 0), ai = game.ai, before = V3.clone(ai.pos);
-  let reads = 0; ai.computePlan = () => { reads++; throw new Error('golden winners must not be read'); };
-  game.ball.golden = 'win';
-  ai.think(game, 1 / 60);
-  assert.equal(reads, 0); assert.equal(ai.plan, null); assert.equal(ai.commit, null);
-  assert.equal(ai.phase, 'IDLE'); assert.equal(V3.dist(ai.pos, before), 0);
+test('a golden winner ball is planned like any other — the flag never reaches the AI', () => {
+  /* The old test expected think() to skip planning entirely on a golden
+   * ball. The honest-bot refactor removed the AI's golden special case
+   * altogether — nothing in the engine reads ball.golden (grep-verified:
+   * the flag is written at serve and cleared at resets, but never
+   * consumed). The pinned invariant is therefore stronger: with the RNG
+   * stream identical in both fixtures, the plan must be bit-identical —
+   * the flag cannot influence the bot's decisions. */
+  const plain = fixture(3, false, 0), gold = fixture(3, false, 0);
+  gold.ball.golden = 'win';
+  const realCompute = Object.getPrototypeOf(gold.ai).computePlan;
+  let reads = 0;
+  gold.ai.computePlan = function (...args) { reads++; return realCompute.apply(this, args); };
+  gold.ai.think(gold, 1 / 60);
+  plain.ai.think(plain, 1 / 60);
+  assert.ok(reads >= 1, 'the bot plans honestly on a golden ball');
+  assert.ok(gold.ai.plan, 'a golden ball still gets a plan');
+  for (const key of ['x', 'y', 'z', 't', 'speed', 'bounceT'])
+    assert.equal(gold.ai.plan[key], plain.ai.plan[key], `plan.${key} ignores the golden flag`);
+  assert.equal(gold.ai.phase, plain.ai.phase);
+  assert.deepEqual({ ...gold.ai.pos }, { ...plain.ai.pos });
 });
 
 test('AI translation obeys the combined level/Career speed cap and resynchronizes external live poses', () => {
