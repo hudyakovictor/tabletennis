@@ -37,6 +37,7 @@ I18n.add('ru', {
   'hud.paused': 'Пауза',
   'hud.receive': 'Приём', 'hud.receiveCue': 'Ударь после отскока на своей стороне.',
   'hud.pointWon': 'Твоё очко', 'hud.pointLost': 'Сопернику',
+  'hud.cueStreak': 'СЕРИЯ ×{n}', 'hud.cueDeuce': 'ДЬЮС', 'hud.cueMatchPoint': 'МАТЧБОЛ', 'hud.cueMatchPointAgainst': 'МАТЧБОЛ СОПЕРНИКА',
   'hud.tossCue': 'Нажми на стол, чтобы подбросить мяч.', 'hud.strikeCue': 'Нажми на мяч, когда он опускается.',
   'hud.unknown': 'Удар',
   'hud.announceScore': '{near} {a}, {far} {b}.',

@@ -88,6 +88,47 @@ test('the same HUD strip coaches the serve, frees the court on contact, and expl
   assert.deepEqual(errors, []);
 });
 
+test('the point drama badge reads the cue grade and the lost point banner carries the advice', async (t) => {
+  const { page, errors } = await setup(t);
+  const result = await page.evaluate(() => {
+    const el = fixture.hud.element;
+    const drama = () => { const d = el.querySelector('.match-hud-drama'); return d.hidden ? null : d.textContent; };
+    const advice = () => el.querySelector('.match-hud-result-reason').textContent;
+    const out = { drama: [], advice: [] };
+    // Серия ×3+: cue уровня streak с подписью серии у табло.
+    fixture.send({ phase: 'POINT', score: [3, 0], result: { id: 5, who: 1, reason: 'ОЧКО! СОПЕРНИК НЕ ДОСТАЛ' },
+      cue: { level: 'streak', streak: 3 } });
+    out.drama.push(drama());
+    // Матчбол: decider с matchPoint — отдельная подпись.
+    fixture.send({ score: [10, 8], result: { id: 6, who: 1, reason: 'ОЧКО! СОПЕРНИК НЕ ДОСТАЛ' },
+      cue: { level: 'decider', matchPoint: true } });
+    out.drama.push(drama());
+    // Дьюс: decider без matchPoint.
+    fixture.send({ score: [10, 10], result: { id: 7, who: -1, reason: 'АУТ' }, cue: { level: 'decider', matchPoint: false } });
+    out.drama.push(drama());
+    // Обычное очко: никакого бейджа.
+    fixture.send({ score: [10, 9], result: { id: 8, who: 1, reason: 'ОЧКО! СОПЕРНИК НЕ ДОСТАЛ' }, cue: { level: 'plain' } });
+    out.drama.push(drama());
+    // Потерянное очко: разбор заменяет короткую метку сетка/аут в баннере.
+    fixture.send({ score: [10, 10], result: { id: 9, who: -1, reason: 'АУТ' }, cue: { level: 'decider', matchPoint: false },
+      advice: 'Свайп опоздал. Начни движение до встречи мяча с ракеткой: тайминг продление не выдаёт.' });
+    out.advice.push(advice());
+    out.drama.push(drama());
+    // Выигранное очко никогда не носит разбор, даже если advice случайно пришёл.
+    fixture.send({ result: { id: 10, who: 1, reason: 'ОЧКО! СОПЕРНИК НЕ ДОСТАЛ' }, advice: 'Ничего не делал.' });
+    out.advice.push(advice());
+    // Без advice — прежняя короткая метка.
+    fixture.send({ result: { id: 11, who: -1, reason: 'В СЕТКУ' }, advice: null, cue: null });
+    out.advice.push(advice());
+    return out;
+  });
+  assert.deepEqual(result.drama, ['СЕРИЯ ×3', 'МАТЧБОЛ', 'ДЬЮС', null, 'ДЬЮС']);
+  assert.match(result.advice[0], /Свайп опоздал/);
+  assert.equal(result.advice[1], '', 'a won point never shows advice');
+  assert.equal(result.advice[2], 'Сетка', 'without advice the short net/out label stays');
+  assert.deepEqual(errors, []);
+});
+
 test('all strokes share a readable ball, one spin arc and independent flight at 24px', async (t) => {
   const { page, errors } = await setup(t);
   const result = await page.evaluate(async () => {

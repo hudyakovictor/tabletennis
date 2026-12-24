@@ -90,6 +90,19 @@ function awardMatchPoint(game, who, reason) {
       game.audio.setCrowd(clamp(0.30 + streak * 0.10, 0, 0.9));
     }
     game.msg(ET(reason) + tag, 1.5, who > 0 ? '#6ee7a8' : '#ff8a8a', true);
+    /* Потерянное очко разбирается прямо в баннере (A5, честность поражения):
+     * не отдельным экраном диагностики, а строкой причины и указанием на
+     * жест/выбор удара — момент драмы и момент обучения совпадают. */
+    if (who < 0 && game.pointNote && game.pointNote.text) {
+      game.msg(game.pointNote.text, 2.6, '#cfe0ff', false);
+    }
+    /* Три градации драмы (B3): cue считает computePointCue (76_emotion.js),
+     * музыку и камеру ведёт EmotionalSystem.playPointCue — после обновления
+     * streak. Гард типа — как для setCaptureForgiveness: 66_match_flow может
+     * грузиться в тестах без 76_emotion. */
+    if (game.emotion && typeof computePointCue === 'function') {
+      game._lastPointCue = game.emotion.playPointCue(computePointCue(game));
+    }
     // the filter: keep game rally only if it is worth watching again
     game.lastMoment = game.moments.endRally(game.time, game, {
       winner: who, reason, score: game.score, target: game.settings.targetScore,
@@ -340,6 +353,7 @@ function startMatchFlow(game, diff, resume = null) {
     game._matchWhiffs = restored ? restored.whiffs.map(w => w && { ...w }) : [null, null];
     game._matchEvent = restored?.event ? { ...restored.event } : null;
     game._matchResult = restored?.result ? { ...restored.result } : null;
+    game._lastPointCue = null;   // градация драмы прошлого матча не переходит в новый
     game._hudElapsed = 0; game._matchHudDirty = false;
     game.score = [0, 0]; game.games = [0, 0];
     game.rally = 0; game.bestRally = 0;

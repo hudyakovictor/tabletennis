@@ -38,6 +38,7 @@ I18n.add('en', {
   'hud.paused': 'Paused',
   'hud.receive': 'Receive', 'hud.receiveCue': 'Return the ball after it bounces on your side.',
   'hud.pointWon': 'Your point', 'hud.pointLost': 'Their point',
+  'hud.cueStreak': 'STREAK ×{n}', 'hud.cueDeuce': 'DEUCE', 'hud.cueMatchPoint': 'MATCH POINT', 'hud.cueMatchPointAgainst': 'THEIR MATCH POINT',
   'match.confirmQuit': 'End this match?', 'match.quitCost': 'This counts as a loss. No XP or match rewards will be awarded.',
   'hud.tossCue': 'Tap the table to toss the ball.', 'hud.strikeCue': 'Tap the ball as it falls.',
   'hud.unknown': 'Shot',
