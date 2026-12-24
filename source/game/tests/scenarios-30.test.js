@@ -75,7 +75,9 @@ function shoot(racket, ballP, ballV, ballW, quality = 1) {
  * 1. Real phones instead of emulation
  * ------------------------------------------------------------------ */
 test('1. one pointer path: stroke admission and classification never read the device or emulator', () => {
-  const game = source('70_game.js');
+  /* The DOM pointer pipeline lives in 67_player_input.js since the engine
+   * split; 70_game.js holds no stroke listeners at all. */
+  const game = source('67_player_input.js');
   // The stroke pipeline is pointer events only. There is no touch/mouse
   // twin path that could classify a stroke differently on a real phone.
   for (const legacy of ['touchstart', 'touchend']) {
@@ -213,7 +215,7 @@ test('5. finger tremor stays a tap, a genuine short flick survives, neither beco
  * 6. Finger leaves the screen and comes back
  * ------------------------------------------------------------------ */
 test('6. off-screen travel keeps finite metrics; a captured/cancelled gesture leaves nothing behind', () => {
-  const game = source('70_game.js');
+  const game = source('67_player_input.js');
   // Pointer capture is what keeps a finger that leaves the canvas on the
   // same gesture, and losing it cancels the gesture instead of firing it.
   assert.match(game, /setPointerCapture/);
@@ -242,7 +244,7 @@ test('6. off-screen travel keeps finite metrics; a captured/cancelled gesture le
  * 7. A second finger right before the contact
  * ------------------------------------------------------------------ */
 test('7. a second pointer cancels the stroke instead of adding a hit', () => {
-  const game = source('70_game.js');
+  const game = source('67_player_input.js');
   // Second pointer down: drop the stroke and switch to the camera gesture.
   assert.match(game, /ptrs\.size >= 2 \|\| suppressTouches/);
   assert.match(game, /reason: 'SECOND_POINTER'/);
