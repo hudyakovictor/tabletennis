@@ -243,6 +243,10 @@ body.rm .glr-ball{animation:none}
 .rk-plate{margin:8px 14px 16px;padding:12px 8px 10px}
 /* источник доски: сервер или локальный список офлайн */
 .rk-note{padding:6px 14px 0;text-align:center;font-size:11px;color:var(--ink3)}
+.rk-empty{display:grid;justify-items:center;gap:14px;padding:36px 24px 30px;text-align:center}
+.rk-empty-glyph{display:grid;place-items:center;width:50px;height:50px;background:#4d5480;border-radius:5px;color:#e2deff}
+.rk-empty-glyph svg{width:29px;height:29px}
+.rk-empty p{margin:0;font-size:12.5px;line-height:1.5;color:var(--ink2)}
 /* --- калибровка в настройках --- */
 .calib{padding:0;overflow:hidden}
 .calib summary{display:flex;align-items:center;gap:8px;padding:14px;cursor:pointer;font-weight:800;font-size:14px;list-style:none}
