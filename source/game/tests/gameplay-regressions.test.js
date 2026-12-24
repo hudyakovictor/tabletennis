@@ -36,7 +36,7 @@ test('AI constructor normalizes difficulty exactly like a later level change', (
   }
 });
 
-for (const scenario of ['invalid solve is a paid whiff', 'valid execution error still contacts', 'reversed short ball is returned']) {
+for (const scenario of ['invalid solve is a paid whiff', 'an honest valid solve still contacts', 'reversed short ball is returned']) {
   test(`AI contact pipeline: ${scenario}`, () => {
     const invalid = scenario === 'invalid solve is a paid whiff', reversed = scenario === 'reversed short ball is returned';
     const ai = new lib.OpponentAI(reversed ? 3 : 0), g = Object.create(lib.Game.prototype);
@@ -65,9 +65,8 @@ for (const scenario of ['invalid solve is a paid whiff', 'valid execution error 
       racket = swing.call(this, game, budget);
       if (!invalid && !reversed && racket) {
         assert.notEqual(racket.valid, false, 'the unperturbed real solve must be valid');
-        // Force the same physical net-error perturbation without changing the planning RNG.
-        racket = lib.resolvedRacketFrame(racket, lib.OpponentAI._pitchFace(racket.normal, 14.3),
-          V3.mul(V3.new(), racket.vR, .78), { aiError: 'net' });
+        // Since c15db0b the bot plays honestly: no synthetic miss is injected
+        // ("Искусственные ошибки бота убраны"), so the solved racket ships as is.
       }
       if (reversed && racket) {
         assert.ok(ball.v.z > .02 && ball.p.z > ai.pos.z + .08, 'exercise the removed reversed-ball veto');
@@ -110,7 +109,8 @@ for (const scenario of ['invalid solve is a paid whiff', 'valid execution error 
       assert.equal(g._aiWork.contacted, true); assert.equal(g._matchWhiffs[1], null); assert.ok(g._matchContacts[1]);
       const flight = lib.predict(ball.p, ball.v, ball.w, { dt: PH.SIM_DT, maxT: 2.6, stopOnFirstBounce: true });
       if (reversed) { assert.equal(flight.hitNet, false); assert.ok(flight.landed && flight.landed.z > 0); }
-      else { assert.equal(racket.aiError, 'net'); assert.ok(flight.hitNet || !flight.landed || flight.landed.z < 0); }
+      else assert.ok(!flight.hitNet && flight.landed && flight.landed.z > 0,
+        'the honest solved return clears the net and lands on the player side');
     }
     const paid = JSON.stringify(g.stamina);
     g.tryAiHit();
