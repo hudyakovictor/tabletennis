@@ -134,6 +134,8 @@ const MatchHUD = (() => {
     const rally = make('span', 'match-hud-rally', meta);
     const marker = make('span', 'match-hud-marker', meta);
     const markerText = make('span', 'match-hud-marker-text', marker);
+    const drama = make('span', 'match-hud-drama', meta); drama.hidden = true;
+    const dramaText = make('span', 'match-hud-drama-text', drama);
     const lower = make('div', 'match-hud-lower', root);
     const cue = make('div', 'match-hud-cue', lower);
     const cueStep = make('span', 'match-hud-cue-step', cue);
@@ -267,6 +269,17 @@ const MatchHUD = (() => {
       attr(target, 'title', target.textContent);
       text(rally, tr('hud.rallyShort', { n: Math.max(0, Math.floor(number(snapshot.rally))) }));
       attr(rally, 'aria-label', tr('hud.rally', { n: Math.max(0, Math.floor(number(snapshot.rally))) }));
+      /* Драматургия момента очка (B3): градация из cue снапшота — баннер без
+       * частиц, только текст у табло. Дьюс/матчбол здесь же, у счёта. */
+      const cueC = snapshot.cue;
+      if (cueC && result && !snapshot.free) {
+        const lead = Array.isArray(snapshot.score) ? snapshot.score[0] - snapshot.score[1] : 0;
+        const dramaKey = cueC.level === 'decider'
+          ? (cueC.matchPoint ? (lead > 0 ? 'hud.cueMatchPoint' : 'hud.cueMatchPointAgainst') : 'hud.cueDeuce')
+          : cueC.level === 'streak' ? 'hud.cueStreak' : '';
+        if (dramaKey) { drama.hidden = false; text(dramaText, tr(dramaKey, cueC.streak ? { n: cueC.streak } : {})); }
+        else drama.hidden = true;
+      } else drama.hidden = true;
       target.hidden = rally.hidden = !!snapshot.paused || !!snapshot.matchPoint || !!result;
       if (!(snapshot.rally > 0)) rally.hidden = true;
       const markerKey = snapshot.paused ? 'hud.paused' : 'hud.matchPoint';
@@ -279,13 +292,18 @@ const MatchHUD = (() => {
         text(resultTitle, tr(result.who === 0 ? 'hud.letShort' : result.winner ? 'hud.ended' : 'hud.pointShort'));
         const reason = typeof options.reason === 'function' ? options.reason(result.who, result.reason) ?? '' : '';
         attr(resultEl, 'title', reason);
+        /* Честность поражения (A5): на потерянном очке вместо короткой метки
+         * сетка/аут показываем разбор — что игрок сделал не так. */
+        const advice = result.who < 0 && typeof snapshot.advice === 'string' && snapshot.advice ? snapshot.advice : '';
         attr(resultEl, 'aria-label', tr(result.who === 0 ? 'hud.let' : result.winner ? 'hud.winner' : 'hud.point',
-          { name: name((result.winner || result.who) === -1 ? 1 : 0) }) + (reason ? '. ' + reason : ''));
+          { name: name((result.winner || result.who) === -1 ? 1 : 0) }) + (advice || reason ? '. ' + (advice || reason) : ''));
         const why = String(result.reason || '');
-        text(resultReason, /net|\u0441\u0435\u0442\u043a/i.test(why) ? tr('hud.net') : /out|\u0430\u0443\u0442/i.test(why) ? tr('hud.out') : '');
+        text(resultReason, advice || (/net|\u0441\u0435\u0442\u043a/i.test(why) ? tr('hud.net') : /out|\u0430\u0443\u0442/i.test(why) ? tr('hud.out') : ''));
       } else { delete resultEl.dataset.id; text(resultTitle, ''); text(resultReason, ''); }
       const message = speech.map(item => {
         if (item.kind === 'score') return tr('hud.announceScore', { near: name(0), far: name(1), a: item.a, b: item.b });
+        if (item.kind === 'drama') return item.cue.level === 'decider'
+          ? (item.cue.matchPoint ? tr('hud.cueMatchPoint') : tr('hud.cueDeuce')) : tr('hud.cueStreak', { n: item.cue.streak || 0 });
         return tr(item.kind === 'serve' ? 'hud.announceServe' : 'hud.announceLow', { name: name(item.side === -1 ? 1 : 0) });
       }).join(' ');
       if (announceNow) { live.textContent = message; announceNow = false; } else text(live, message);
@@ -352,6 +370,9 @@ const MatchHUD = (() => {
       const announce = [];
       if (!snapshot.free && snapshot.score.length === 2 && snapshot.score.every(n => Number.isSafeInteger(n) && n >= 0) &&
           (newMatch || snapshot.score.some((n, i) => n !== previous.score[i]))) announce.push({ kind: 'score', a: snapshot.score[0], b: snapshot.score[1] });
+      // Драматургия очка слышна и в VoiceOver/TalkBack: дьюс и матчбол объявлены.
+      const dram = snapshot.cue && (snapshot.cue.level === 'decider' || snapshot.cue.level === 'streak') ? snapshot.cue : null;
+      if (dram && scores.length) announce.push({ kind: 'drama', cue: dram });
       const newServe = !result && serving(snapshot.phase) && [1, -1].includes(snapshot.server) && (clear || snapshot.server !== previous.server);
       if (newServe) announce.push({ kind: 'serve', side: snapshot.server });
       lows.forEach(i => announce.push({ kind: 'low', side: i ? -1 : 1 }));
@@ -368,6 +389,13 @@ const MatchHUD = (() => {
       if (newResult) animate(resultEl, [{ opacity: .3, transform: 'translateY(4px)' }, { opacity: 1, transform: 'none' }], 200);
       if (newServe) animate(players[snapshot.server === -1 ? 1 : 0].serve, [{ opacity: .5, transform: 'scale(.97)' }, { opacity: 1, transform: 'none' }], 180);
       if (snapshot.matchPoint && snapshot.matchPoint !== previous?.matchPoint) animate(marker, [{ opacity: .5, transform: 'translateY(2px)' }, { opacity: 1, transform: 'none' }], 180);
+      // Бейдж драмы появляется шагово, без мгновенного включения (C4).
+      if (drama.hidden === false && drama.dataset.shown !== '1') {
+        drama.dataset.shown = '1';
+        animate(drama, [{ opacity: .2, transform: 'translateY(3px)' }, { opacity: 1, transform: 'none' }], 200);
+      } else if (drama.hidden === true && drama.dataset.shown) {
+        delete drama.dataset.shown;
+      }
     }
     media.addEventListener('change', syncMotion); syncMotion();
     return { element: root, update, dispose() {

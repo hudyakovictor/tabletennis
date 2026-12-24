@@ -324,6 +324,7 @@ function updateGameLoop(game, dtReal) {
     if (game.music && game.music._initialized) {
       game.music.update({
         state: game.state,
+        time: game.time,
         rally: game.rally,
         ball: game.ball,
         settings: game.settings,

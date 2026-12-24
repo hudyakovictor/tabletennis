@@ -90,6 +90,8 @@ class Game {
 
     // Emotional design system (99-level dramatic arc)
     this.emotion = new EmotionalSystem(this);
+    // POINT CINE: короткий камерный «вдох» на очке (B3), из 76_emotion.js
+    this.cine = new PureScene();
     this.aiEquip = new Equipment('b_carb', 'r_base', 'r_base');
     /* the commercial layer: profile, shop, analytics, and where we run */
     this.platform = new Platform(typeof navigator !== 'undefined' ? navigator : null);
@@ -511,6 +513,7 @@ class Game {
       staminaEnabled: this.staminaEnabled(), phase: this.state, score, target, server: this.server, opponentRating: this.ai?.L?.elo,
       rally: this.rally, paused: !!this.paused, matchPoint,
       players: [1, -1].map(side => ({ side, ...this.getStaminaState(side) })),
+      cue: this._lastPointCue && visible ? { ...this._lastPointCue } : null,
       contacts: [0, 1].map(i => {
         const c = visible && this._matchContacts?.[i];
         return c ? { ...c, velocity: c.velocity && { ...c.velocity },
@@ -518,7 +521,11 @@ class Game {
       }),
       whiffs: [0, 1].map(i => visible && this._matchWhiffs?.[i] ? { ...this._matchWhiffs[i] } : null),
       event: visible && this._matchEvent ? { ...this._matchEvent } : null,
-      result: visible && this._matchResult ? { ...this._matchResult, winner } : null };
+      result: visible && this._matchResult ? { ...this._matchResult, winner } : null,
+      /* Честность поражения в драме очка (A5): разбор потерянного очка идёт
+       * в баннере — причина и что игрок сделал не так, без экрана диагностики. */
+      advice: visible && this.pointNote?.text && (this.lastPoint?.who || 0) < 0
+        ? this.pointNote.text : null };
   }
 
   _syncMatchHud(immediate = false, type = null, side = 0) {
@@ -2676,6 +2683,17 @@ class Game {
     V3.set(this.camPosT, rig.eye.x, rig.eye.y, rig.eye.z);
     V3.set(this.camLookT, rig.look.x + swayAmt, rig.look.y, rig.look.z);
     this.fovT = rig.fov;
+    /* POINT CINE (B3): режиссёрский «вдох» объектива на очке — короткий
+     * подъём FOV поверх пригнанного рига. _liveRig ниже остаётся БЕЗ пульса,
+     * как и при impact-FOV: карта ввода и HUD-полоса не смещаются. */
+    if (this.cine && !this.reducedMotion) {
+      const energy = this.cine.update(dt);
+      if (energy > 0) {
+        const k = this.cine.kind;
+        const fovUp = k === 'climax' ? 3.2 : k === 'resolution' ? 2.4 : k === 'streak' ? 1.6 : 0.8;
+        this.fovT += fovUp * energy;
+      }
+    }
     if (!Number.isFinite(this.fov) || Math.abs(this.fov - rig.fov) > 8) this.fov = rig.fov;
     this.camShiftY = rig.shiftY;
     this.applyCamera(dt);

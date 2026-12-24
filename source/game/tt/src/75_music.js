@@ -37,6 +37,7 @@ class MusicSystem {
     this._initialized = false;
     this._texturePromise = null;
     this._sources = new Map();
+    this._forced = null;        // драматургическая ступень из playPointCue
 
     // Music parameters
     this._bpm = 90;
@@ -155,6 +156,12 @@ class MusicSystem {
    */
   update(gameState) {
     if (!this._initialized) return;
+    const g = gameState || {};
+
+    // Драматургическая ступень живёт на матч-времени: пока hold не истёк,
+    // состояние не пересчитывается из кадра. После истечения — обычный
+    // determineState.
+    this._consumeForced(g.time);
 
     // Compute target intensity from game state
     const newIntensity = this.computeIntensity(gameState);
@@ -162,7 +169,7 @@ class MusicSystem {
     this.intensity = lerp(this.intensity, this.targetIntensity, 0.05);
 
     // Determine music state
-    const newState = this.determineState(gameState);
+    const newState = this._forced ? this._forced.state : this.determineState(gameState);
     if (newState !== this.state) {
       this._onStateTransition(newState);
     }
@@ -338,9 +345,37 @@ class MusicSystem {
     // No musical point stingers: keep the table/ball audio unobstructed.
   }
 
-  /** Intensity remains available for visuals, never a synthesized beep. */
+  /**
+   * Intensity remains available for visuals, never a synthesized beep.
+   */
   _triggerClimax() {
     // Deliberately silent, including calls from EmotionalSystem.
+  }
+
+  /**
+   * Драматургия очка (фронт 1): намеренная музыкальная ступень, а не
+   * интенсивность из кадра. CLIMAX — матчбол, RESOLUTION — дьюс, BUILD —
+   * серия ×3+. Ступень держится hold секунд МАТЧ-времени (слоу-мо её не
+   * растягивает), затем состояние снова вычисляется из игры.
+   */
+  trigger(kind, hold = 2.2) {
+    if (!this._initialized) return;
+    const map = { build: MUSIC_STATE.BUILDING, intense: MUSIC_STATE.INTENSE,
+      climax: MUSIC_STATE.CLIMAX, resolution: MUSIC_STATE.RESOLUTION_WIN };
+    const state = map[kind];
+    if (!state) return;
+    this._forced = { state, hold: Math.max(0.2, hold), startedAt: undefined };
+    this.state = state;
+    this._onStateTransition(state);
+  }
+
+  /** Absolute-time expiry: the first frame with game time starts the clock. */
+  _consumeForced(time) {
+    const f = this._forced;
+    if (!f) return;
+    if (!Number.isFinite(time)) return;
+    if (!Number.isFinite(f.startedAt)) { f.startedAt = time; return; }
+    if (time - f.startedAt >= f.hold) this._forced = null;
   }
 
   /**
