@@ -330,6 +330,9 @@ function updateGameLoop(game, dtReal) {
         settings: game.settings,
         momentum: game.momentum,
         lastPoint: game.lastPoint,
+        score: game.score,
+        scoreTarget: game.settings.targetScore,
+        freePlay: game.freePlay,
       });
     }
 
@@ -424,7 +427,7 @@ function stepGamePhysics(game, dt) {
           setCaptureForgiveness(game._cordBaseForgive * 1.5);
           game._cordForgiveUntil = game.time + 0.9;
         }
-        game.buzz([12, 22, 12]);
+        game.buzz([12, 22, 12], 'rigid');
       } else {
         bounceNet(b.p, b.v, b.w, Math.sign(p0.z) || 1);
         game.audio.hitNet();

@@ -279,7 +279,12 @@
         sessionId: m.sessionId ?? null, accepted });
     };
     wrap(g, 'endReplay', function (orig, complete) { const was = this.replayer && this.replayer.on; const r = orig(complete); if (was) post('replayEnd', {}); return r; });
-    wrap(g, 'buzz', function (orig, ms) { post('haptic', { kind: Array.isArray(ms) ? 'success' : ms >= 30 ? 'heavy' : ms >= 17 ? 'medium' : 'light' }); });
+    wrap(g, 'buzz', function (orig, ms, kind) {
+      // A semantic kind from the call site wins; otherwise the pattern shape
+      // infers one. Point verdicts name themselves: a lost point is an error
+      // pulse, never a celebration.
+      post('haptic', { kind: hapticKindFor(ms, kind) });
+    });
     if (ui) {
       ui.syncScore = publishOnlineHud;
       ui.showNote = note => { if (!lobby && note) post('coachNote', { note }); };

@@ -183,7 +183,9 @@ class HitFeedbackSystem {
     }
 
     if (this.game && typeof this.game.buzz === 'function') {
-      this.game.buzz(pattern);
+      // The kind rides along with the pattern: the Telegram bridge forwards
+      // it so a net cord and a winner never share one vibration.
+      this.game.buzz(pattern, hapticKindFor(pattern, ctx.hapticKind));
       return;
     }
     if (typeof navigator !== 'undefined' && navigator.vibrate) {
