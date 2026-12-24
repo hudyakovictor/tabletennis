@@ -11,7 +11,7 @@
    уровень 1. Всё остальное зарабатывается матчами (см. сложность формы в
    screens/match.js). */
 const SAVE_KEY = 'ttu-v2';
-const SAVE_VERSION = 10;
+const SAVE_VERSION = 11;
 const DEFAULT_STATE = {
   v: SAVE_VERSION, lang: null,
   name: 'Anton Spin', nick: '@anton_tt', club: 'Spin Lab',
@@ -36,7 +36,10 @@ const DEFAULT_STATE = {
   /* Уровень бота: выбор игрока (0 EASY … 3 WTF), а не лига. Живёт в
      профиле и переживает перезапуск. Ступенька по умолчанию — СРЕДНИЙ. */
   diff: 1,
-  missShots: false, missShotHalf: 350  // automatic first-press gallery crop in CSS px
+  missShots: false, missShotHalf: 350,  // automatic first-press gallery crop in CSS px
+  /* Конвергенция метагейма: зеркало рогалик-забега (экран карьеры), история
+     забегов и разово импортированные заслуги легаси-слоя движка. */
+  careerRun: null, runs: [], legacy: null
 };
 /* Шаги миграции: MIGRATIONS[v] переводит сейв версии v в v+1 (мутирует черновик). */
 const MIGRATIONS = {
@@ -70,8 +73,31 @@ const MIGRATIONS = {
   /* v9 → v10: переход на цельную ракетку (racket) вместо отдельных rubber/blade/trail.
      Удаляем старые товары и слот table; оставляем только бесплатную стандартную
      ракетку и купленную сковородку (если была). Прочие балансы и прогресс сохраняем. */
-  9: repairEquipmentState
+  9: repairEquipmentState,
+  /* v10 → v11: конвергенция метагейма. Легаси-слой движка (topspin.arena.save.v1)
+     консервируется без расширения: его кубки, дивизион и статистика — реальные
+     заслуги игрока, они переезжают в сейв оболочки один раз (повтор невозможен:
+     у мигрировавшего сейва уже стоит версия 11). Бэкап .bak пишется до миграции
+     самим Store.load. Забеги рогалика — новые поля, стартуют пустыми. */
+  10: repairLegacyMeta
 };
+function repairLegacyMeta(s) {
+  if (s.legacy === undefined) s.legacy = null;
+  if (!Array.isArray(s.runs)) s.runs = [];
+  if (s.careerRun === undefined) s.careerRun = null;
+  if (s.legacy) return s;
+  const raw = Store.read('topspin.arena.save.v1');
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return s;
+  const career = raw.career && typeof raw.career === 'object' ? raw.career : {};
+  const stats = raw.stats && typeof raw.stats === 'object' ? raw.stats : {};
+  const cl = (v) => Number.isSafeInteger(v) && v >= 0 ? Math.min(v, 1e9) : 0;
+  const legacy = { cups: cl(career.cups), div: cl(career.div), points: cl(career.points),
+    matches: cl(stats.matches), wins: cl(stats.wins), importedAt: Date.now() };
+  // Пустой легаси-профиль не создаёт видимость заслуг: импортируем только факт.
+  if (!legacy.cups && !legacy.matches) return s;
+  s.legacy = legacy;
+  return s;
+}
 function repairEquipmentState(s) {
   // State loads before Catalog. Retire only known goods, not other earned IDs.
   const retired = new Set(['r-coral', 'r-void', 'r-teal', 'b-ink', 't-gold', 't-coral', 'tb-neon', 'f-season', 'season-bundle']);
@@ -173,6 +199,7 @@ const Store = {
       if (typeof legacySettings.haptics === 'boolean') fresh.vibro = legacySettings.haptics;
       if (Number.isFinite(legacySettings.difficulty)) fresh.diff = Math.max(0, Math.min(3, Math.round(legacySettings.difficulty)));
       if (legacyQuality) fresh.quality = legacyQuality;
+      repairLegacyMeta(fresh);      // заслуги легаси-профиля переезжают и в свежий сейв
       return fresh;
     }
     const from = Number.isFinite(raw.v) ? raw.v : 1;

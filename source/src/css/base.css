@@ -110,6 +110,7 @@ body.in-tg{--sat:0px;--sab:0px} /* внутри Telegram env() дублируе�
 .bar.gold>i{background:linear-gradient(180deg,#FFF0A0,#FFC93A 55%,#FF9500);box-shadow:inset 0 1px 0 rgba(255,255,255,.7),0 0 12px rgba(255,180,0,.6)}
 .bar.coral>i{background:linear-gradient(180deg,#FFB199,#FF4B3E 55%,#D51B30);box-shadow:inset 0 1px 0 rgba(255,255,255,.6),0 0 12px rgba(255,75,62,.6)}
 .bar.green>i{background:linear-gradient(180deg,#B8FFD5,#3BF5A0 55%,#10B45A)}
+.bar.violet>i{background:linear-gradient(180deg,#D3B5FF,#B061FF 55%,#6A2FE0);box-shadow:inset 0 1px 0 rgba(255,255,255,.6),0 0 12px rgba(176,97,255,.6)}
 .bar .lbl{position:absolute;inset:0;display:grid;place-items:center;font:900 10px/1 var(--display);letter-spacing:.04em;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.8);z-index:2}
 
 /* ---------------- top HUD ---------------- */

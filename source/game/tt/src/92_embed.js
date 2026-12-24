@@ -51,6 +51,31 @@
     g.settings.haptics = false;             // the host owns haptics (Telegram API)
     if (typeof g.hintRequested !== 'boolean') g.hintRequested = g.hintContact !== false;
     refreshGameCalibrationPolicy(g);
+
+    /* ------------------------ roguelike career bridge ------------------------
+     * Каждое событие карьеры уходит хосту вместе со свежим снимком состояния:
+     * оболочка рендерит экран карьеры и платит награды (кубок, перк) из
+     * реальных событий, а не из своего воображения. */
+    const postCareer = (extra) => {
+      post('career', Object.assign({ snapshot: g.career && g.career.snapshot ? g.career.snapshot() : null }, extra));
+    };
+    if (g.career) g.career.onEvent = (ev) => postCareer({ event: ev });
+    const careerCommand = (m) => {
+      if (!g.career) { postCareer({ event: { type: 'error', msg: 'no career' } }); return; }
+      const idx = Number.isSafeInteger(m.idx) ? m.idx : null;
+      let ok = false;
+      switch (m.cmd) {
+        case 'ping': ok = true; break;
+        case 'start': g.career.start(); ok = true; break;
+        case 'ready': ok = g.career.readyForOpponentSelect() !== false; break;
+        case 'select': ok = (() => { g.career.selectOpponent(idx); return g.career.state === 'MATCH'; })(); break;
+        case 'perk': g.career.selectPerk(idx); ok = true; break;
+        case 'advance': g.career.advanceTournament(); ok = true; break;
+        case 'stop': g.career.stop(); ok = true; break;
+      }
+      postCareer({ event: { type: 'ack', cmd: m.cmd, ok } });
+    };
+
     const publishCalibration = (requestId, type = 'calibration') => {
       const state = calibrationState(g);
       post(type, { requestId: Number.isFinite(requestId) ? requestId : null, calibration: state,
@@ -635,9 +660,10 @@ const showTip = (text) => { if (text) tip = { text, until: g.time + 4.6 }; };
       // only commands that need a visible, running arena wake it; 'attract'/'quit' just set the scene
       // behind a hidden layer (menus, matchmaking) and must not restart full-rate rendering there
       const statusOnly = m.type === 'net' && m.cmd === 'status';
-      if (!statusOnly && !['sleep', 'mute', 'haptics', 'equip', 'quality', 'rm', 'debug', 'hint', 'inputMode', 'attract', 'quit', 'quiet', 'pause', 'resume', 'locale', 'missShots', 'cal', 'settings', 'sessionKind', 'slowmo', 'trainAction', 'skipStep'].includes(m.type)) wake();
+      if (!statusOnly && !['sleep', 'mute', 'haptics', 'equip', 'quality', 'rm', 'debug', 'hint', 'inputMode', 'attract', 'quit', 'quiet', 'pause', 'resume', 'locale', 'missShots', 'cal', 'settings', 'sessionKind', 'slowmo', 'trainAction', 'skipStep', 'career'].includes(m.type)) wake();
       switch (m.type) {
         case 'net': netCommand(m); break;
+        case 'career': careerCommand(m); break;
         case 'sleep': g.cancelPendingCapture(); g.cancelInput?.(); g.clearContactFlashes?.(); g.lobbyScene?.suspend(); g._ttSleeping = true; g.syncAudioQuiet(); break;
         case 'wake': g._ttSleeping = false; break;
         case 'settings': applyHostSettings(m); break;
@@ -667,7 +693,9 @@ const showTip = (text) => { if (text) tip = { text, until: g.time + 4.6 }; };
           break;
         case 'prematch':
           leaveLobby();
-          if (g.state !== GS.MENU) g.returnToMenu();
+          /* Активный матч карьеры не должен гибнуть от входа в другой матч:
+           * камера уже в игре, забег продолжается. */
+          if (g.state !== GS.MENU) g.returnToMenu({ keepCareer: g.career && g.career.isRunActive && g.career.state === 'MATCH' });
           setCine('prematch', m.dur || 2.0); break;
         case 'match':
           leaveLobby();
@@ -685,6 +713,17 @@ const showTip = (text) => { if (text) tip = { text, until: g.time + 4.6 }; };
           if (Number.isFinite(m.trend)) g.setAiTrend(m.trend);
           else g.aiTrend = g.trendFromHistory();
           resetAssist();
+          /* Матч карьеры уже назначен командой select (уровень ИИ взят из
+           * сетки турнира), но «prematch» выше вернул движок в меню: стартуем
+           * матч карьеры заново, с тем же соперником, а не с diff хоста. */
+          if (g.career && g.career.active && g.career.state === 'MATCH') {
+            const oppLevel = g.career.selectedOpponent && Number.isInteger(g.career.selectedOpponent.level)
+              ? g.career.selectedOpponent.level : g.settings.difficulty;
+            g.startMatch(oppLevel, null);
+            refreshGameCalibrationPolicy(g); publishCalibration();
+            if (cine.mode === 'attract') cine.mode = null;
+            break;
+          }
           if (g.startMatch(Number.isFinite(m.diff) ? m.diff : g.settings.difficulty, m.resume || null) === false) {
             hostPause(true); post('error', { code: 'invalid_match_resume', msg: 'Match recovery state is invalid' }); break;
           }
@@ -714,8 +753,16 @@ const showTip = (text) => { if (text) tip = { text, until: g.time + 4.6 }; };
         case 'resume': if (!g.training && !g.preview?.active) hostPause(false); break;
         case 'quit':
           g.cancelPendingCapture();
-          leaveLobby(); g.inspectSlowmoRequested = false; g.inspectSlowmo = false; g.returnToMenu(); g.sessionKind = 'free';
-          refreshGameCalibrationPolicy(g, '_policy'); publishCalibration(); setCine('attract'); break;
+          leaveLobby(); g.inspectSlowmoRequested = false; g.inspectSlowmo = false;
+          /* Выход из экрана матча: сдача посреди матча карьеры — поражение и
+           * конец забега (forfeit шлёт run:end); завершённый забег (состояние
+           * уже не MATCH) переживает выход в меню — игрок вернётся к сетке. */
+          if (g.career && g.career.active && g.career.state === 'MATCH') g.career.forfeit();
+          const keepCareer = g.career && g.career.isRunActive;
+          g.returnToMenu({ keepCareer }); g.sessionKind = 'free';
+          refreshGameCalibrationPolicy(g, '_policy'); publishCalibration(); setCine('attract');
+          if (keepCareer) postCareer({});
+          break;
         case 'outro': setCine('outro'); break;
         case 'live': cine.mode = null; break;
         case 'replay': if (!g.playBestMoments()) post('replayEnd', {}); break;

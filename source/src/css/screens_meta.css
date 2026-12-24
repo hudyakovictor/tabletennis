@@ -185,3 +185,19 @@
 .eq .icard{padding-bottom:14px}
 .tour-calendar{padding:8px 14px calc(20px + var(--sab) + var(--tgb))}.tour-heading{display:flex;align-items:center;gap:10px}.tour-heading>svg{flex:none;width:32px;height:32px;color:#ffc888}.tour-heading h1{margin:4px 0;font:italic 900 20px/1.2 var(--display)}
 .tour-calendar [role=status],.tour-calendar li>span{color:var(--arena-muted);font-size:13px}.tour-calendar ul{list-style:none;display:grid;gap:8px;padding:0}.tour-calendar li{display:grid;gap:5px;padding:12px;border:1px solid var(--arena-line);border-radius:8px 3px;background:var(--arena-panel);overflow-wrap:anywhere}.tour-calendar li small{color:var(--arena-violet);font-size:11px;font-weight:800;text-transform:uppercase}.tour-calendar [data-state=active] small{color:#ffc888}
+/* Карьера (рогалик): сетка турниров поверх экрана оболочки */
+.career-now{display:grid;gap:6px;margin:10px 0}.career-now .cap{color:var(--arena-violet);font-size:11px;font-weight:800;text-transform:uppercase}
+.career-line{display:flex;justify-content:space-between;color:var(--arena-muted);font-size:13px}
+.career-perks{display:flex;flex-wrap:wrap;gap:6px}.career-perk{padding:3px 8px;border-radius:6px;border:1px solid var(--arena-line);font-size:11px;font-weight:700;color:var(--ink2)}
+.career-perk.rare{border-color:#33B6FF;color:#7fd0ff}.career-perk.epic{border-color:#B061FF;color:#d3b5ff}.career-perk.leg{border-color:#FFB21E;color:#ffce67}
+.career-bracket{list-style:none;display:grid;gap:8px;padding:0}
+.career-bracket button{width:100%;display:grid;gap:3px;padding:12px 14px;border:1px solid var(--arena-line);border-radius:8px 3px;background:var(--arena-panel);color:var(--ink);text-align:left;font:inherit;cursor:pointer}
+.career-bracket button:active{transform:translateY(1px)}
+.career-bracket button b{font-size:15px}.career-bracket button .dim{font-size:12px}
+.career-bracket button svg{position:absolute;right:12px;top:12px;width:20px;height:20px;color:var(--arena-violet)}
+.career-bracket li{position:relative}
+.career-stage{display:grid;gap:5px;padding:16px;border:1px solid var(--arena-line);border-radius:8px 3px;background:var(--arena-panel)}
+.career-stage small{color:var(--arena-violet);font-size:11px;font-weight:800;text-transform:uppercase}
+.career-stage h2{margin:0;font:italic 900 22px/1.2 var(--display)}
+.career-stage.cup{border-color:#FFB21E}.career-stage.cup small{color:#ffc888}
+

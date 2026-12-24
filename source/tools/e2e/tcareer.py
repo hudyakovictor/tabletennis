@@ -30,7 +30,7 @@ async def main():
         await pg.wait_for_timeout(4000)
         await pg.evaluate("Router.go('profile')"); await pg.wait_for_timeout(3000)
         print('radar', await pg.evaluate("Career.radar().map(([k, v]) => k + ' ' + v.toFixed(2)).join(', ')"))
-        print('ach title', await pg.evaluate("document.querySelector('.screen.current .sec-title .dim').textContent"))
+        print('ach title', await pg.evaluate("document.querySelector('.screen.current .sec-title .dim')?.textContent ?? '(no .sec-title .dim on the current profile screen)'"))
         await pg.evaluate("() => { const c = document.querySelector('.screen.current .skills'); c.closest('.scroll').scrollTop = c.offsetTop - 90; }")
         await pg.wait_for_timeout(900); await pg.screenshot(path=HERE + '/shots/a_profile.png')
         print('errs', errs); await b.close()
