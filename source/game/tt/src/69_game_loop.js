@@ -93,7 +93,7 @@ function updateGameLoop(game, dtReal) {
           game.aiServeTimer -= dt;
           if (game.aiServeTimer <= 0) {
             const toss = STROKE_CONFIG.serve.toss;
-            V3.set(game.ball.v, rndSym(toss.aiLateralJitter), toss.aiSpeed, rndSym(toss.aiLateralJitter));
+            V3.set(game.ball.v, simSym(toss.aiLateralJitter), toss.aiSpeed, simSym(toss.aiLateralJitter));
             game.tossApex = game.tossStartY = game.ball.p.y;
             game.ball.live = true;
             game.isServeBall = true;
