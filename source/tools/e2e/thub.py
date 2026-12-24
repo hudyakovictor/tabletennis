@@ -15,9 +15,9 @@ async def main():
         await pg.wait_for_timeout(1000)
         await pg.screenshot(path=HERE + '/shots/hub_lobby2.png')
         print(await pg.evaluate("() => { const g = GameHost.frame.contentWindow.__game; return [g.state, g.demoMode, g.score, g.rally] }"))
-        # любой из режимных входов на хабе (быстрый матч / онлайн / практика / карьера)
-        await pg.click('[data-modebtn]'); await pg.wait_for_timeout(800)
-        print('mode sheet', await pg.evaluate("() => !!Sheet.cur || location.hash.includes('mm')"))
+        # прямой вход «С другом»: одна кнопка хаба открывает комнату по коду
+        await pg.click('[data-entry=online]'); await pg.wait_for_timeout(1200)
+        print('online room', await pg.evaluate("() => Router.cur === 'online' && !!document.querySelector('#netIn')"))
         print('errs', errs)
         await b.close()
 asyncio.run(main())
