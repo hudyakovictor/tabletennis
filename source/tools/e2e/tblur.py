@@ -2,6 +2,7 @@ import asyncio
 from playwright.async_api import async_playwright
 import os
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.abspath(os.path.join(HERE, '..', '..'))
+PLAY = os.environ.get('E2E_BUNDLE') or os.path.abspath(os.path.join(HERE, '..', '..', '..', 'play', 'index.html'))
 G="(GameHost.frame && GameHost.frame.contentWindow.__game)"
 async def main():
     async with async_playwright() as p:
@@ -9,15 +10,17 @@ async def main():
         ctx = await b.new_context(viewport={'width':390,'height':844}, device_scale_factor=1)
         pg = await ctx.new_page(); errs=[]
         pg.on('pageerror', lambda e: errs.append(str(e)))
-        await pg.goto('' + 'file://' + ROOT + '/index.html?s=train')
+        await pg.goto('' + 'file://' + PLAY + '?s=train')
+        await pg.wait_for_selector('[data-act=open]', timeout=60000)
+        await pg.click('[data-act=open]')  # практика запускается shell-кнопкой — сама по себе она игру не ставит на паузу
         for i in range(40):
             if await pg.evaluate(f"() => !!({G} && {G}.training)"): break
             await pg.wait_for_timeout(300)
         await pg.evaluate("() => { const w = GameHost.frame.contentWindow; w.__rx = []; w.addEventListener('message', (e) => w.__rx.push(e.data.type)); }")
         await pg.mouse.click(195, 600); await pg.wait_for_timeout(300)
         print('focus in iframe', await pg.evaluate("() => document.activeElement && document.activeElement.tagName"))
-        await pg.click('[data-act=skip]'); await pg.wait_for_timeout(1500)
-        print('after skip: paused', await pg.evaluate(f"() => {G}.paused"), 'step', await pg.evaluate(f"() => {G}.training.step"), 'sheet', await pg.evaluate("() => !!Sheet.cur"))
+        await pg.click('[data-act=menu]'); await pg.wait_for_timeout(1500)
+        print('after menu: paused', await pg.evaluate(f"() => {G}.paused"), 'sheet', await pg.evaluate("() => !!Sheet.cur"))
         await pg.evaluate("() => { S.tutorialDone = true; MODE = MODES[1]; Router.go('match'); }")
         for i in range(80):
             if await pg.evaluate("() => !!document.querySelector('.screen.current[data-id=match] .mx.live')"): break

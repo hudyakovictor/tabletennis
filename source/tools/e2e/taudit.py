@@ -7,6 +7,7 @@
 import asyncio, os, sys, json
 from playwright.async_api import async_playwright
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.abspath(os.path.join(HERE, '..', '..'))
+PLAY = os.environ.get('E2E_BUNDLE') or os.path.abspath(os.path.join(HERE, '..', '..', '..', 'play', 'index.html'))
 SCREENS = sys.argv[1].split(',') if len(sys.argv) > 1 else ['splash', 'hub', 'shop', 'pass', 'ranks', 'profile', 'train', 'result', 'chest', 'mm', 'vs', 'settings', 'zone', 'match', 'pause']
 SIZES = [(360, 740), (390, 844)]
 JS = r"""() => {
@@ -24,6 +25,7 @@ JS = r"""() => {
   }));
   roots.forEach((root) => root.querySelectorAll('*').forEach((e) => {
     if (!vis(e)) return; const r = e.getBoundingClientRect(), cs = getComputedStyle(e);
+    if ((cs.clipPath || '').includes('inset(50%)')) return;   // sr-only: невидимо зрячим намеренно, текст доступен скрин-ридеру
     if ((r.right > W + 1 || r.left < -1) && !e.closest('.reel,.strip,.hscroll,[data-hscroll],.marquee,.mq,.fan,.carousel') && cs.position !== 'fixed') {
       let p = e.parentElement, clipped = false; while (p && p !== document.body) { const pc = getComputedStyle(p); if (/(hidden|auto|scroll|clip)/.test(pc.overflowX)) { const pr = p.getBoundingClientRect(); if (pr.right <= W + 1 && pr.left >= -1) { clipped = true; break; } } p = p.parentElement; }
       if (!clipped) out.overflow.push(name(e) + ' x ' + Math.round(r.left) + '..' + Math.round(r.right));
@@ -52,7 +54,7 @@ async def main():
                 pg.on('pageerror', lambda e: errs.append(str(e)))
                 pg.on('console', lambda m: errs.append(m.text) if m.type == 'error' and 'Fullscreen' not in m.text and 'requestFullscreen' not in m.text else None)
                 base = {'settings': 'hub', 'zone': 'hub', 'pause': 'match'}.get(s, s)
-                await pg.goto('file://' + ROOT + '/index.html' + ('' if s == 'splash' else '?s=' + base), wait_until='domcontentloaded'); await pg.wait_for_timeout(1800)
+                await pg.goto('file://' + PLAY + ('' if s == 'splash' else '?s=' + base), wait_until='domcontentloaded'); await pg.wait_for_timeout(1800)
                 if base == 'match':
                     for i in range(60):
                         if await pg.evaluate("!!document.querySelector('.screen.current[data-id=match] .mx.live')"): break

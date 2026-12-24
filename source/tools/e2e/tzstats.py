@@ -3,13 +3,14 @@ then the «Статистика зоны» sheet is opened and screenshotted."""
 import asyncio, time, os, json
 from playwright.async_api import async_playwright
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.abspath(os.path.join(HERE, '..', '..'))
+PLAY = os.environ.get('E2E_BUNDLE') or os.path.abspath(os.path.join(HERE, '..', '..', '..', 'play', 'index.html'))
 async def main():
     async with async_playwright() as p:
         b = await p.chromium.launch(args=['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist'])
         ctx = await b.new_context(viewport={'width':390,'height':844}, device_scale_factor=2, has_touch=True, is_mobile=True)
         pg = await ctx.new_page(); errs=[]
         pg.on('pageerror', lambda e: errs.append(str(e))); pg.on('console', lambda m: errs.append('CON '+m.text) if m.type=='error' else None)
-        await pg.goto('file://' + ROOT + '/index.html?s=hub&dev=1')
+        await pg.goto('file://' + PLAY + '?s=hub&dev=1')
         await pg.wait_for_timeout(800)
         await pg.evaluate("() => { ZoneStats.clear(); MODE = MODES[1]; S.tutorialDone = true; }")
         await pg.evaluate("Router.go('match')")
@@ -36,8 +37,8 @@ async def main():
         print('contact', sum(a['contact'] for a in L), 'outside', sum(not a['accepted'] for a in L), 'reasons', Counter(a['reason'] for a in L if not a['contact']))
         print('sample', json.dumps(L[:3], ensure_ascii=False))
         json.dump(L, open(HERE + '/shots/z_attempts.json', 'w'), ensure_ascii=False)
-        # the real path a tester uses: ⚙ dev button in the match → «Статистика попаданий»
-        await pg.evaluate("() => document.querySelector('.screen.current[data-id=match] [data-act=dev]').click()")
+        # реальный путь: лист зоны удара (dev-вход) → «Статистика» — та же цепочка, что у тестера
+        await pg.evaluate("() => devZoneSheet()")
         await pg.wait_for_timeout(700)
         await pg.evaluate("() => document.querySelector('#sheets [data-a=stats]').click()")
         await pg.wait_for_timeout(1200)

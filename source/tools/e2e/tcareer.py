@@ -2,13 +2,14 @@
 import asyncio, time, os
 from playwright.async_api import async_playwright
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.abspath(os.path.join(HERE, '..', '..'))
+PLAY = os.environ.get('E2E_BUNDLE') or os.path.abspath(os.path.join(HERE, '..', '..', '..', 'play', 'index.html'))
 async def main():
     async with async_playwright() as p:
         b = await p.chromium.launch(args=['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist'])
         pg = await (await b.new_context(viewport={'width':390,'height':844}, device_scale_factor=2, has_touch=True, is_mobile=True)).new_page()
         errs=[]; pg.on('pageerror', lambda e: errs.append(str(e)))
         await pg.add_init_script("if (!sessionStorage.getItem('x')) { sessionStorage.setItem('x', 1); localStorage.removeItem('ttu-match-log'); localStorage.removeItem('ttu-zone-stats'); localStorage.setItem('ttu-v2', JSON.stringify({ tutorialDone: true })); }")
-        await pg.goto('file://' + ROOT + '/index.html?s=hub'); await pg.wait_for_timeout(800)
+        await pg.goto('file://' + PLAY + '?s=hub'); await pg.wait_for_timeout(800)
         await pg.evaluate("() => { MODE = MODES[0]; Router.go('match'); }")
         for i in range(80):
             if await pg.evaluate("!!document.querySelector('.screen.current[data-id=match] .mx.live')"): break

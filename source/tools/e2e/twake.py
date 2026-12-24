@@ -2,6 +2,7 @@
 import asyncio, os
 from playwright.async_api import async_playwright
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.abspath(os.path.join(HERE, '..', '..'))
+PLAY = os.environ.get('E2E_BUNDLE') or os.path.abspath(os.path.join(HERE, '..', '..', '..', 'play', 'index.html'))
 G = "GameHost.frame.contentWindow.__game"
 async def main():
     async with async_playwright() as p:
@@ -9,7 +10,7 @@ async def main():
         pg = await (await b.new_context(viewport={'width':390,'height':844}, has_touch=True, is_mobile=True)).new_page()
         errs=[]; pg.on('pageerror', lambda e: errs.append(str(e)))
         await pg.add_init_script("localStorage.setItem('ttu-v2', JSON.stringify({tutorialDone: true}))")
-        await pg.goto('file://' + ROOT + '/index.html', wait_until='domcontentloaded')   # through the splash
+        await pg.goto('file://' + PLAY, wait_until='domcontentloaded')   # through the splash
         for i in range(60):
             if await pg.evaluate("!!(GameHost.frame && GameHost.frame.contentWindow.__game)"): break
             await pg.wait_for_timeout(100)

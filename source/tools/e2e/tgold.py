@@ -3,6 +3,7 @@ the AI let it pass (the perfect-hit = point mechanic)."""
 import asyncio, os
 from playwright.async_api import async_playwright
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.abspath(os.path.join(HERE, '..', '..'))
+PLAY = os.environ.get('E2E_BUNDLE') or os.path.abspath(os.path.join(HERE, '..', '..', '..', 'play', 'index.html'))
 
 async def main():
     async with async_playwright() as p:
@@ -10,7 +11,7 @@ async def main():
         ctx = await b.new_context(viewport={'width': 390, 'height': 844}, device_scale_factor=1, has_touch=True, is_mobile=True)
         pg = await ctx.new_page(); errs = []
         pg.on('pageerror', lambda e: errs.append(str(e)[:150]))
-        await pg.goto('file://' + ROOT + '/index.html?s=match', timeout=120000)
+        await pg.goto('file://' + PLAY + '?s=match', timeout=120000)
         await pg.wait_for_timeout(6000)
         fr = [f for f in pg.frames if f != pg.main_frame][0]
         res = await fr.evaluate("""async () => {

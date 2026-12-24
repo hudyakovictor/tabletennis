@@ -4,10 +4,11 @@
 """
 import os, json
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.abspath(os.path.join(HERE, '..', '..'))
+PLAY = os.environ.get('E2E_BUNDLE') or os.path.abspath(os.path.join(HERE, '..', '..', '..', 'play', 'index.html'))
 import asyncio
 from playwright.async_api import async_playwright
 
-URL = 'file://' + ROOT + '/index.html'
+URL = 'file://' + PLAY
 PASS, FAIL = [], []
 def ok(name, cond, extra=''):
     (PASS if cond else FAIL).append(name + (f' | {extra}' if extra else ''))

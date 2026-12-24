@@ -3,6 +3,7 @@ and how does that depend on the camera preset and the phone. Usage: tzaudit.py [
 import asyncio, os, sys, json, statistics as st
 from playwright.async_api import async_playwright
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.abspath(os.path.join(HERE, '..', '..'))
+PLAY = os.environ.get('E2E_BUNDLE') or os.path.abspath(os.path.join(HERE, '..', '..', '..', 'play', 'index.html'))
 N = int(sys.argv[1]) if len(sys.argv) > 1 else 24
 PRESETS = sys.argv[2].split(',') if len(sys.argv) > 2 else ['BROADCAST', 'DYNAMIC', 'LOW']
 VPS = [tuple(map(int, v.split('x'))) for v in sys.argv[3].split(',')] if len(sys.argv) > 3 else [(360, 740), (390, 844), (430, 932), (768, 1024)]
@@ -36,7 +37,7 @@ async def main():
             ctx = await b.new_context(viewport={'width': w, 'height': h}, device_scale_factor=1, has_touch=True, is_mobile=True)
             await ctx.add_init_script("localStorage.setItem('ttu-v2', JSON.stringify({ tutorialDone: true }))")
             pg = await ctx.new_page()
-            await pg.goto('file://' + ROOT + '/index.html?s=hub', wait_until='domcontentloaded'); await pg.wait_for_timeout(900)
+            await pg.goto('file://' + PLAY + '?s=hub', wait_until='domcontentloaded'); await pg.wait_for_timeout(900)
             await pg.evaluate("() => { MODE = MODES[0]; Router.go('match'); }")
             for i in range(80):
                 if await pg.evaluate("!!document.querySelector('.screen.current[data-id=match] .mx.live')"): break
