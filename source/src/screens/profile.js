@@ -10,13 +10,14 @@ Router.def('profile', {
     const car = Career.c, style = car.m && (car.hits || car.servePts || car.att || car.oppHits);
     const ach = ACH.filter(a => Career.got[a.id]);
     const rackets = ALL_ITEMS.filter(it => it.kind === 'racket' && S.owned.includes(it.id));
+    const eqItem = Catalog.byId(S.equipped.racket);
     const esc = value => String(value ?? '').replace(/[&<>]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;' })[c]);
     return `${UI.hud({ title: 'desk.club', settings: true })}<div class="scroll">
-      <div class="club-loadout"><section class="club-cover"><div class="club-identity">${Art.badge(L, 58)}<div><small>${t('desk.member')}</small><h1>${esc(S.name)}</h1><span>${esc(S.nick)} · ${esc(S.club)}</span></div></div>
+      <div class="club-loadout"><section class="club-cover"><div class="club-identity">${Art.badge(L, 58)}<span class="club-gear rar ${eqItem ? eqItem.r : 'common'}" title="${eqItem ? rarityName(eqItem.r) : ''}" aria-hidden="true">${ItemArt.of(eqItem, 44)}</span><div><small>${t('desk.member')}</small><h1>${esc(S.name)}</h1><span>${esc(S.nick)} · ${esc(S.club)}</span></div></div>
         <div class="club-line"><span>${t('hud.level', { n: S.level })} · ${leagueName(L)} · ${fmt(S.rating)}</span><div>${UI.wallet()}</div></div>
       </section>
       <section class="club-kit"><h2>${t('profile.equipment')}</h2><div class="eq" role="group" aria-label="${t('profile.equipment')}" tabindex="-1">${rackets.map(it => { const selected = it.id === S.equipped.racket;
-        return `<button type="button" data-equipment="${it.id}" aria-pressed="${selected}" ${selected ? 'disabled' : ''}>${ItemArt.of(it, 56)}<b>${itemName(it)}</b><small>${selected ? t('profile.equipped') : t('shop.equip')}</small></button>`;
+        return `<button type="button" class="rar ${it.r || 'common'}" title="${rarityName(it.r)}" data-equipment="${it.id}" aria-pressed="${selected}" ${selected ? 'disabled' : ''}>${ItemArt.of(it, 56)}<b>${itemName(it)}</b><small>${selected ? t('profile.equipped') : t('shop.equip')}</small></button>`;
       }).join('')}</div>${!total ? `<p class="club-first">${t('desk.firstMatch')}</p>` : ''}</section></div>
       <div class="club-gates"><button data-act="rewards">${Art.icon('gift')}<span>${t('desk.rewards')}</span><small class="notice-count num" hidden></small></button>
         ${[['pass','desk.pass','star'], ['ranks','ranks.title','cup'], ['shop','nav.shop','market']].map(([id, key, icon]) => `<button data-route="${id}">${Art.icon(icon)}<span>${t(key)}</span></button>`).join('')}</div>

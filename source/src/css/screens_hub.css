@@ -35,3 +35,9 @@
 .chest-sheet{text-align:center}.chest-sheet>svg{margin-inline:auto}.lvlup{position:absolute;inset:0;display:grid;place-items:center;background:#101628e8;animation:fadein .2s both}.lvlup.out{animation:fadeout .2s both}
 @keyframes fadein{from{opacity:0}}@keyframes fadeout{to{opacity:0}}
 .lu-in{position:relative;display:grid;justify-items:center;gap:15px;text-align:center}.lu-cap{font:900 20px/1.15 var(--display);color:var(--arena-violet)}.lu-badge{display:grid;place-items:center;width:114px;height:114px;border:2px solid var(--arena-violet);border-radius:50%;color:var(--arena-light);background:var(--arena-panel)}.lu-badge span{font:900 40px/1 var(--display)}.lu-rew{display:flex;align-items:center;gap:7px;font:800 17px/1 var(--body)}.lu-rew b{margin-right:9px}.lu-in .b3{min-width:200px}
+/* Front 4 — профиль показывает то, кем играешь: редкость экипировки
+   видна в рамке предметов. Персонажного арта нет: только предметы. */
+.club-gear{flex:none;display:grid;place-items:center;width:54px;height:54px;border-radius:8px;background:rgba(255,255,255,.045);box-shadow:inset 0 0 0 2px var(--rc),0 0 14px color-mix(in srgb,var(--rc) 30%,transparent)}
+.club-kit button.rar{border-color:color-mix(in srgb,var(--rc) 55%,#43506a)}
+.club-kit button.rar[aria-pressed=true]{border-color:var(--rc);box-shadow:0 0 12px color-mix(in srgb,var(--rc) 35%,transparent)}
+

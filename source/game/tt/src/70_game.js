@@ -1307,6 +1307,10 @@ class Game {
     if (this.preview && this.preview.active) this.preview.close(false);
     if (kind !== this.sessionKind) { this.inspectSlowmoRequested = false; this.inspectSlowmo = false; }
     this.sessionKind = kind;
+    /* Atmosphere follows the session: the arena reads a ranked match, a
+     * drill and a career run as different places, by light and sky colour
+     * only — geometry and the calibrated table stay untouched. */
+    if (this.scene && this.scene.setMood) this.scene.setMood(kind);
     if (typeof refreshGameCalibrationPolicy === 'function') refreshGameCalibrationPolicy(this);
     return true;
   }
@@ -1381,6 +1385,16 @@ class Game {
       red: Object.assign({}, ma.rubberRed, { color: tint(c.fore, ma.rubberRed, 0.22) }),
       black: Object.assign({}, ma.rubberBlack, { color: tint(c.back, ma.rubberBlack, 0.22) }),
     };
+    /* Rarity reads in the hand: the higher the tier, the more the rim light
+     * picks the series accent. Starter gear keeps its calm matte look. */
+    const look = e.identity ? e.identity() : null;
+    if (look && look.rim > 0) {
+      for (const [key, base] of [['wood', ma.bladeWood], ['red', ma.rubberRed], ['black', ma.rubberBlack]]) {
+        const m = this._eqMats[key];
+        m.rim = (base.rim || 0) + look.rim;
+        m.rimCol = look.accent;
+      }
+    }
     this._eqCache[key] = this._eqMats;
     return this._eqMats;
   }
@@ -1389,6 +1403,12 @@ class Game {
   applyEquipment() {
     const e = this.profile ? this.profile.data.equip : { blade: 'b_base', fh: 'r_base', bh: 'r_base' };
     this.equip.set(e.blade, e.fh, e.bh);
+    /* The rarity accent rides the hit flash: a strong contact glows in the
+     * colour of the racket that made it. Default stays white. */
+    if (this.R && this.R.post) {
+      const id = this.equip.identity();
+      this.R.post.flashCol = id.rim > 0 ? id.accent.slice() : [1, 1, 1];
+    }
     return this.equip;
   }
 
