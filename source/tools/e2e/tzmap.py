@@ -3,6 +3,7 @@ Writes shots/zmap_<tag>.json and prints the agreement between the press gate and
 import asyncio, os, sys, json
 from playwright.async_api import async_playwright
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.abspath(os.path.join(HERE, '..', '..'))
+PLAY = os.environ.get('E2E_BUNDLE') or os.path.abspath(os.path.join(HERE, '..', '..', '..', 'play', 'index.html'))
 N = int(sys.argv[1]) if len(sys.argv) > 1 else 400
 W, H = map(int, (sys.argv[2] if len(sys.argv) > 2 else '390x844').split('x'))
 PRESET = sys.argv[3] if len(sys.argv) > 3 else 'BROADCAST'
@@ -37,7 +38,7 @@ async def main():
         ctx = await b.new_context(viewport={'width': W, 'height': H}, device_scale_factor=1, has_touch=True, is_mobile=True)
         await ctx.add_init_script("localStorage.setItem('ttu-v2', JSON.stringify({ tutorialDone: true }))")
         pg = await ctx.new_page()
-        await pg.goto('file://' + ROOT + '/index.html?s=hub', wait_until='domcontentloaded'); await pg.wait_for_timeout(900)
+        await pg.goto('file://' + PLAY + '?s=hub', wait_until='domcontentloaded'); await pg.wait_for_timeout(900)
         await pg.evaluate("() => { MODE = MODES[0]; Router.go('match'); }")
         for i in range(80):
             if await pg.evaluate("!!document.querySelector('.screen.current[data-id=match] .mx.live')"): break

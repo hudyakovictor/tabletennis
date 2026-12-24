@@ -5,6 +5,7 @@
 import asyncio, os
 from playwright.async_api import async_playwright
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.abspath(os.path.join(HERE, '..', '..'))
+PLAY = os.environ.get('E2E_BUNDLE') or os.path.abspath(os.path.join(HERE, '..', '..', '..', 'play', 'index.html'))
 OUT = os.path.join(HERE, 'shots')
 
 async def main():
@@ -15,7 +16,7 @@ async def main():
         pg.on('pageerror', lambda e: errs.append(str(e)[:150]))
 
         # ---- 1+2: training freeze (decluttered) ----
-        await pg.goto('file://' + ROOT + '/index.html?s=train', timeout=120000)
+        await pg.goto('file://' + PLAY + '?s=train', timeout=120000)
         await pg.wait_for_timeout(6000)
         fr = [f for f in pg.frames if f != pg.main_frame][0]
         r = await fr.evaluate("""() => {
@@ -34,7 +35,7 @@ async def main():
         print('train shot saved', flush=True)
 
         # ---- 3: match static mark pinned + AI serve anchor ----
-        await pg.goto('file://' + ROOT + '/index.html?s=match', timeout=120000)
+        await pg.goto('file://' + PLAY + '?s=match', timeout=120000)
         await pg.wait_for_timeout(6000)
         fr = [f for f in pg.frames if f != pg.main_frame][0]
         mv = await fr.evaluate("""() => {

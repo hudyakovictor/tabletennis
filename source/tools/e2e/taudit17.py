@@ -3,11 +3,12 @@
 """
 import os, sys, json
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.abspath(os.path.join(HERE, '..', '..'))
+PLAY = os.environ.get('E2E_BUNDLE') or os.path.abspath(os.path.join(HERE, '..', '..', '..', 'play', 'index.html'))
 OUT = os.path.join(HERE, 'shots', 'ui17'); os.makedirs(OUT, exist_ok=True)
 import asyncio
 from playwright.async_api import async_playwright
 
-URL = 'file://' + ROOT + '/index.html'
+URL = 'file://' + PLAY
 
 async def snap(pg, name, wait=0):
     if wait: await pg.wait_for_timeout(wait)

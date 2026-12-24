@@ -12,7 +12,7 @@
 .match-actions .m-pause{position:relative;left:auto;bottom:auto;opacity:1}
 .m-slowmo{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:2px}
 .m-slowmo svg{width:18px;height:18px}
-.m-slowmo span{font:800 9px/1 var(--body);white-space:nowrap;letter-spacing:0}
+.m-slowmo span{font:800 10px/1 var(--body);white-space:nowrap;letter-spacing:0}
 .m-slowmo.on{color:#9be8ff;box-shadow:inset 0 0 0 1px #7dd3fc,0 0 14px rgba(56,150,220,.4)}
 @media(max-width:620px){.match-actions{flex-direction:column}}
 .m-serve{position:absolute;left:50%;bottom:calc(var(--sab) + var(--tgb) + 22px);transform:translate(-50%,30px);display:flex;align-items:center;gap:8px;padding:10px 16px 10px 10px;border-radius:16px;background:rgba(10,12,34,.85);box-shadow:inset 0 0 0 1px rgba(255,122,77,.4);font-size:13px;font-weight:800;white-space:nowrap;opacity:0;transition:all .4s var(--spring);pointer-events:none;z-index:4}

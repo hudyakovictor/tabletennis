@@ -3,6 +3,7 @@ stats sheet compares settings; export copies JSON; link button round-trips."""
 import asyncio, time, os, json, base64
 from playwright.async_api import async_playwright
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.abspath(os.path.join(HERE, '..', '..'))
+PLAY = os.environ.get('E2E_BUNDLE') or os.path.abspath(os.path.join(HERE, '..', '..', '..', 'play', 'index.html'))
 def enc(o): return base64.urlsafe_b64encode(json.dumps(o).encode()).decode().rstrip('=')
 async def main():
     async with async_playwright() as p:
@@ -12,7 +13,7 @@ async def main():
         legacy = open(HERE + '/shots/z_attempts.json').read()
         await pg.add_init_script("if (!sessionStorage.getItem('x')) { sessionStorage.setItem('x', 1); localStorage.removeItem('ttu-rules-dev'); localStorage.setItem('ttu-zone-stats', %s); localStorage.setItem('ttu-v2', JSON.stringify({ tutorialDone: true })); }" % json.dumps(legacy))
         rules = {'contactSideTouchPx': 40, 'captureRadius': 0.26, 'evil': 5, 'contactBackPx': 999}
-        await pg.goto('file://' + ROOT + '/index.html?s=hub&dev=1&rules=' + enc(rules))
+        await pg.goto('file://' + PLAY + '?s=hub&dev=1&rules=' + enc(rules))
         tt = []
         for i in range(24):
             tt = await pg.evaluate("[...document.querySelectorAll('#toasts .toast')].map(e => e.innerText)")
@@ -36,7 +37,7 @@ async def main():
             else: await pg.wait_for_timeout(200)
         print('new sigs', await pg.evaluate("[...new Set(ZoneStats.all().slice(%d).map(a => a.sig))]" % n0), 'sigNow', await pg.evaluate("ZoneStats.sigNow('touch')"))
         print('compare', await pg.evaluate("ZoneStats.compare('touch')"))
-        await pg.evaluate("() => document.querySelector('.screen.current[data-id=match] [data-act=dev]').click()"); await pg.wait_for_timeout(600)
+        await pg.evaluate("() => devZoneSheet()"); await pg.wait_for_timeout(600)
         await pg.evaluate("() => document.querySelector('#sheets [data-a=stats]').click()"); await pg.wait_for_timeout(1200)
         await pg.screenshot(path=HERE + '/shots/l_cur.png')
         await pg.evaluate("() => document.querySelector('#sheets [data-a=all]').click()"); await pg.wait_for_timeout(1200)

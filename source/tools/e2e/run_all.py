@@ -7,6 +7,7 @@ A script fails on a non-zero exit, a timeout, or a page error in its `errs` line
 (the Telegram «requestFullscreen not supported» console line outside Telegram is ignored)."""
 import subprocess, sys, time, os, re
 HERE = os.path.dirname(os.path.abspath(__file__))
+PLAY = os.environ.get('E2E_BUNDLE') or os.path.abspath(os.path.join(HERE, '..', '..', '..', 'play', 'index.html'))
 FAST = ['tdet', 'tserve', 'tblur', 'thub', 'twake', 'tfull', 'tautohint', 'tcareer', 'tresult', 'tseason', 'tprofile', 'tzsheet', 'tlink', 'tgl', 'taudit']
 LONG = ['ttips', 'tcoach', 'tzstats']
 args = [a for a in sys.argv[1:] if not a.startswith('--')]

@@ -3,6 +3,7 @@ Plus the portrait-only overlay in phone landscape."""
 import asyncio, time, os
 from playwright.async_api import async_playwright
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.abspath(os.path.join(HERE, '..', '..'))
+PLAY = os.environ.get('E2E_BUNDLE') or os.path.abspath(os.path.join(HERE, '..', '..', '..', 'play', 'index.html'))
 ARGS = ['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']
 LOSE = "() => { window.__old = 1; const c = document.getElementById('gl'); const gl = c.getContext('webgl2') || c.getContext('webgl'); gl.getExtension('WEBGL_lose_context').loseContext(); return true; }"
 def frame(pg): return [f for f in pg.frames if f != pg.main_frame][-1]
@@ -19,7 +20,7 @@ async def main():
         pg = await (await b.new_context(viewport={'width':390,'height':844}, has_touch=True, is_mobile=True)).new_page()
         errs=[]; pg.on('pageerror', lambda e: errs.append(str(e)))
         await pg.add_init_script("localStorage.setItem('ttu-v2', JSON.stringify({ tutorialDone: true }))")
-        await pg.goto('file://' + ROOT + '/index.html?s=hub'); await pg.wait_for_timeout(800)
+        await pg.goto('file://' + PLAY + '?s=hub'); await pg.wait_for_timeout(800)
         # --- match
         await pg.evaluate("() => { MODE = MODES[0]; Router.go('match'); }")
         for i in range(80):
@@ -32,7 +33,7 @@ async def main():
         while await fr.evaluate("window.eval('GS').RALLY === window.__game.state || window.eval('GS').POINT === window.__game.state"):
             await fr.evaluate("window.__bot2(20)")
         before = await fr.evaluate("[window.__game.score.slice(), window.__game.server]")
-        host_before = await pg.evaluate("[document.querySelector('#scP').textContent, document.querySelector('#scO').textContent]")
+        host_before = await pg.evaluate("[document.querySelector('.match-hud-player[data-side=\"1\"] .match-hud-score')?.textContent, document.querySelector('.match-hud-player[data-side=\"-1\"] .match-hud-score')?.textContent]")
         print('before', before, 'host', host_before)
         await fr.evaluate(LOSE)
         await pg.wait_for_timeout(400); await pg.screenshot(path=HERE + '/shots/g_recover.png')
@@ -45,7 +46,7 @@ async def main():
         while time.time() - t0 < 60 and await fr.evaluate("window.__game.score[0] + window.__game.score[1]") < s0 + 2:
             await fr.evaluate("window.__bot2(40)")
         await pg.wait_for_timeout(300)
-        print('continued', await fr.evaluate("window.__game.score.slice()"), 'host', await pg.evaluate("[document.querySelector('#scP').textContent, document.querySelector('#scO').textContent]"))
+        print('continued', await fr.evaluate("window.__game.score.slice()"), 'host', await pg.evaluate("[document.querySelector('.match-hud-player[data-side=\"1\"] .match-hud-score')?.textContent, document.querySelector('.match-hud-player[data-side=\"-1\"] .match-hud-score')?.textContent]"))
         # --- hub lobby
         await pg.evaluate("() => { GameHost.send('quit'); Router.go('hub'); }"); await pg.wait_for_timeout(2500)
         await frame(pg).evaluate(LOSE); await wait_ready(pg, 'lobby')
@@ -60,13 +61,14 @@ async def main():
         print('errs', errs)
         # --- landscape
         pl = await (await b.new_context(viewport={'width':844,'height':390}, has_touch=True, is_mobile=True)).new_page()
-        await pl.goto('file://' + ROOT + '/index.html?s=hub', wait_until='domcontentloaded'); await pl.wait_for_timeout(1500)
-        print('rotate shown', await pl.evaluate("getComputedStyle(document.getElementById('rotate')).display"))
+        await pl.goto('file://' + PLAY + '?s=hub', wait_until='domcontentloaded'); await pl.wait_for_timeout(1500)
+        # Шторка «Поверни телефон» удалена: альбомный режим работает напрямую.
+        print('landscape ok', await pl.evaluate("document.getElementById('rotate') === null && !!document.querySelector('.screen.current')"))
         await pl.screenshot(path=HERE + '/shots/g_rotate.png')
         # --- rotate mid-match → pause sheet
         pr = await (await b.new_context(viewport={'width':390,'height':844}, has_touch=True, is_mobile=True)).new_page()
         await pr.add_init_script("localStorage.setItem('ttu-v2', JSON.stringify({ tutorialDone: true }))")
-        await pr.goto('file://' + ROOT + '/index.html?s=hub'); await pr.wait_for_timeout(800)
+        await pr.goto('file://' + PLAY + '?s=hub'); await pr.wait_for_timeout(800)
         await pr.evaluate("() => { MODE = MODES[0]; Router.go('match'); }")
         for i in range(80):
             if await pr.evaluate("!!document.querySelector('.screen.current[data-id=match] .mx.live')"): break

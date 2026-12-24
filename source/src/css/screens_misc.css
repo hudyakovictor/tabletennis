@@ -265,7 +265,8 @@ body.rm .glr-ball{animation:none}
 .cal-v{min-width:26px;text-align:right;font-size:12px;color:#7DF3FF}
 
 /* Calibration miss history (initial pointerdown, no pause required). */
-.miss-gallery select{max-width:49%;border:1px solid #34465f;border-radius:9px;background:#0c1531;color:#fff;padding:8px;font:inherit;font-size:12px}
+.miss-gallery select{max-width:49%;min-height:40px;border:1px solid #34465f;border-radius:9px;background:#0c1531;color:#fff;padding:8px;font:inherit;font-size:12px}
+[data-miss-size]{min-height:40px;border:1px solid #34465f;border-radius:9px;background:#0c1531;color:#fff;padding:8px 26px 8px 8px;font:inherit;font-size:12px}
 .miss-note{color:var(--ink3);font-size:11px;line-height:1.45;margin:0;padding:2px 14px 8px}
 .miss-error{color:#ff9d9d}
 .miss-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(90px,1fr));gap:9px;padding:4px 14px;max-height:270px;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;-webkit-overflow-scrolling:touch}

@@ -7,6 +7,7 @@
 import asyncio, os, time
 from playwright.async_api import async_playwright
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.abspath(os.path.join(HERE, '..', '..', '..'))
+PLAY = os.environ.get('E2E_BUNDLE') or os.path.abspath(os.path.join(HERE, '..', '..', '..', 'play', 'index.html'))
 BUNDLE = os.path.join(ROOT, 'play', 'index.html')
 async def main():
     async with async_playwright() as p:
