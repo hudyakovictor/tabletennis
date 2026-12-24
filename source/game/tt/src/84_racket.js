@@ -72,6 +72,28 @@ const BLADES = [
    Tier 2–3 also carry a crystal price (crystals come from the store), so
    a player who wants the flagship today can pay for the time instead of
    grinding — never for power, since the stat budget is identical. */
+/* ------------------------------------------------------------------ *
+ *  Rarity look (Front 4 / factor C2). Tiers already exist in the
+ *  catalogue — what was missing is the part of the item you can SEE and
+ *  FEEL: an accent colour (the same palette the shell's shop cards use)
+ *  and a rim lift, so a tournament blade reads as tournament gear in the
+ *  hand, not only on the price tag. Purely visual: nothing here touches
+ *  the physics above or the stat budget behind it.
+ *
+ *  accents, hex → linear float:
+ *   tier 0 common  #93A6CC · tier 1 rare #33B6FF
+ *   tier 2 epic    #B061FF · tier 3 leg  #FFB21E
+ * ------------------------------------------------------------------ */
+const TIER_LOOK = [
+  { accent: [0.576, 0.651, 0.800], rim: 0.00 }, // учебная серия — без свечения
+  { accent: [0.200, 0.714, 1.000], rim: 0.08 }, // клубная серия
+  { accent: [0.690, 0.380, 1.000], rim: 0.16 }, // турнирная серия
+  { accent: [1.000, 0.698, 0.118], rim: 0.26 }, // флагман
+];
+function tierLook(tier) {
+  return TIER_LOOK[Math.max(0, Math.min(TIER_LOOK.length - 1, tier | 0))];
+}
+
 const RUBBERS = [
   { id: 'r_base', name: 'ALL-ROUND', ru: 'УНИВЕРСАЛ', tier: 0, price: 0,
     s: { speed: 64, spin: 64, control: 64, feel: 66 }, col: [0.78, 0.12, 0.14], back: [0.15, 0.15, 0.17] },
@@ -124,8 +146,8 @@ function rubberPhysics(r) {
 }
 
 const ITEMS = {};
-for (const b of BLADES) ITEMS[b.id] = { kind: 'blade', ...b, phys: bladePhysics(b) };
-for (const r of RUBBERS) ITEMS[r.id] = { kind: 'rubber', ...r, phys: rubberPhysics(r) };
+for (const b of BLADES) ITEMS[b.id] = { kind: 'blade', ...b, phys: bladePhysics(b), look: tierLook(b.tier) };
+for (const r of RUBBERS) ITEMS[r.id] = { kind: 'rubber', ...r, phys: rubberPhysics(r), look: tierLook(r.tier) };
 const ITEM_LIST = BLADES.concat(RUBBERS).map((i) => ITEMS[i.id]);
 /* catalogue order for the workshop: cheapest first, stars last */
 const ITEMS_ORDER = ITEM_LIST.slice().sort((a, b) => (a.price - b.price) || (a.kind < b.kind ? -1 : 1));
@@ -202,6 +224,15 @@ class Equipment {
   /** @param side +1 forehand (red face), −1 backhand */
   forSide(side) { return side >= 0 ? this.fhParams : this.bhParams; }
   get name() { return this.blade.name + ' · ' + this.fh.name; }
+
+  /** Visual identity of the whole racket: the accent and rim lift of its
+   *  highest-tier part. Feeds hit effects, the trail core and the paddle
+   *  rim — never the physics. */
+  identity() {
+    const tiers = [this.bladeId, this.fhId, this.bhId].map((id) => (ITEMS[id] ? ITEMS[id].tier : 0));
+    const tier = Math.max(...tiers);
+    return { tier, ...tierLook(tier) };
+  }
 
   /** Shop sanity: every profile must spend the same budget. */
   static audit() {

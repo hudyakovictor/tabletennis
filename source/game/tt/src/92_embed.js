@@ -515,6 +515,7 @@ const showTip = (text) => { if (text) tip = { text, until: g.time + 4.6 }; };
       g.equip._tintKey = '';
       g._eqCache = {};
       g._customTrailCol = null;
+      if (g.R && g.R.post) g.R.post.flashCol = [1, 1, 1];
 
       if (g.scene && g.scene.mat && g.scene.mat.table && baseTableCol) {
         g.scene.mat.table.color = baseTableCol.slice();

@@ -455,12 +455,54 @@ const PALETTES = {
   night: { table: '#100a21', floor: '#0a0a11', name: 'NIGHT PURPLE' },
 };
 
+/* --------------------- arena mood (Front 4 / C1) ------------------- */
+/* The arena reads different sessions as different times and places — by
+ * LIGHT and SKY COLOUR only. Geometry, table colour and every calibrated
+ * input surface stay untouched: mood is light, not a different arena.
+ * Values multiply the authored panorama and the hall's practical lights. */
+const MOOD_SKY = {
+  menu:     { sky: [1.00, 1.00, 1.00], light: 1.00 }, // как снято
+  free:     { sky: [0.97, 0.98, 1.03], light: 1.00 }, // спокойный зал разминки
+  practice: { sky: [0.90, 0.99, 1.08], light: 0.95 }, // прохладный утренний зал
+  ranked:   { sky: [1.00, 0.98, 0.94], light: 1.06 }, // тёплый свет матч-вечера
+  check:    { sky: [1.00, 0.98, 0.94], light: 1.06 },
+  online:   { sky: [1.02, 0.96, 0.90], light: 1.04 }, // сессионный зал с другом
+  career:   { sky: [1.06, 0.93, 0.88], light: 0.98 }, // закатный зал карьеры
+};
+/* Time of day from the device clock. Day is neutral — the panorama was
+ * shot in daylight; night cools and dims, morning/evening warm the edges. */
+function daySkyTint(hour) {
+  const t = ((Number.isFinite(hour) ? hour : (typeof Date !== 'undefined' ? new Date().getHours() : 12)) % 24 + 24) % 24;
+  if (t >= 21 || t < 5) return [0.82, 0.86, 1.04];
+  if (t < 8) return [1.00, 0.95, 0.90];
+  if (t >= 18) return [1.05, 0.95, 0.87];
+  return [1.00, 1.00, 1.00];
+}
+
 /* ------------------------------ Scene ------------------------------ */
 class Scene {
   constructor(renderer, paletteName = 'arena') {
     this.R = renderer;
     this.palette = PALETTES[paletteName] || PALETTES.arena;
+    this.mood = 'menu';
     this.build();
+  }
+
+  /**
+   * Atmosphere per session kind and time of day — light and sky colour
+   * only. The table, the floor and every calibrated input surface stay
+   * untouched; safe to call on every session switch.
+   */
+  setMood(kind, hour) {
+    const m = MOOD_SKY[kind] || MOOD_SKY.menu;
+    const tint = daySkyTint(hour);
+    const sky = [m.sky[0] * tint[0], m.sky[1] * tint[1], m.sky[2] * tint[2]];
+    this.mood = kind;
+    // The panorama is unlit: its material colour multiplies the photograph.
+    if (this.mat.panorama) this.mat.panorama.color = sky.slice();
+    this.mat.stands.color = [0.82 * sky[0], 0.82 * sky[1], 0.88 * sky[2]];
+    this.mat.ceiling.emissive = [0.024, 0.036, 0.064].map((v, i) => v * m.light * tint[i]);
+    this.mat.pool.emissive = [0.050, 0.058, 0.080].map((v, i) => v * m.light * tint[i]);
   }
 
   build() {

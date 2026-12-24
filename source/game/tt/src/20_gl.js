@@ -423,6 +423,7 @@ precision highp float;
 in vec2 vUv; out vec4 o;
 uniform sampler2D uScene, uBloom;
 uniform float uBloomAmt, uExposure, uTime, uVignette, uGrain, uCA, uRadial, uSat, uFlash;
+uniform vec3 uFlashCol;
 uniform vec2 uFocus;
 
 vec3 aces(vec3 x){
@@ -459,7 +460,7 @@ void main(){
   }
   col += texture(uBloom, uv).rgb * uBloomAmt;
   col *= uExposure;
-  col += uFlash;
+  col += uFlash * uFlashCol;
   col = aces(col);
   float l = dot(col, vec3(0.2126,0.7152,0.0722));
   col = mix(vec3(l), col, uSat);
@@ -565,7 +566,7 @@ class Renderer {
     /* Пост-обработка урезана до минимума: блум 0.52 превращал каждый яркий
      * пиксель мяча в ореол, зерно и хроматика шумили на весь кадр. Оставлен
      * лёгкий сдвиг светлых источников, тонмап и виньетка. */
-    this.post = { bloom: 0.15, exposure: 1.0, vignette: 0.30, grain: 0.02, ca: 0.002, radial: 0, sat: 1.05, flash: 0, focus: [0.5, 0.52], threshold: 1.20, soft: 0.55 };
+    this.post = { bloom: 0.15, exposure: 1.0, vignette: 0.30, grain: 0.02, ca: 0.002, radial: 0, sat: 1.05, flash: 0, flashCol: [1, 1, 1], focus: [0.5, 0.52], threshold: 1.20, soft: 0.55 };
     this.drawCalls = 0; this.tris = 0;
   }
 
@@ -950,6 +951,8 @@ class Renderer {
       gl.uniform1f(u.uRadial, P.radial);
       gl.uniform1f(u.uSat, P.sat);
       gl.uniform1f(u.uFlash, P.flash);
+      const fc = P.flashCol || [1, 1, 1];
+      gl.uniform3f(u.uFlashCol, fc[0], fc[1], fc[2]);
       gl.uniform2f(u.uFocus, P.focus[0], P.focus[1]);
     }, null);
   }
