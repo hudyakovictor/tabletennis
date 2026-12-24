@@ -57,7 +57,7 @@ async def main():
         report = {}
         for tag, w, h in ASPECTS:
             errs = []; findings = {}
-            ctx = await b.new_context(viewport={'width': w, 'height': h}, device_scale_factor=1, has_touch=w < 500, is_mobile=w < 500)
+            ctx = await b.new_context(viewport={'width': w, 'height': h}, device_scale_factor=2 if w < 500 else 1, has_touch=w < 500, is_mobile=w < 500)
             pg = await ctx.new_page()
             pg.on('pageerror', lambda e, errs=errs: errs.append(str(e)[:160]))
             await pg.goto('file://' + PLAY + '?s=hub', timeout=120000)
