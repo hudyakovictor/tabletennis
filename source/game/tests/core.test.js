@@ -9,7 +9,7 @@ test('trajectory and live physics agree on tabletop contact before the net in th
     const p = V3.new(0, PH.TABLE_Y + PH.R + .0001, .03 * side);
     const v = V3.new(0, vy, -8 * side), w = V3.new(), bounces = [];
     const g = Object.create(Game.prototype);
-    Object.assign(g, { time: 1, state: GS.RALLY, stats: {},
+    Object.assign(g, { time: 1, state: GS.RALLY, stats: {}, rallyBounces: [],
       ball: { p: V3.clone(p), v: V3.clone(v), w: V3.clone(w), q: Q.new(), live: true, lastHitBy: 1 },
       player: { lastHitT: 1 }, audio: { hitNet() {}, hitFloor() {} }, moments: { addBounce() {} },
       onBounce(hitSide) { bounces.push(hitSide); }, msg() {}, shakeIt() {}, _trailCrumb() {},
