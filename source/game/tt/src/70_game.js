@@ -2676,12 +2676,13 @@ class Game {
       zoom: this.settings.camZoom,
       pitch: this.settings.camPitch,
     });
-    const swayAmt = (this._swayCal !== undefined && Number.isFinite(this._swayCal) && !this.reducedMotion && this.ball && this.ball.live)
-      ? clamp(this.ball.p.x * 0.08 * clamp(this._swayCal, 0, 1), -0.09, 0.09) : 0;
+    /* Camera sway is gone: a look-only offset is pure yaw, it reads as the
+     * camera turning while the player strafes. Ball follow stays, as a pure
+     * translation inside cameraRigFor (eye and look shift together). */
     V3.set(this.camPos, rig.eye.x, rig.eye.y, rig.eye.z);
-    V3.set(this.camLook, rig.look.x + swayAmt, rig.look.y, rig.look.z);
+    V3.set(this.camLook, rig.look.x, rig.look.y, rig.look.z);
     V3.set(this.camPosT, rig.eye.x, rig.eye.y, rig.eye.z);
-    V3.set(this.camLookT, rig.look.x + swayAmt, rig.look.y, rig.look.z);
+    V3.set(this.camLookT, rig.look.x, rig.look.y, rig.look.z);
     this.fovT = rig.fov;
     /* POINT CINE (B3): режиссёрский «вдох» объектива на очке — короткий
      * подъём FOV поверх пригнанного рига. _liveRig ниже остаётся БЕЗ пульса,
@@ -2702,7 +2703,7 @@ class Game {
      * pointerBladeSolve never shifts during impact FOV punches. */
     const lrig = this._liveRig;
     V3.set(lrig.eye, rig.eye.x, rig.eye.y, rig.eye.z);
-    V3.set(lrig.look, rig.look.x + swayAmt, rig.look.y, rig.look.z);
+    V3.set(lrig.look, rig.look.x, rig.look.y, rig.look.z);
     lrig.fov = rig.fov;
     lrig.shiftY = this.camShiftY;
     this.camVP = rigViewProj(lrig, aspect, this._rigBuf);

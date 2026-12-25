@@ -97,12 +97,16 @@ test('a neutral trim is the authored rig, the dead height control stays dead, an
       assert.equal(ghost.fov, baseRig.fov);
       assert.ok(Math.abs(ghost.shiftY - baseRig.shiftY) < 1e-3,
         `${mode} @ ${a}: ghost-ball re-ground drifted ${(ghost.shiftY - baseRig.shiftY).toFixed(6)}`);
-      // a live ball DOES steer the aim — subtle follow keeps fast shots
-      // readable. The eye never dollies; the lens may only widen to keep the
-      // widened frame inside its cap, and the near edge stays grounded.
+      // a live ball DOES steer the rig — subtle follow keeps fast shots
+      // readable. Follow is a pure translation (OD-2): the eye slides with
+      // the look by the same delta, so the aim direction never yaws; the
+      // lens may only widen to keep the frame inside its cap, and the near
+      // edge stays grounded.
       const live = lib.cameraRigFor(mode, { p: { x: 1.2, y: 2.4, z: -1 } }, a);
       const P = lib.CAMERA_PRESETS[mode];
-      assert.equal(live.eye.x, baseRig.eye.x); assert.equal(live.eye.y, baseRig.eye.y); assert.equal(live.eye.z, baseRig.eye.z);
+      assert.equal(live.eye.y, baseRig.eye.y); assert.equal(live.eye.z, baseRig.eye.z);
+      assert.equal(live.eye.x - baseRig.eye.x, live.look.x - baseRig.look.x,
+        `${mode}: follow must translate eye and look by the same delta`);
       assert.ok(live.fov >= baseRig.fov - 1e-9, `${mode}: follow only widens the lens, never narrows it`);
       assert.ok(live.fov <= 84, `${mode}: the lens stays inside its hard cap`);
       assert.ok(live.look.x > baseRig.look.x, `${mode}: the aim drifts toward the ball`);
@@ -543,3 +547,23 @@ test('the authored view stands ~30 cm closer and the frame still fits', () => {
     }
   }
 });
+
+test('ball follow is a pure translation: the aim never yaws with the ball', () => {
+  // The broadcast promise after OD-2: following the ball slides the frame on
+  // a rail, it never turns the camera. The yaw of look − eye must be exactly
+  // the same with the ball centred and driven hard to either side.
+  const yaw = (r) => Math.atan2(r.look.x - r.eye.x, r.look.z - r.eye.z);
+  for (const mode of lib.CAMERA_ORDER) for (const [w, h] of VIEWPORTS) {
+    const a = w / h;
+    const centre = snap(lib.cameraRigFor(mode, { p: { x: 0, y: lib.PH.TABLE_Y, z: 0 } }, a));
+    const right = snap(lib.cameraRigFor(mode, { p: { x: 0.75, y: lib.PH.TABLE_Y, z: 0 } }, a));
+    const left = snap(lib.cameraRigFor(mode, { p: { x: -0.75, y: lib.PH.TABLE_Y, z: 0 } }, a));
+    assert.ok(Math.abs(yaw(right) - yaw(centre)) < 1e-9, `${mode} ${w}x${h}: follow yawed right`);
+    assert.ok(Math.abs(yaw(left) - yaw(centre)) < 1e-9, `${mode} ${w}x${h}: follow yawed left`);
+    // And the frame really translates: eye and look move by the same delta.
+    const slide = right.look.x - centre.look.x;
+    assert.ok(slide > 0.05, `${mode} ${w}x${h}: follow did not track the ball (${slide})`);
+    assert.ok(Math.abs((right.eye.x - centre.eye.x) - slide) < 1e-9, `${mode} ${w}x${h}: eye did not translate with the look`);
+  }
+});
+

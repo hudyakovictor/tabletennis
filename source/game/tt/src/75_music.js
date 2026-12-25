@@ -18,6 +18,33 @@ const MUSIC_STATE = {
   RESOLUTION_LOSE: 'resolution_lose',
 };
 
+/* Designed texture loudness, as a normalized full-scale peak of the
+ * rendered buffer. The mix budget: with the default levels (music 0.25,
+ * effects 0.9) the base bed at its rally layer gain and the tension layer
+ * at full intensity must each peak at ≥ ⅓ of the loudest contact sample
+ * (0.62 × 0.9) at the bus — measured in tests/music-cue.test.js.
+ * Normalizing pins the peak exactly, so audibility on a phone speaker does
+ * not depend on how the oscillator phases happen to align. */
+const MUSIC_TEXTURE_PEAK = Object.freeze({ base: 1.0, tension: 0.85 });
+
+/** Scale a rendered buffer to an exact full-scale peak. Keeps the designed
+ *  texture loudness independent of the oscillator sum's phase alignment. */
+function _normalizePeak(buffer, peak) {
+  let max = 0;
+  for (let ch = 0; ch < buffer.numberOfChannels; ch++) {
+    const d = buffer.getChannelData(ch);
+    for (let i = 0; i < d.length; i++) { const a = Math.abs(d[i]); if (a > max) max = a; }
+  }
+  if (max > 0) {
+    const k = peak / max;
+    for (let ch = 0; ch < buffer.numberOfChannels; ch++) {
+      const d = buffer.getChannelData(ch);
+      for (let i = 0; i < d.length; i++) d[i] *= k;
+    }
+  }
+  return buffer;
+}
+
 class MusicSystem {
   constructor(audioEngine) {
     this.audio = audioEngine;
@@ -104,7 +131,7 @@ class MusicSystem {
     }
 
     const baseBuffer = await ctx.startRendering();
-    this._buffers.base = baseBuffer;
+    this._buffers.base = _normalizePeak(baseBuffer, MUSIC_TEXTURE_PEAK.base);
 
     const tensionCtx = new Offline(2, 44100 * 2, 44100);
     const tensionOscs = [];
@@ -147,7 +174,7 @@ class MusicSystem {
     }
 
     const tensionBuffer = await tensionCtx.startRendering();
-    this._buffers.tension = tensionBuffer;
+    this._buffers.tension = _normalizePeak(tensionBuffer, MUSIC_TEXTURE_PEAK.tension);
   }
 
   /**
@@ -340,13 +367,15 @@ class MusicSystem {
   _updateLayerGains(gameState) {
     const state = this.state;
 
-    // Base layer — always present, slightly louder in calm
-    this.targetLayerGain.base = state === MUSIC_STATE.CALM ? 0.35 : 0.2;
+    // Base layer — always present, slightly louder in calm. The gains place
+    // each audible layer at ≥ ⅓ of the contact-sample peak after the music
+    // bus (MUSIC_TEXTURE_PEAK × layer × 0.25 vs 0.62 × 0.9).
+    this.targetLayerGain.base = state === MUSIC_STATE.CALM ? 0.85 : 0.8;
 
     // Tension layer — builds with intensity
     if (state === MUSIC_STATE.BUILDING || state === MUSIC_STATE.INTENSE || state === MUSIC_STATE.CLIMAX) {
       const intensity = this.intensity;
-      this.targetLayerGain.tension = intensity * 0.5;
+      this.targetLayerGain.tension = intensity * 0.9;
     } else {
       this.targetLayerGain.tension = 0;
     }

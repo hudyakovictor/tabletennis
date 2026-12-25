@@ -5,7 +5,9 @@ const { load } = require('./helpers.cjs');
 // 75_music.js reads the GS enum at module level: the test context supplies it.
 const GS_VALUES = { MENU: 'MENU', MATCH_END: 'MATCH_END', SERVE_READY: 'SERVE_READY', SERVE_TOSS: 'SERVE_TOSS',
   POINT: 'POINT', RALLY: 'RALLY' };
-const { MusicSystem } = load(['10_math.js', '50_audio.js', '75_music.js'], ['MusicSystem'], { GS: GS_VALUES });
+const { MusicSystem, TT_AUDIO_LEVELS, TT_AUDIO_MANIFEST, MUSIC_TEXTURE_PEAK } =
+  load(['10_math.js', '50_audio.js', '75_music.js'],
+    ['MusicSystem', 'TT_AUDIO_LEVELS', 'TT_AUDIO_MANIFEST', 'MUSIC_TEXTURE_PEAK'], { GS: GS_VALUES });
 const GS = GS_VALUES;
 
 function system() {
@@ -78,3 +80,34 @@ test('match time drives the hold: slow motion does not stretch the step', () => 
   for (let i = 41; i <= 120; i++) m.update(frame(100 + i * 0.025));
   assert.equal(m.state, 'building', '3 s of match time have fully passed');
 });
+
+test('the score-driven mix is audible: music peaks at least a third of the contact samples', () => {
+  // Loud rally at match point: intensity saturates, base and tension layers
+  // settle at their designed gains (lerp 0.03/frame — 400 frames is enough).
+  const loud = (t) => frame(t, {
+    rally: 15, ball: { v: { x: 30, y: 0, z: 0 }, w: { x: 0, y: 0, z: 0 } },
+    settings: { assist: 0 }, momentum: { current: 1 }, score: [10, 10], scoreTarget: 11,
+  });
+  const m = system();
+  for (let i = 0; i < 400; i++) m.update(loud(i * 0.05));
+  assert.ok(m.currentLayerGain.tension > 0.6, `tension layer never rose: ${m.currentLayerGain.tension}`);
+
+  // Bus peaks on the DEFAULT levels: the loudest contact sample rides the
+  // effects bus (gain × effects), the music textures ride the music bus
+  // (normalized texture peak × layer gain × music).
+  const contactPeak = Math.max(...TT_AUDIO_MANIFEST.map((s) => s.gain)) * TT_AUDIO_LEVELS.effects;
+  const basePeak = MUSIC_TEXTURE_PEAK.base * m.currentLayerGain.base * TT_AUDIO_LEVELS.music;
+  const tensionPeak = MUSIC_TEXTURE_PEAK.tension * m.currentLayerGain.tension * TT_AUDIO_LEVELS.music;
+  assert.ok(basePeak >= contactPeak / 3,
+    `base bed ${basePeak.toFixed(3)} sinks below contact/3 ${(contactPeak / 3).toFixed(3)} — the score is inaudible`);
+  assert.ok(tensionPeak >= contactPeak / 3,
+    `tension layer ${tensionPeak.toFixed(3)} sinks below contact/3 ${(contactPeak / 3).toFixed(3)}`);
+
+  // And the quiet default state (short rally) still carries an audible bed.
+  const calm = system();
+  for (let i = 0; i < 400; i++) calm.update(frame(i * 0.05));
+  const calmPeak = MUSIC_TEXTURE_PEAK.base * calm.currentLayerGain.base * TT_AUDIO_LEVELS.music;
+  assert.ok(calmPeak >= contactPeak / 3,
+    `calm bed ${calmPeak.toFixed(3)} sinks below contact/3 — no music until the rally heats up`);
+});
+

@@ -450,3 +450,25 @@ test('ready wrist leans about 45 degrees in opposite directions at the table edg
     assert.ok(pen(.8) < -.65 && pen(.8) > -1, `${hand} penhold right ${pen(.8)}`);
   }
 });
+
+test('lateral movement rolls the blade into the motion, on both grips and faces', () => {
+  /* World-space lean: shakehand roll is signed toward the screen right;
+   * the penhold flip mirrors the value so the WORLD lean stays identical.
+   * Movement is world-space too (the term sits outside the `h` mirror),
+   * so the lean grows with vx for shakehand and falls for penhold — the
+   * blade top tips toward the direction of travel on both grips. */
+  for (const grip of ['shakehand', 'penhold']) for (const forehand of [true, false]) {
+    const roll = (vx) => lib.playerWristPose(
+      V3.new(0, 1.18, 1.78), V3.new(vx, 0, 0), 'right', { grip, forehand }).roll;
+    const up = roll(5) - roll(0), down = roll(0) - roll(-5);
+    if (grip === 'shakehand') {
+      assert.ok(up > 0.05 && down > 0.05,
+        `${grip} ${forehand ? 'forehand' : 'backhand'}: movement roll ${up.toFixed(3)}/${down.toFixed(3)}`);
+    } else {
+      assert.ok(up < -0.05 && down < -0.05,
+        `${grip} ${forehand ? 'forehand' : 'backhand'}: mirrored movement roll ${up.toFixed(3)}/${down.toFixed(3)}`);
+    }
+    assert.ok(Math.abs(Math.abs(up) - Math.abs(down)) < 1e-9, 'vx term must be symmetric');
+  }
+});
+

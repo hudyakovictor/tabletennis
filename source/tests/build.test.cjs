@@ -20,6 +20,15 @@ const exists = (rel) => fs.existsSync(path.join(repo, rel));
 const title = (html) => (html.match(/<title>([^<]*)<\/title>/) || [])[1] || '';
 const count = (hay, needle) => hay.split(needle).length - 1;
 
+/* A fresh build differs from the shipped one only in its volatile stamps:
+ * the engine date (embedded scene YYYY-MM-DD) and the shell fingerprint,
+ * which hashes that date and therefore drifts every day (SHELL_BUILD).
+ * Normalize both — the old 'self-contained build' stamp no longer exists in
+ * the bundle — and the gate compares content, not the calendar. */
+const clean = (s) => s
+  .replace(/embedded scene \d{4}-\d{2}-\d{2}/g, 'embedded scene DATE')
+  .replace(/shell [0-9a-f]{12}/g, 'shell FP');
+
 test('play/ holds exactly one HTML, and it is the shell build', () => {
   const html = fs.readdirSync(path.join(repo, 'play')).filter((f) => f.endsWith('.html'));
   assert.deepEqual(html, ['index.html'], 'play/ must contain only index.html — old builds belong in git history');
@@ -60,11 +69,19 @@ test('the shipped engine is the current one, not a stale copy', () => {
 test('play/index.html is up to date with source/ (rebuild and compare)', () => {
   const tmp = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ttu-build-')), 'index.html');
   execFileSync('python3', [path.join(repo, 'source', 'build.py'), tmp], { stdio: 'pipe' });
-  const clean = (s) => s.replace(/self-contained build \d{4}-\d{2}-\d{2}/g, 'self-contained build DATE');
   const built = clean(fs.readFileSync(tmp, 'utf8'));
   const shipped = clean(read('play/index.html').toString('utf8'));
   assert.equal(shipped.length, built.length, 'play/index.html differs in size from a fresh build');
   assert.equal(shipped === built, true,
     'play/index.html is stale: run `python3 source/build.py` after changing anything in source/');
   fs.rmSync(path.dirname(tmp), { recursive: true, force: true });
+});
+
+test('clean() normalizes both real build stamps, so the gate is date-proof', () => {
+  // The shipped stamp of the day and a rebuild a day later: only the engine
+  // date and the cascade-hashed shell fingerprint differ.
+  const shipped = "const BUILD_VERSION = 'embedded scene 2026-12-24 · 958934b3312d';\nconst SHELL_BUILD = 'shell 5d67a75b2e8b';";
+  const nextDay = "const BUILD_VERSION = 'embedded scene 2026-12-25 · 958934b3312d';\nconst SHELL_BUILD = 'shell 7a44b72842eb';";
+  assert.notEqual(shipped, nextDay, 'fixture must contain the two volatile stamps');
+  assert.equal(clean(shipped), clean(nextDay));
 });
