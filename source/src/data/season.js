@@ -34,13 +34,29 @@ function setServerSeason(data) {
   return true;
 }
 
+/* Офлайн-календарь. Хардкод одного сезона — плохой фолбэк для игры без
+ * сервера: на 25.12.2026 он показывал «сезон завершён» во всех экранах, и
+ * пропуск, рейтинг и награды становились мёртвым контентом. Сезоны идут
+ * непрерывной лентой той же длины от того же якоря; номер продолжает
+ * серверную нумерацию, а сетка наград строится из тех же ступеней.
+ * Сервер, когда он есть, по-прежнему авторитетен: его календарь заменяет
+ * этот ряд целиком. */
+const OFFLINE_SEASON_DAYS = HARD_SEASON.days;
+function offlineSeason(now = Date.now()) {
+  const step = OFFLINE_SEASON_DAYS * 864e5;
+  const k = Math.floor((now - HARD_SEASON.start) / step);
+  const start = HARD_SEASON.start + k * step;
+  const n = HARD_SEASON.n + k;
+  return { n, start, end: start + step, days: OFFLINE_SEASON_DAYS, pass: PASS_FOR(n), closed: false, offline: true };
+}
+
 function currentSeason(now = Date.now()) {
   if (_serverSeasons !== null) {
     return _serverSeasons.find((s) => s.start <= now && now < s.end && !s.closed)
       || _serverSeasons.find((s) => s.start <= now)
       || { ...HARD_SEASON, closed: true };
   }
-  return HARD_SEASON;
+  return offlineSeason(now);
 }
 function seasonNumber(now = Date.now()) { return currentSeason(now).n; }
 
@@ -87,12 +103,15 @@ function currentPass(now = Date.now()) {
 }
 
 function rolloverNeeded(savePassSeason, now = Date.now()) {
-  return savePassSeason != null && _serverSeasons !== null && !seasonOver(now) && Number.isFinite(Number(savePassSeason)) && seasonNumber(now) > Number(savePassSeason);
+  if (savePassSeason == null || !Number.isFinite(Number(savePassSeason))) return false;
+  if (seasonOver(now)) return false;
+  return seasonNumber(now) > Number(savePassSeason);
 }
 
 function nextSeasonBoundary(now = Date.now()) {
-  return Math.min(...(_serverSeasons || [HARD_SEASON]).flatMap((s) => [s.start, s.end]).filter((at) => at > now));
+  if (_serverSeasons === null) return offlineSeason(now).end;
+  return Math.min(..._serverSeasons.flatMap((s) => [s.start, s.end]).filter((at) => at > now));
 }
 
 if (typeof Store !== 'undefined') setServerSeason(Store.read(SEASON_CACHE_KEY));
-globalThis.TTSeason = { get calendar() { return _publicCalendar; }, setServerSeason, currentSeason, seasonNumber, seasonEnd, seasonLeft, seasonOver, seasonLeftText, seasonLeftShort, PASS, currentPass, rolloverNeeded, nextSeasonBoundary, HARD_SEASON };
+globalThis.TTSeason = { get calendar() { return _publicCalendar; }, setServerSeason, currentSeason, offlineSeason, seasonNumber, seasonEnd, seasonLeft, seasonOver, seasonLeftText, seasonLeftShort, PASS, currentPass, rolloverNeeded, nextSeasonBoundary, HARD_SEASON };

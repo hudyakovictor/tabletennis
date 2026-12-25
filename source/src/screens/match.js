@@ -17,7 +17,7 @@ Router.def('match', {
     TGX.guard(true);                     // не дать случайно закрыть приложение среди розыгрыша
     this.el = el; this.alive = true; this.timers = [];
     this.hudSnapshot = null; this.result = null;
-    this.identities = [String(S.name ?? t('hud.near')), String(PEOPLE[BATTLE.opp]?.s ?? t('hud.far'))];
+    this.identities = [String(S.name ?? t('hud.near')), String(personName(PEOPLE[BATTLE.opp], true) || t('hud.far'))];
     this.presentation = MatchHUD.createSummary();
     this.hud = MatchHUD.mount(el.querySelector('.match-hud-slot'), this.hudOptions());
     const st = this.st = { p: 0, o: 0, server: 0, over: false, hits: 0, perfect: 0, smash: 0, maxRally: 0, myServes: 0, live: false, spin: 0, oppHits: 0, rallyHits: 0, servePts: 0, serveWon: 0, seq: [] };

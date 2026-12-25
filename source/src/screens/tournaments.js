@@ -28,8 +28,21 @@ Router.def('tournaments', {
         row.append(status, name, dates); list.appendChild(row);
       }
     }
-    el.querySelector('[data-tour-status]').textContent = calendar ? (list.childElementCount ? t('tour.asOf', { date: date.format(Date.parse(calendar.serverTimeUtc)) }) : t('tour.empty'))
-      : t(pending ? 'tour.loading' : 'tour.unavailable');
+    if (!list.childElementCount) {
+      /* An empty calendar is not a dead end. The calendar is published by the
+       * series server; the club's own ladder is the career run, which plays
+       * fully offline. Say so and put the two real next steps on screen. */
+      const tile = document.createElement('li'); tile.className = 'tour-empty';
+      const glyph = document.createElement('span'); glyph.className = 'tour-empty-glyph'; glyph.setAttribute('aria-hidden', 'true');
+      glyph.innerHTML = Art.icon('cup');
+      const title = document.createElement('h2'); title.textContent = t(pending ? 'tour.loadingTitle' : 'tour.emptyTitle');
+      const body = document.createElement('p'); body.textContent = t(pending ? 'tour.loadingBody' : (calendar ? 'tour.emptyBody' : 'tour.offlineBody'));
+      const career = document.createElement('button'); career.className = 'b3 green block'; career.dataset.tourCareer = ''; career.textContent = t('tour.toCareer');
+      const quick = document.createElement('button'); quick.className = 'b3 dark sm block'; quick.dataset.tourQuick = ''; quick.textContent = t('tour.quickMatch');
+      tile.append(glyph, title, body, career, quick); list.appendChild(tile);
+    }
+    el.querySelector('[data-tour-status]').textContent = !calendar ? (pending ? '' : t('tour.offlineNote'))
+      : (list.childElementCount && !list.querySelector('.tour-empty') ? t('tour.asOf', { date: date.format(Date.parse(calendar.serverTimeUtc)) }) : t('tour.empty'));
     const refresh = el.querySelector('[data-refresh]'); if (refresh) refresh.disabled = pending;
   },
   mount(el) {
@@ -40,8 +53,18 @@ Router.def('tournaments', {
       await Progress.applySeasonRollover().catch(() => {});
       el.removeAttribute('data-loading'); if (el.isConnected) this.paint(el);
     };
-    const refresh = el.querySelector('[data-refresh]'); refresh?.addEventListener('click', update); update();
-    return () => refresh?.removeEventListener('click', update);
+    const refresh = el.querySelector('[data-refresh]'); refresh?.addEventListener('click', update);
+    const act = (e) => {
+      if (e.target.closest('[data-tour-career]')) { haptic('medium'); Sfx.soft(); Router.go('career'); return; }
+      if (e.target.closest('[data-tour-quick]')) {
+        MODE = MODES[0];
+        BATTLE = { opp: pick(MM_POOL[leagueOf(S.rating).id] || MM_POOL.bronze) };
+        Sfx.soft(); Router.go('match');
+      }
+    };
+    el.addEventListener('click', act);
+    update();
+    return () => { refresh?.removeEventListener('click', update); el.removeEventListener('click', act); };
   },
   refreshLocale(el) { UI.refreshHud(el); UI.localize(el); this.paint(el); }
 });

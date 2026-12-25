@@ -25,6 +25,9 @@ function load(files, names, extra = {}) {
   if (!process.env.TT_TEST_REF && files.some(f => ['60_scene.js', '70_game.js'].includes(f)) && !files.includes('62_arena.js')) {
     files = [...files]; files.splice(files.findIndex(f => ['60_scene.js', '70_game.js'].includes(f)), 0, '62_arena.js');
   }
+  if (!process.env.TT_TEST_REF && files.includes('60_scene.js') && !files.includes('63_arena_set.js')) {
+    files = [...files]; files.splice(files.indexOf('60_scene.js') + 1, 0, '63_arena_set.js');
+  }
   if (!process.env.TT_TEST_REF && files.includes('70_game.js') && !files.includes('61_particles.js')) {
     files = [...files]; files.splice(files.indexOf('70_game.js'), 0, '61_particles.js');
   }

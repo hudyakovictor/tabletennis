@@ -15,10 +15,18 @@ Router.def('career', {
     const run = S.careerRun;
     const esc = value => String(value ?? '').replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
     const head = `${UI.hud({ title: 'nav.career' })}<div class="scroll tour-calendar"><div class="tour-heading">${Art.icon('swords')}<h1 data-l10n="career.title">${t('career.title')}</h1></div>`;
-    if (!run) return `${head}<p role="status" data-l10n="career.intro">${t('career.intro')}</p>
+    if (!run) {
+      /* No run yet: the board still has to say who the player is, with the
+       * record the club actually keeps, so the screen is a document rather
+       * than a lone button on an empty page. */
+      const c = (typeof Career !== 'undefined' && Career.c) || {};
+      const stat = (k, v) => `<div><dt>${k}</dt><dd class="num">${fmt(v || 0)}</dd></div>`;
+      return `${head}<p role="status" data-l10n="career.intro">${t('career.intro')}</p>
       <p class="dim" data-l10n="career.introRewards">${t('career.introRewards')}</p>
       ${S.legacy && S.legacy.cups ? `<p class="dim" data-l10n="career.legacyCups">${t('career.legacyCups', { n: S.legacy.cups })}</p>` : ''}
+      <dl class="club-record rise" style="--d:2;grid-template-columns:repeat(2,1fr)">${stat(t('profile.matches'), c.m)}${stat(t('profile.wins'), c.w)}${stat(t('vs.streak'), c.best)}${stat(t('result.bestRally'), c.maxRally)}</dl>
       <button class="b3 green block" data-act="start" style="margin-top:14px">${Art.icon('play', { c: 'currentColor' })}${t('career.startRun')}</button></div>`;
+    }
     const tInfo = run.tournament || {};
     const round = `${run.round || 0} / ${tInfo.rounds || 0}`;
     let body = '';
@@ -73,7 +81,11 @@ Router.def('career', {
     };
     el.addEventListener('click', click);
     this.off = () => el.removeEventListener('click', click);
-    GameHost.ensure(); GameHost.show(true, 'lobby'); GameHost.send('quiet', { on: true });
+    /* The career board is a meta screen: it reads as a club document, not as a
+     * view of the arena. Leaving the WebGL lobby visible here left a floating
+     * table under the CTA on a short screen, so the engine keeps running for
+     * its career commands but its picture stays behind the menu shader. */
+    GameHost.ensure(); GameHost.show(false); GameHost.send('quiet', { on: true });
     /* Свежий снимок: движок отвечает state-событием, CareerLink перерисует экран. */
     GameHost.send('career', { cmd: 'ping' });
   },

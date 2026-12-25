@@ -503,6 +503,7 @@ class Scene {
     this.mat.stands.color = [0.82 * sky[0], 0.82 * sky[1], 0.88 * sky[2]];
     this.mat.ceiling.emissive = [0.024, 0.036, 0.064].map((v, i) => v * m.light * tint[i]);
     this.mat.pool.emissive = [0.050, 0.058, 0.080].map((v, i) => v * m.light * tint[i]);
+    if (this.arenaSet) this.arenaSet.setLight(m.light, tint);
   }
 
   build() {
@@ -572,7 +573,7 @@ class Scene {
       handle: R.mesh(makeBox(0.030, 0.100, 0.022)),
       floor: R.mesh(makePlane(34, 30, 17)),
       quad: R.mesh(makeQuad(1, 1)),
-      wall: R.mesh(makeQuadUV(1, 1, 1, 1)),
+      wall: R.mesh(makeQuadUV(1, 1, 7, 3)),
       sphere: R.mesh(makeSphere(1, 16, 12)),
       box: R.mesh(makeBox(1, 1, 1)),
       capsule: R.mesh(makeCapsule(1, 1, 14, 8)),
@@ -609,6 +610,11 @@ class Scene {
     };
     if (this.tex.markerSide) this.mat.markerSide = { color: [1, 1, 1], tex: this.tex.markerSide, rough: 0.78, alphaTest: 0.11 };
     if (this.tex.markerEnd) this.mat.markerEnd = { color: [1, 1, 1], tex: this.tex.markerEnd, rough: 0.78, alphaTest: 0.11 };
+
+    /* The hall around the playable volume: crowd banks, an LED ribbon, the
+     * score wall and four overhead fixtures. Dressing only — never part of
+     * the shadow pass and never inside a legal ball trajectory. */
+    this.arenaSet = typeof ArenaSet !== 'undefined' ? new ArenaSet(R) : null;
 
     this.rackets = {};
     let pending = 0;
@@ -740,9 +746,11 @@ class Scene {
         d(me.room, M.room, ma.panorama);
       } else {
         d(me.floor, M.floor, ma.floor);
-        for (const w of this.walls) d(me.wall, w, ma.stands);
+        const wallMat = this.arenaSet ? this.arenaSet.mat.wall : ma.stands;
+        for (const w of this.walls) d(me.wall, w, wallMat);
         d(me.quad, this.ceiling, ma.ceiling);
       }
+      if (this.arenaSet) this.arenaSet.draw(R);
       R.draw(me.quad, this.tableShade, this._shadowMat0);
     }
     d(me.tableBody, M.tableBody, ma.tableBody);

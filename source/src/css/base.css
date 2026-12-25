@@ -79,8 +79,11 @@ body.in-tg{--sat:0px;--sab:0px} /* внутри Telegram env() дублируе�
 .b3.sm{--h:44px;font-size:13px;padding:7px 12px}.b3.xl{--h:64px;font-size:21px;padding-inline:24px}
 .b3.block{display:flex;width:100%}
 .b3[disabled]{filter:grayscale(.9) brightness(.7);pointer-events:none}
-.b3 .ic{width:22px;height:22px}
-.b3.xl .ic{width:30px;height:30px}
+.b3>svg,.b3 .ic{flex:none;width:22px;height:22px}
+.b3.xl>svg,.b3.xl .ic{width:30px;height:30px}
+/* Icons in text buttons never own the button's height: Art.icon emits a
+   100%-sized svg, and without this rule a CTA grew to the screen width. */
+.b3>span[data-art]>svg{width:26px;height:26px}
 /* видимый keyboard focus на всех объёмных кнопках */
 .b3:focus-visible,.ib:focus-visible{outline:2px solid #9be8ff;outline-offset:3px}
 

@@ -48,7 +48,7 @@ Router.def('ranks', {
       /* Офлайн: место считаем по тому же списку, который показываем. Раньше
        * тут стояло выдуманное «1 284» — игрок видел место, которого у него
        * никто не считал. */
-      const list = PEOPLE.map((p, i) => ({ ...p, key: 'p' + i })).concat([meRow]).sort((a, b) => b.r - a.r);
+      const list = PEOPLE.map((p, i) => ({ ...p, s: personName(p, true), key: 'p' + i })).concat([meRow]).sort((a, b) => b.r - a.r);
       return list.map((x, i) => ({ ...x, pos: i + 1 }));
     }
     /* Друзья и клубы: сервер их пока не знает — ни одной выдуманной строки. */

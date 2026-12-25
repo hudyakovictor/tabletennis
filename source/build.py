@@ -18,10 +18,9 @@ CSS_ORDER = ['css/base.css','css/screens_hub.css','css/screens_battle.css','css/
 css = '\n'.join((root/f).read_text() for f in CSS_ORDER)
 for k,f in {'__UNB900__':'unb900.woff2','__UNB600__':'unb600.woff2','__MAN600__':'man600.woff2','__MAN800__':'man800.woff2'}.items():
     css = css.replace(k, b64(f))
-import glob
-av = {pathlib.Path(f).stem: 'data:image/webp;base64,'+base64.b64encode(open(f,'rb').read()).decode() for f in sorted(glob.glob(str(root/'av'/'*.webp')))}
 import json
-avjs = 'const AVATARS = ' + json.dumps(av) + ';\n'
+# No portraits: the game has no people in it, so crests are drawn, not stored.
+avjs = 'const AVATARS = {};\n'
 illustrations = [root/'ill'/'pass_hero.webp', *sorted((root/'ill').glob('shop_*.webp'))]
 ill = {f.stem: 'data:image/webp;base64,'+base64.b64encode(f.read_bytes()).decode() for f in illustrations}
 illjs = 'const ILL = ' + json.dumps(ill) + ';\n'
