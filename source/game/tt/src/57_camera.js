@@ -628,15 +628,20 @@ function cameraRigFor(mode, ball, aspect, out, adjust) {
      * and moving the eye would also change how big the blade is drawn. */
     o.fov = clamp(2 * Math.atan(Math.tan(base.fov * DEG / 2) / zoom) / DEG, 12, 84);
   }
-  /* Subtle ball follow: shift the look point laterally toward the ball so
-   * fast shots stay readable. The eye stays fixed — only the aim drifts,
-   * capped at ±0.4 m so the table edges never leave frame. */
+  /* Subtle ball follow: translate the whole rig laterally toward the ball
+   * so fast shots stay readable. Eye and look shift by the SAME delta, so
+   * the aim direction never yaws sideways — the frame only slides, like a
+   * broadcast camera on a rail. Travel is capped at ±0.4 m so the table
+   * edges never leave frame. */
   if (ball && ball.p && Number.isFinite(ball.p.x) && Number.isFinite(ball.p.z)) {
-    const followK = 0.35;            // fraction of ball offset applied to look
-    const lookX = clamp(base.look.x + ball.p.x * followK, -1.1, 1.1);
+    const followK = 0.35;            // fraction of ball offset applied to the rig
+    const shiftX = clamp(ball.p.x * followK, -0.4, 0.4);
+    const lookX = clamp(base.look.x + shiftX, -1.1, 1.1);
     const lookZ = clamp(base.look.z + ball.p.z * 0.10, -2.2, 2.2);
+    const dx = lookX - o.look.x;     // exact translation keeps look − eye constant
     o.look.x = lookX;
     o.look.z = lookZ;
+    o.eye.x += dx;
   }
   /* Re-ground the composition: after any trim the near edge of the playing
    * surface is put back on nearY with the same lens-shift rule the fit

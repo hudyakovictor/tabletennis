@@ -136,9 +136,13 @@ function playerWristPose(pos, vel, hand, phase = {}) {
     + aimPitch - snap * 0.08
     - clamp(phase.attackLean || 0, 0, 1) * 0.28;
 
+  /* Movement roll: the blade leans INTO the lateral motion — vx>0 reads as
+   * the top tipping right on screen (local +Z faces away from the camera).
+   * The term sits outside the `h` mirror on purpose: lateral momentum is
+   * world-space; the penhold flip below keeps that true on both grips. */
   let roll = h * (lerp(readyRoll, sideRoll, stance)
       + direction * (preparation * 0.14 - follow * 0.24))
-    - vx * 0.018;
+    + vx * 0.018;
 
   /* Closing a wide forehand lays the blade back (shoulder opens). Zero at
      the centre because stance is 0, so the ready grip does not drift. */
