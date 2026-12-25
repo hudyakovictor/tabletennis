@@ -326,6 +326,7 @@ I18n.add('en', {
   'tip.4': 'Chests unlock even with the app closed. The queue needs no audience.',
   'tip.5': 'The season pass refreshes every 26 days. Even the schedule has an expiry date.',
   'net.title': 'Online match', 'net.roomCap': 'Room', 'net.create': 'Create a room',
+  'net.step1': 'Create a room — you get a five-letter code.', 'net.step2': 'Send the code or the invite link to your friend.', 'net.step3': 'They join and the match starts. First to 11.',
   'net.join': 'Join by code', 'net.leave': 'Cancel', 'net.invite': 'Link for a friend',
   'net.codePh': 'code', 'net.badCode': 'Use a code of 5 letters or digits.', 'net.copied': 'Copied. Ready to send.',
   'net.linkPh': 'Link to copy', 'net.relay': 'Relay', 'net.relayNone': 'not set',
