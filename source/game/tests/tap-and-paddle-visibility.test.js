@@ -27,18 +27,37 @@ function context(over = {}) {
 const tapMetrics = () =>
   lib.tapStrokeMetrics({ samples: 3, releaseSpeed: 0, peakSpeed: 0 }, .5, .5, false);
 
-test('a pure rally tap is BLOCK in every ball context — one input, one stroke', () => {
-  const contexts = {
-    'fast heavy topspin (block drill feed)': context({ ballSpeed: 10, incomingTop: 420, ball: { x: 0, y: 1.2, z: 1.1 } }),
-    'slow low short ball (old DROP answer)': context({ ballSpeed: 3.8, incomingTop: -35, ball: { x: 0, y: PH.TABLE_Y + 0.15, z: 0.55 } }),
-    'high ball': context({ ballSpeed: 6, incomingTop: 35, ball: { x: 0.3, y: 1.45, z: 0.8 } }),
-    'deep ball off the end': context({ ballSpeed: 8, incomingTop: 120, ball: { x: -0.4, y: 1.05, z: 1.65 } }),
-    'dead slow ball': context({ ballSpeed: 2.5, incomingTop: 0, ball: { x: 0, y: PH.TABLE_Y + 0.5, z: 1.3 } }),
+test('a pure rally tap answers by the incoming ball — touch family only, never a directional stroke', () => {
+  // The tap itself has no swing direction, so the answer follows the ball:
+  // BLOCK against pace and topspin, DROP on a slow low short ball. What it
+  // must never do is invent a directional shot (SIDE/LOOP/SMASH/...).
+  const expected = {
+    'fast heavy topspin (block drill feed)': ['BLOCK', context({ ballSpeed: 10, incomingTop: 420, ball: { x: 0, y: 1.2, z: 1.1 } })],
+    'slow low short ball': ['DROP', context({ ballSpeed: 3.8, incomingTop: -35, ball: { x: 0, y: PH.TABLE_Y + 0.15, z: 0.55 } })],
+    'high ball': ['BLOCK', context({ ballSpeed: 6, incomingTop: 35, ball: { x: 0.3, y: 1.45, z: 0.8 } })],
+    'deep ball off the end': ['BLOCK', context({ ballSpeed: 8, incomingTop: 120, ball: { x: -0.4, y: 1.05, z: 1.65 } })],
+    'dead slow ball': ['BLOCK', context({ ballSpeed: 2.5, incomingTop: 0, ball: { x: 0, y: PH.TABLE_Y + 0.5, z: 1.3 } })],
+    'slow low ball but heavy topspin coming': ['BLOCK', context({ ballSpeed: 9, incomingTop: 420, ball: { x: 0, y: PH.TABLE_Y + 0.15, z: 0.7 } })],
   };
-  for (const [name, ctx] of Object.entries(contexts)) {
+  for (const [name, [want, ctx]] of Object.entries(expected)) {
     const racket = lib.deriveStroke(tapMetrics(), ctx);
-    assert.equal(racket.stroke.id, 'BLOCK', name);
+    assert.equal(racket.stroke.id, want, name);
   }
+});
+
+test('a tap-sized sideways finger drift never becomes a lateral stroke', () => {
+  // The measured complaint: a plain tap whose finger slid sideways at
+  // lift-off (compact-flick band) answered SIDE. Lateral strokes need a
+  // real full swipe; from a tap-sized gesture the answer falls back to the
+  // touch family for the ball being met.
+  const jitterSide = lib.compactStrokeMetrics(
+    { samples: 5, dx: 0.09, dy: -0.004, dist: 0.09, pathLen: 0.1, peakSpeed: 1.1, releaseSpeed: 1.1, curl: 0 }, .5, .5);
+  assert.equal(jitterSide.compactFlick, true);
+  assert.ok(Math.abs(jitterSide.right) > 0.5 && Math.abs(jitterSide.up) < 0.2, 'jitter reads as a sideways gesture');
+  const againstPace = lib.deriveStroke(jitterSide, context({ ballSpeed: 9, incomingTop: 300, ball: { x: 0, y: 1.1, z: 1.0 } }));
+  assert.equal(againstPace.stroke.id, 'BLOCK');
+  const onShortBall = lib.deriveStroke({ ...jitterSide }, context({ ballSpeed: 3.8, incomingTop: -35, ball: { x: 0, y: PH.TABLE_Y + 0.15, z: 0.55 } }));
+  assert.equal(onShortBall.stroke.id, 'DROP');
 });
 
 test('a serve tap keeps its own neutral stroke, and a compact flick stays directional', () => {

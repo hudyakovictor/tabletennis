@@ -522,14 +522,31 @@ function deriveStroke(m, ctx) {
 
   /* ---- 3. archetype ---------------------------------------------- */
   let st = ctx.strokeId && STROKES[ctx.strokeId] || classifyStroke(m, ctx, sp01);
-  /* A pure tap is a deliberate meeting of the ball with no swing — the
-   * academy's BLOCK ("tap the ball and release without swinging"). It is the
-   * SAME stroke every time: the generic classifier answered BLOCK, DROP,
-   * FLICK or LOOP depending on that frame's ball height, depth and incoming
-   * spin, which read as a different random shot for one identical input.
-   * A compact flick (m.compactFlick) is a real miniature swing and keeps its
-   * directional classification; serves keep SERVE_NO_SPIN (classifyStroke). */
-  if (!ctx.strokeId && !ctx.isServe && m.tap === true && !m.compactFlick) st = STROKES.BLOCK;
+  /* Tap-family gestures have no swing of their own, so they must never
+   * invent one. A pure tap answers by the BALL it meets — BLOCK against
+   * pace/topspin, DROP on a slow low short ball, CHOP_BLOCK territory on a
+   * heavy low topspin — but it cannot become a directional stroke (SIDE,
+   * HOOK, LOOP, SMASH...): there is no hand motion behind such a shot.
+   * A compact flick keeps its forward/up/down families (FLICK, LOOP,
+   * CHOP_BLOCK) but likewise never a LATERAL stroke: sideways outcomes at
+   * tap size are finger jitter at lift-off, not brush intent — measured
+   * player complaint was exactly a SIDE shot out of a plain tap. Lateral
+   * strokes require a real full swipe. Serves keep SERVE_NO_SPIN. */
+  if (!ctx.strokeId && !ctx.isServe && m.tap === true) {
+    const C = STROKE_CONFIG.classification;
+    const tapTouchFallback = () => {
+      const overTable = Math.abs(b.z) < PH.T_HALF_LEN - C.overTableMargin;
+      const incSpeed = ctx.ballSpeed || C.defaultIncomingSpeed;
+      return (overTable && hAboveTable < C.dropHeightMax &&
+          incSpeed <= C.blockIncomingSpeed && incomingTop <= C.blockIncomingTop)
+        ? STROKES.DROP : STROKES.BLOCK;
+    };
+    if (!m.compactFlick) {
+      if (st.id !== 'BLOCK' && st.id !== 'DROP' && st.id !== 'CHOP_BLOCK') st = tapTouchFallback();
+    } else if (st.id === 'SIDE' || st.id === 'HOOK' || st.id === 'FADE' || st.id === 'BANANA') {
+      st = tapTouchFallback();
+    }
+  }
   const A = STROKE_CONFIG.archetypes[st.id] || STROKE_CONFIG.archetypes.DRIVE;
 
   /* ---- 4. continuous blend archetype <- raw gesture --------------- *
