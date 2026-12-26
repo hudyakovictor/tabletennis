@@ -60,7 +60,7 @@ const AI_LEVELS = [
     aggro: 0.25, variety: 0.60,
     standOff: 0.12,
     powerK: 1.06,
-    vmagMin: 3.4, vmagMax: 7.4, paceOpen: 0.26, paceRamp: 0.05, paceMax: 0.70,
+    vmagMin: 3.4, vmagMax: 7.4, loopVmagMax: 10.5, paceOpen: 0.26, paceRamp: 0.05, paceMax: 0.70,
     windup: 0.30, errBase: 0.19, errPress: 0.09, deepness: 0.74, placeSkill: 0.36,
     counterRate: 0.08, smashRate: 0.20, dropRate: 0.05,
   },
@@ -99,7 +99,6 @@ const AI_TACTICS = {
   BUILD:  { id: 'BUILD',  pace: 0.92, risk: 0.50, depth: 0.80, wide: 0.55 },
   PRESS:  { id: 'PRESS',  pace: 1.12, risk: 0.78, depth: 0.88, wide: 0.80 },
   SAFE:   { id: 'SAFE',   pace: 0.55, risk: 0.16, depth: 0.60, wide: 0.25 },
-  DEFEND: { id: 'DEFEND', pace: 0.62, risk: 0.22, depth: 0.72, wide: 0.30 },
 };
 
 /* Serve pace and placement limits apply to the racket BEFORE the verified
@@ -362,6 +361,23 @@ class OpponentAI {
     };
   }
 
+  /* A loop is a pace problem before it is a technique problem: from a
+   * post-bounce contact the graze throws energy into spin, and a deep aim
+   * needs real bat speed under it. Measured (2026-12-26 iteration C): with
+   * MEDIUM's flat vmagMax 7.4 the solver validates 3/20 committed loops
+   * (assist makes no difference); at 10.5 it validates 11/20, at HARD's
+   * 13.6 it is 15/20. The planner was picking LOOP on ~30% of MEDIUM balls
+   * and swing silently rescued almost all of them to PUSH. Looping
+   * archetypes therefore carry their own relief ceiling on levels >= 1;
+   * EASY (level 0) stays a pusher/blocker by design. This is a swing-speed
+   * ceiling only — placement noise, reaction and movement still separate
+   * MEDIUM from HARD. */
+  _vmagCapFor(archId) {
+    const cap = this.L.vmagMax;
+    const relief = Number.isFinite(this.L.loopVmagMax) ? this.L.loopVmagMax : cap;
+    return (archId === 'LOOP' || archId === 'COUNTER') ? Math.max(cap, relief) : cap;
+  }
+
   _scaleRacket(racket, cap) {
     if (!racket || !racket.vR) return racket;
     racket = enforceRacketEffort(racket);
@@ -417,7 +433,7 @@ class OpponentAI {
     const launch = resolveRacketLaunch(b, racket);
     if (!launch || !strokeIdentityMatches(racket, launch)) return null;
     const o = predict(launch.p, launch.v, launch.w,
-      { dt: PH.SIM_DT, maxT: 2.6, stopOnFirstBounce: true, out: this._q });
+      { dt: 1 / 300, maxT: 2.6, stopOnFirstBounce: true, earlyOutEndLine: true, out: this._q });
     if (o.diverged || !o.landed || o.landed.z * racket.side > 0 ||
       Math.abs(o.landed.z) > PH.T_HALF_LEN + 0.005 || Math.abs(o.landed.x) > PH.T_HALF_WID + 0.005) return null;
     return o;
@@ -481,10 +497,26 @@ class OpponentAI {
       const error = Math.hypot(flight.landed.x - aim.x, flight.landed.z - aim.z);
       const short = plan.archId !== 'DROP' ? Math.max(0, Math.min(.62, Math.abs(aim.z)) - Math.abs(flight.landed.z)) : 0;
       const paceLoss = Math.max(0, 1 - candidate.vmag / requested);
-      return { racket: candidate, error, cost: error + short + paceLoss * .12 + (candidate.stroke.id !== racket.stroke.id ? .12 : 0) };
+      /* Arc sanity among LEGAL candidates: a push/chop/block solved at low
+       * swing speed used to lob to 80+ cm (measured on the swing path) —
+       * legal, but it is a lob, not the stroke the plan asked for, and it
+       * hands the player a free smash. predict already tracks the apex for
+       * free; penalise only the excess over a defensive arc, never a LOB. */
+      const arc = (plan.archId === 'LOB' || candidate.stroke.id === 'LOB') ? 0
+        : Math.max(0, (flight.apex - PH.TABLE_Y) - .50) * .6;
+      return { racket: candidate, error, apex: flight.apex - PH.TABLE_Y,
+        cost: error + short + paceLoss * .12 + (candidate.stroke.id !== racket.stroke.id ? .12 : 0) + arc };
     };
     let best = measure(racket);
-    if (best && (plan.archId === 'DROP' || best.error <= .12 + (1 - L.placeSkill) * .10)) return racket;
+    /* Acceptance needs both a good landing AND a sane arc: a same-family
+     * candidate can land on the aim by lobbing to 1.1 m (measured PUSH/DROP
+     * at level 2), which is legal but is not the planned stroke — the
+     * player gets a free smash off it. Bad-arc candidates fall through to
+     * the same-family refine and the rescue competition, where measure()'s
+     * arc penalty prices them against sane-arc alternatives. LOB is exempt
+     * by definition (its arc IS the stroke). */
+    const arcOk = m => plan.archId === 'LOB' || m.racket.stroke.id === 'LOB' || m.apex <= .65;
+    if (best && arcOk(best) && (plan.archId === 'DROP' || best.error <= .12 + (1 - L.placeSkill) * .10)) return racket;
     const ctx = this._strokeContext(game, racket.effortBudget);
     // Keep the intended family first. Defensive rescues compete by actual
     // landing error and retained work instead of winning by loop order.
@@ -492,14 +524,19 @@ class OpponentAI {
       { ...racket, aim, aiControlled: true }, Math.max(L.skill, .9), racket.quality);
     let measured = measure(same);
     if (measured && (!best || measured.cost < best.cost)) best = measured;
-    if (best && best.error <= .12 + (1 - L.placeSkill) * .10) return best.racket;
+    if (best && arcOk(best) && best.error <= .12 + (1 - L.placeSkill) * .10) return best.racket;
     for (const id of ['BLOCK', 'PUSH', 'LOOP'].filter(id => id !== racket.stroke.id)) {
       const cand = racketForStroke(id, ctx, {
         ...this._swingOptions(plan), aim, quality: racket.quality,
       });
       cand.effortRequest = racket.effortRequest;
-      cand.netClear = 0.12;
-      const seed = this._scaleRacket({ ...cand, aiControlled: true }, L.vmagMax);
+      /* Per-archetype clearance, like the seed path — the old flat 0.12 m
+       * forced every rescue (DROP 0.035, BLOCK/LOOP 0.055 by config) up to
+       * push-level arcs, one more reason rescues came back as moon balls.
+       * refineRacket's guard still lifts any candidate that would clip the
+       * tape, so legality does not depend on this value. */
+      cand.netClear = STROKE_CONFIG.racket.netClear[cand.stroke.id] ?? STROKE_CONFIG.racket.netClear.default;
+      const seed = this._scaleRacket({ ...cand, aiControlled: true }, this._vmagCapFor(id));
       const solved = refineRacket(ball.p, ball.v, ball.w, seed, Math.max(L.skill, .9), seed.quality);
       measured = measure(solved);
       if (measured && (!best || measured.cost < best.cost)) best = measured;
@@ -556,7 +593,7 @@ class OpponentAI {
      * глубже клинок надолго зависал за столом, и долгий-мяч на медленном
      * снижении засчитывался сторожем как пролёт сквозь ракетку. */
     let zHit = -PH.T_HALF_LEN - this.L.standOff
-      - clamp(0.10 + inSpeed * 0.030 + Math.max(0, topIn) * 0.00022, 0.08, 0.62);
+      - clamp(0.10 + inSpeed * 0.030 + Math.max(0, topIn) * 0.0007, 0.08, 0.62);
     if (landing.z > -0.62) zHit = Math.max(zHit, landing.z - 0.52);
     zHit = clamp(zHit, -2.20, -PH.R);
 
@@ -627,8 +664,8 @@ class OpponentAI {
     const hNet = plan.y - PH.NET_TOP;
     const hTable = plan.y - PH.TABLE_Y;
     const topspin = this.side * ball.w.x;
-    const backspin = topspin < -140;
-    const heavyTop = topspin > 230;
+    const backspin = topspin < -45;
+    const heavyTop = topspin > 75;
     const inSpeed = plan.speed;
     const deepMe = plan.z < -PH.T_HALF_LEN - 0.52;
     const overTable = Math.abs(plan.z) < PH.T_HALF_LEN - 0.02 && Math.abs(plan.x || 0) < PH.T_HALF_WID - 0.03;
@@ -746,7 +783,14 @@ class OpponentAI {
       // target, rather than slowing an already-solved ball in flight.
       /* powerK догружает ответ: уровень бьёт не «в ответ прилёту», а сильнее
        * его ровно во столько раз, насколько он сильнее как игрок. */
-      vmag: clamp(plan.speed * (0.7 + 0.3 * this.pace) * .92 * L.powerK, L.vmagMin, L.vmagMax),
+      /* A lob is slow by definition: at plan.speed-driven pace the solver
+       * matches that speed and the "lob" leaves flat at 45+ km/h (measured
+       * apex 0.30 m after the iteration-C recalibration). Cap the REQUEST;
+       * refine may still scale within the normal ceiling if geometry needs
+       * it, but the seed speed is what sets the arc. */
+      vmag: plan.archId === 'LOB'
+        ? Math.min(clamp(plan.speed * (0.7 + 0.3 * this.pace) * .92 * L.powerK, L.vmagMin, this._vmagCapFor(plan.archId)), 2.8)
+        : clamp(plan.speed * (0.7 + 0.3 * this.pace) * .92 * L.powerK, L.vmagMin, this._vmagCapFor(plan.archId)),
       aim: plan.aim, quality: 0.75 + 0.20 * L.skill,
     };
   }
@@ -772,7 +816,7 @@ class OpponentAI {
     racket.effortRequest = request;
 
     // Solve on copies. The game applies the returned impact exactly once.
-    racket = this._scaleRacket({ ...racket, aiControlled: true }, L.vmagMax);
+    racket = this._scaleRacket({ ...racket, aiControlled: true }, this._vmagCapFor(archId));
     racket = refineRacket(ball.p, ball.v, ball.w, racket, L.skill, racket.quality);
     racket = this._ensureLegal(game, racket, plan);
     // Error pressure includes this attack, but only the executed family counts.
@@ -902,7 +946,17 @@ class OpponentAI {
       this._seenNetTouched = !!game.netTouched;
       this.plan = null; this.commit = null; this.phase = 'IDLE'; this._percept = null;
     }
-    if (incoming && ownBounces === 1 && this.plan && this.plan.bounceT > 0) {
+    /* Post-bounce replanning used to fire every frame: two full 600 Hz
+     * prediction flights per frame for the whole post-bounce window, to
+     * recompute an intercept point that (smooth RK4 flight, no events left
+     * between bounce and contact) does not move. Replan once when the
+     * bounce lands, then at most every 80 ms to absorb numerical drift —
+     * the swing timing tolerance is an order of magnitude wider. */
+    if (incoming && ownBounces === 1 && this.plan && this.plan.bounceT > 0 &&
+        (this._planBounces !== ownBounces || !Number.isFinite(this._lastPlanAt) ||
+         now - this._lastPlanAt > 0.08)) {
+      this._planBounces = ownBounces;
+      this._lastPlanAt = now;
       const previous = this.plan;
       const p = this.computePlan(game, previous);
       this.plan = p;
@@ -920,7 +974,16 @@ class OpponentAI {
        * ракетки игрока — на WTF это 90 мс, на EASY — 420 мс.
        * Опоздав по-настоящему (мяч быстрее реакции), бот не получает
        * подарка: swingAt уже в прошлом и настоящая физика решает за него. */
-      if (!this._percept) {
+      /* A null plan used to retry every frame — two 600 Hz prediction
+       * flights per retry — yet nothing about the ball's trajectory changes
+       * between retries until it bounces or clips the net. Measured: half
+       * the incoming balls returned null for ~12 straight frames. Retry on
+       * a bounce-count change or every 80 ms, whichever comes first. */
+      if (!this._percept &&
+          (this._perceptBounces !== ownBounces || !Number.isFinite(this._lastPerceptAt) ||
+           now - this._lastPerceptAt > 0.08)) {
+        this._perceptBounces = ownBounces;
+        this._lastPerceptAt = now;
         this._percept = this.computePlan(game);
         if (this._percept) this._reactUntil = now + Math.max(0.08, this.L.react);
       }

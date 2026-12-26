@@ -61,8 +61,8 @@ function paddleContactRange(grip, stroke, forehand = true, isServe = false, cont
      * an 18 m/s drive died on the hitter's own half every time, although
      * the same contact with an open face is a routine return. Open the
      * envelope by the amount the incoming spin does NOT supply. */
-    const back = Number.isFinite(context.incomingTop) ? clamp(-context.incomingTop / 220, 0, 1) : 0;
-    const flat = Number.isFinite(context.incomingTop) && context.incomingTop <= 60 ? 1 : 0;
+    const back = Number.isFinite(context.incomingTop) ? clamp(-context.incomingTop / 70, 0, 1) : 0;
+    const flat = Number.isFinite(context.incomingTop) && context.incomingTop <= 20 ? 1 : 0;
     const opening = Math.min(26, Math.max(back * 22, flat * 20));
     return [range[0], range[1] + opening];
   }
@@ -73,7 +73,7 @@ function paddleContactRange(grip, stroke, forehand = true, isServe = false, cont
     // impossible low-ball return in the actual friction/impulse model.
     const weak = Number.isFinite(context.swingSpeed) ? clamp((12 - context.swingSpeed) / 4, 0, 1) : 0;
     const low = Number.isFinite(context.contactY) ? clamp((1.10 - context.contactY) / .30, 0, 1) : 0;
-    const back = Number.isFinite(context.incomingTop) ? clamp(-context.incomingTop / 300, 0, 1) : 0;
+    const back = Number.isFinite(context.incomingTop) ? clamp(-context.incomingTop / 95, 0, 1) : 0;
     // Stronger actual Magnus needs more opening on low/chopped feeds, still
     // within the same closed-face wrist limit rather than extra arm speed.
     const opening = Math.min(15, Math.max(weak * 15,

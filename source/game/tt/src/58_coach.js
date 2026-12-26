@@ -212,6 +212,10 @@ class PointAnalyst {
       if (b) a.wideBall = Math.abs(b.x) > PH.T_HALF_WID * 0.62;
     }
     if (game && game.lastSwipeLate) a.lateSwipe = true;
+    /* A pre-bounce swing attempt against the very shot that just won the
+     * point (the hit solver stamps it on BOUNCE_ILLEGAL; a legal contact
+     * advances shotId, so a stale stamp from an earlier ball cannot fire). */
+    a.volleyAttempt = !!(game && game._volleyShotId != null && game._volleyShotId === game.shotId);
 
     let key;
     if (who > 0) {
@@ -221,7 +225,7 @@ class PointAnalyst {
       if (/СЕТКУ|НЕ ПЕРЕЛЕТ/.test(reason || '')) key = 'NET';
       else if (/АУТ|ДЛИН/.test(reason || '')) key = 'LONG';
       else if (/ВБОК|ШИРОК/.test(reason || '')) key = 'WIDE';
-      else if (/ЛЁТА|ЛЕТА/.test(reason || '')) key = 'VOLLEY';
+      else if (a.volleyAttempt || /ЛЁТА|ЛЕТА/.test(reason || '')) key = 'VOLLEY';
       else if (/ПОДАЧ/.test(reason || '')) key = 'SERVE_FAIL';
       else key = 'MISSED';
       if (key === 'NET' && rec.serveBy === 1 && rec.length <= 1) { key = 'SERVE_FAIL'; a.serveOwnHalf = true; }

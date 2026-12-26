@@ -4,10 +4,10 @@ const assert = require('node:assert/strict');
 const { performance } = require('node:perf_hooks');
 const { load } = require('./helpers.cjs');
 
-const lib = load(['10_math.js', '30_physics.js', '40_swipe.js', '55_ai.js'], [
+const lib = load(['10_math.js', '30_physics.js', '40_swipe.js', '84_racket.js', '55_ai.js'], [
   'OpponentAI', 'AI_LEVELS', 'AI_BACKSWING', 'AI_SERVE_CAPS', 'AI_SERVE_NET_ROOM', 'AI_SERVE_APEX',
   'AI_SERVE_SOLVES', 'AI_SERVE_FRAME_TRIES', 'PH', 'V3', 'TAU', 'STROKE_CONFIG', 'SERVE_WARM',
-  'racketForStroke', 'resolveRacketLaunch', 'strokeIdentityMatches', 'strokeFrame', 'resolvedRacketFrame',
+  'racketForStroke', 'refineRacket', 'resolveRacketLaunch', 'Equipment', 'strokeIdentityMatches', 'strokeFrame', 'resolvedRacketFrame',
   'impactRacket', 'integrateBall', 'tableContact', 'bounceTable', 'netContactStep', 'paddleTableClearance',
 ]);
 const { PH, V3 } = lib;
@@ -232,8 +232,11 @@ test('HOOK and FADE are distinct shared physical frames, not identical shots wit
 test('the serve ceiling does not veto an actual high rally LOB', () => {
   const ai = new lib.OpponentAI(2), ball = { p: V3.new(0, PH.TABLE_Y + .36, -1.55),
     v: V3.new(0, -.5, -5.5), w: V3.new() };
+  /* vmag 2.2: after the 2026-12-26 spin recalibration a mid-speed LOB
+   * solves flat (apex 0.37 m); at this swing speed the same deep aim is a
+   * genuine high lob (apex ~1.8 m) — which is what this contract needs. */
   const prototype = lib.racketForStroke('LOB', { side: -1, ball: ball.p, ballVelocity: ball.v, ballSpin: ball.w },
-    { vmag: 3.5, quality: .95, aim: { x: 0, z: 1.10 } });
+    { vmag: 2.2, quality: .95, aim: { x: 0, z: 1.10 } });
   const racket = lib.context.refineRacket(ball.p, ball.v, ball.w, prototype, 1, prototype.quality);
   const launch = lib.resolveRacketLaunch(ball, racket);
   const report = lib.context.predict(launch.p, launch.v, launch.w,
@@ -286,5 +289,33 @@ test('AI target/center uses one shared geometry-safe pose and permits genuinely 
     ai.think(game, 1 / 60); game.strokeTime += 1 / 60;
     assert.equal(ai.pos, position, 'do not allocate a separate rendered center');
     assert.ok(lib.paddleTableClearance(ai.pos, ai.faceNormal, ai.roll) >= -1e-6, 'moving mesh never penetrates tabletop');
+  }
+});
+
+test('player serves stay legal and land on the aim (coarse-first placement must not lose legality)', () => {
+  const cases = [
+    ['SERVE_TOP', { x: .2, z: -.9 }, 7], ['SERVE_BACK', { x: .2, z: -.9 }, 7],
+    ['SERVE_SIDE', { x: -.6, z: -.35 }, 7], ['SERVE_NO_SPIN', { x: -.6, z: -.35 }, 7],
+    /* tap-strength gesture: the solved point starts illegal, so the descent
+     * must keep its exact all-fine rescue path (measured regression guard) */
+    ['SERVE_NO_SPIN', { x: .2, z: -.9 }, 2.2],
+  ];
+  for (const [id, aim, vmag] of cases) {
+    const ball = { p: V3.new(.1, PH.TABLE_Y + .25, PH.T_HALF_LEN + .18),
+      v: V3.new(0, -1.2, 0), w: V3.new(), live: true, lastHitBy: 0 };
+    const ctx = { side: 1, grip: 'shakehand', hand: 'right', forehand: true, isServe: true, playerControlled: true,
+      ball: { x: ball.p.x, y: ball.p.y, z: ball.p.z }, ballVelocity: ball.v, ballSpeed: 1.2, ballSpin: V3.new(),
+      aim, powerScale: 1, moveYaw: 0, movePitch: 0,
+      equip: new lib.Equipment().forSide(1) };
+    const racket = lib.racketForStroke(id, ctx, { aim, vmag, quality: .8, direction: 1 });
+    const solved = lib.refineRacket(ball.p, ball.v, ball.w, { ...racket, playerControlled: true }, .85, .8);
+    assert.equal(solved.valid, true, `${id} aim ${aim.x},${aim.z} vmag ${vmag} must solve legal`);
+    const launch = lib.resolveRacketLaunch(ball, solved);
+    assert.ok(launch, `${id} must resolve a launch`);
+    const f = flight(launch);
+    assert.equal(f.hitNet, false, `${id} must clear the tape`);
+    assert.equal(f.bounces.length, 2, `${id} needs both bounces`);
+    const err = Math.hypot(f.bounces[1].x - aim.x, f.bounces[1].z - aim.z);
+    assert.ok(err < .30, `${id} second bounce ${err.toFixed(3)} m from the aim`);
   }
 });

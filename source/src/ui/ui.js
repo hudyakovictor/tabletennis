@@ -64,7 +64,7 @@ const UI = {
     if (!item || item.kind !== 'racket' || !S.owned.includes(id)) return false;
     if (S.equipped.racket !== id) {
       S.equipped.racket = id; saveNow();
-      if (GameHost.ready) GameHost.send('equip', { equipped: S.equipped });
+      if (GameHost.ready) GameHost.send('equip', { equipped: Catalog.equipPayload() });
       haptic('select'); toast(t('shop.equipped', { name: itemName(item) }), 'check');
     }
     return true;

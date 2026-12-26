@@ -7,11 +7,18 @@ const lib = load(['10_math.js', '12_match_rules.js', '30_physics.js', '38_paddle
   '40_swipe.js', '42_shot_diagnostics.js', '56_rig.js', '57_camera.js', '84_racket.js', '70_game.js'],
   ['Game', 'SwipeTracker', 'PaddleStrokeMotion', 'isRealStroke', 'tapStrokeMetrics', 'ShotJournal', 'V3', 'PH', 'GS',
     'STROKES', 'SERVE_STROKE_ALIAS', 'STROKE_CONFIG', 'bladePlaneCapture', 'deriveStroke', 'describeStrokeEffort',
-    'rigViewProj', 'cameraRigFor', 'parkServeBall', 'integrateBall', 'predict', 'solveStrikeCorridor', 'PADDLE_LIMITS', 'PADDLE_STANCE_Z', 'Equipment', 'M4', 'Q'],
+    'rigViewProj', 'cameraRigFor', 'parkServeBall', 'integrateBall', 'predict', 'solveStrikeCorridor', 'PADDLE_LIMITS', 'PADDLE_STANCE_Z', 'Equipment', 'M4', 'Q', 'clearSolveLaunchWarmCache'],
   { window: { addEventListener(type, handler) { windowHandlers.set(type, handler); } }, document: { addEventListener() {},
     body: { style: {}, classList: { toggle() {} } }, documentElement: { style: {} } } });
 
 function inputGame(pointerType = 'touch', scale = 1, viewport) {
+  /* A fresh Game here mirrors a fresh page load: the solveLaunch warm memo
+   * is module-session state, and a cold vs warm solve may legitimately pick
+   * different (both legal) elevations. Comparisons between two inputGames
+   * in one process must therefore start cold — iteration C spin caps
+   * cluster memo keys on cap boundaries, making cross-game warm hits
+   * frequent enough to break bit-identical batching comparisons. */
+  lib.clearSolveLaunchWarmCache();
   const { V3, PH, GS } = lib, handlers = new Map();
   const g = Object.create(lib.Game.prototype), width = viewport?.width ?? (pointerType === 'mouse' ? 1280 : 390), height = viewport?.height ?? (pointerType === 'mouse' ? 760 : 844);
   g.canvas = { style: {}, clientWidth: width, clientHeight: height, setPointerCapture() {},
@@ -299,6 +306,33 @@ test('instant input keeps bounce, reach, pause and cancellation gates', () => {
   const cancelledTap = inputGame();
   cancelledTap.send('pointerdown'); cancelledTap.send('pointercancel'); cancelledTap.send('pointerup');
   assert.equal(cancelledTap.g.ball.lastHitBy, -1, 'a cancelled pending click cannot hit');
+});
+
+test('a full swipe cannot volley, and the same gesture fires after the bounce stamp', () => {
+  const { g, send } = inputGame('touch');
+  /* Ball inside the old arcade leniency band (travelling toward the player
+   * over the table, z in (0.5, T_HALF_LEN)) but not yet bounced on the
+   * player's half: ITTF 2.07 makes any contact here a volley, for taps and
+   * full swipes alike. */
+  lib.V3.set(g.ball.p, 0, 1.05, 1.0);
+  lib.V3.set(g.ball.v, 0, -.1, 6);
+  g.rallyBounces = [];
+  const proj = g.project(g.ball.p, {});
+  send('pointerdown', proj, 1000);
+  send('pointermove', { x: proj.x, y: proj.y - .18 }, 1060);
+  send('pointerup', { x: proj.x, y: proj.y - .22 }, 1090);
+  assert.equal(g.ball.lastHitBy, -1, 'pre-bounce contact is a volley: refused');
+  assert.equal(g.ball.v.z, 6, 'the ball flies on untouched');
+  assert.equal(g._volleyShotId, g.shotId, 'the attempt is stamped for the coach');
+  assert.equal(g.pressConsumed(), false, 'the refusal does not consume the gesture');
+  /* The bounce stamps rallyBounces; the game loop retries tryPlayerHit on
+   * every substep, so the still-fresh released swipe fires post-bounce —
+   * early timing is forgiven, contact is not. */
+  g.rallyBounces = [1];
+  const pad = { pos: lib.V3.clone(g.ball.p), prevPos: lib.V3.clone(g.ball.p), normal: lib.V3.new(0, 0, -1) };
+  g.tryPlayerHit(lib.V3.clone(g.ball.p), g.swipe.lastReleased, pad);
+  assert.equal(g.ball.lastHitBy, 1, 'the same gesture fires once the bounce lands');
+  assert.ok(g.ball.v.z < 0, 'and it plays the ball back over the net');
 });
 
 test('held and released mouse and touch gestures cannot return a different shot', () => {

@@ -102,8 +102,10 @@ def build_rackets():
                     if image_id not in texture_ids:
                         if key == 'r-standard':
                             # The user-supplied atlas differs from the stale image embedded in this GLB.
-                            image = (assets / 'rackets/textures/standard_atlas.png').read_bytes()
-                            mime = 'image/png'
+                            # WebP q90 (107 KB vs the 928 KB PNG) — this atlas carries a
+                            # real alpha row, which JPEG would destroy; WebP keeps it.
+                            image = (assets / 'rackets/textures/standard_atlas.webp').read_bytes()
+                            mime = 'image/webp'
                         else:
                             source = doc['images'][image_id]
                             view = doc['bufferViews'][source['bufferView']]

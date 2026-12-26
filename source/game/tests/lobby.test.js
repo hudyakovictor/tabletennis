@@ -282,7 +282,16 @@ test('host equipment bridge selects whole rackets and cannot revive retired mate
   send({ racket: 'missing', trail: 't-coral' });
   assert.equal(f.g._equippedRacket, 'r-standard');
   assert.equal(f.g._customTrailCol, null);
-  assert.deepEqual(labels, ['r-pan', 'r-standard'], 'an open preview updates its playing-surface label immediately');
+  /* Whole-racket builds: the shell now sends fitted part ids, and they must
+   * reach Equipment.set verbatim. Only the pan item swaps the VISUAL model;
+   * every other racket keeps the standard mesh with its own parts. */
+  send({ racket: 'r-loop', build: { blade: 'b_loop', fh: 'r_tops', bh: 'r_tops' } });
+  assert.equal(f.g._equippedRacket, 'r-standard', 'a loop build must not swap in the pan mesh');
+  assert.deepEqual(equips.at(-1), ['b_loop', 'r_tops', 'r_tops'], 'the fitted parts reach Equipment.set');
+  send({ racket: 'r-pan', build: { blade: 'b_hero', fh: 'r_hero', bh: 'r_hero' } });
+  assert.equal(f.g._equippedRacket, 'r-pan');
+  assert.deepEqual(equips.at(-1), ['b_hero', 'r_hero', 'r_hero']);
+  assert.deepEqual(labels, ['r-pan', 'r-standard', 'r-standard', 'r-pan'], 'an open preview updates its playing-surface label immediately');
 });
 
 test('arena image loading settles honestly on upload, onerror, decode/upload failure and omitted assets', () => {

@@ -71,8 +71,8 @@ Router.def('shop', {
   product(it, cardEl) {
     if (!it || Catalog.byId(it.id) !== it || it.kind !== 'racket') return;
     const own = S.owned.includes(it.id);
-    const stats = it.st[0] ? [[t('stat.speed'), it.st[0], 'coral'], [t('stat.spin'), it.st[1], 'gold'], [t('stat.control'), it.st[2], '']] : null;
-    const descKey = it.id === 'r-pan' ? 'shop.panDesc' : 'shop.tableDesc';
+    const stats = it.st && it.st[0] ? [[t('stat.speed'), it.st[0], 'coral'], [t('stat.spin'), it.st[1], 'gold'], [t('stat.control'), it.st[2], '']] : null;
+    const descKey = it.id === 'r-pan' ? 'shop.panDesc' : 'shop.racketDesc';
     Sheet.open(`<div class="prod rar ${it.r}">
       <div class="pd-stage"><div class="pd-glow"></div>${typeof ILL !== 'undefined' && ILL['shop_' + it.id.replace('-', '_')]
         ? `<div class="pd-ill" style="background-image:url('${ILL['shop_' + it.id.replace('-', '_')]}')"></div>`

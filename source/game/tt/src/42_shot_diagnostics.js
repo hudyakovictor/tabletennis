@@ -338,6 +338,7 @@ function evaluateShotCalibration(c) {
     legal: !!(!report.hitNet && report.landed && report.landed.z < 0), landed: report.landed || null, hitNet: !!report.hitNet };
 }
 async function runShotCalibration(options = {}) {
+  if (typeof clearSolveLaunchWarmCache === 'function') clearSolveLaunchWarmCache();
   const cases = shotCalibrationCases(), results = [];
   for (const c of cases) {
     if (options.cancelled && options.cancelled()) return { cancelled: true, results };

@@ -51,14 +51,22 @@ function tryPlayerHitState(game, p0, inputMetrics = null, inputPad = null) {
      * consumed, so it is still there for the real chance. */
     const ownBounce = game.rallyBounces.some((s) => s > 0);
     if (!serveCtx && !ownBounce) {
-      // ВОЛЛЕЙ РАЗРЕШЁН: мяч летящий к игроку можно бить без ожидания отскока.
-      // Запрещаем только мячи, которые уже улетели мимо стола (исключаем аут).
-      if (!(b.v.z > 0.05 && b.p.z > 0.5 && b.p.z < PH.T_HALF_LEN)) {
-        game.debugRecording && game.diagnosticPhysicsGate('bounce_illegal');
-        game.logPressRejection('BOUNCE_ILLEGAL');
-        if (b.p.z >= PH.T_HALF_LEN) game.hintOut = game.time;
-        return;
-      }
+      /* ITTF 2.07, enforced: no volleying over the table, for any gesture.
+       * The old arcade band (ball travelling toward the player at
+       * z in (0.5, T_HALF_LEN)) let a full swipe strike before the bounce
+       * while the strike ring stayed dark and taps were rejected — three
+       * subsystems said "wait for the bounce", the solver alone disagreed,
+       * and it also "saved" balls that were flying out past the end line.
+       * The rejection does NOT consume the gesture: tryPlayerHit runs on
+       * every physics substep, so a held or just-released early swipe fires
+       * the moment the bounce stamps rallyBounces — early timing is still
+       * forgiven, but contact is always post-bounce, like the AI's plans,
+       * the watchdog arming and the strike window already required. */
+      game.debugRecording && game.diagnosticPhysicsGate('bounce_illegal');
+      game._volleyShotId = game.shotId;
+      game.logPressRejection('BOUNCE_ILLEGAL');
+      if (b.p.z >= PH.T_HALF_LEN) game.hintOut = game.time;
+      return;
     }
     const endpointEligible = serveCtx || (b.lastHitBy === -1 && (game.rallyBounces.some(s => s > 0) || b.p.z >= .50));
     const spad = inputPad || game.staticPad(pad);

@@ -325,7 +325,7 @@ function tapStrokeMetrics(metrics, x, y, serving = false) {
 }
 
 /** A quick compact wrist flick (14..42 px) inside an admitted contact zone is
- *  too large for `tapMaxMovePx` (14 px) yet shorter than a full-arm swipe
+ *  too large for the touch tap slop (22 px) yet shorter than a full-arm swipe
  *  (`0.046`). Promote it cleanly into a compact directional counter/block
  *  instead of dropping it into a dead band (`no_intent`). */
 function compactStrokeMetrics(metrics, x, y) {
@@ -521,7 +521,32 @@ function deriveStroke(m, ctx) {
   const hAboveTable = b.y - PH.TABLE_Y;
 
   /* ---- 3. archetype ---------------------------------------------- */
-  const st = ctx.strokeId && STROKES[ctx.strokeId] || classifyStroke(m, ctx, sp01);
+  let st = ctx.strokeId && STROKES[ctx.strokeId] || classifyStroke(m, ctx, sp01);
+  /* Tap-family gestures have no swing of their own, so they must never
+   * invent one. A pure tap answers by the BALL it meets — BLOCK against
+   * pace/topspin, DROP on a slow low short ball, CHOP_BLOCK territory on a
+   * heavy low topspin — but it cannot become a directional stroke (SIDE,
+   * HOOK, LOOP, SMASH...): there is no hand motion behind such a shot.
+   * A compact flick keeps its forward/up/down families (FLICK, LOOP,
+   * CHOP_BLOCK) but likewise never a LATERAL stroke: sideways outcomes at
+   * tap size are finger jitter at lift-off, not brush intent — measured
+   * player complaint was exactly a SIDE shot out of a plain tap. Lateral
+   * strokes require a real full swipe. Serves keep SERVE_NO_SPIN. */
+  if (!ctx.strokeId && !ctx.isServe && m.tap === true) {
+    const C = STROKE_CONFIG.classification;
+    const tapTouchFallback = () => {
+      const overTable = Math.abs(b.z) < PH.T_HALF_LEN - C.overTableMargin;
+      const incSpeed = ctx.ballSpeed || C.defaultIncomingSpeed;
+      return (overTable && hAboveTable < C.dropHeightMax &&
+          incSpeed <= C.blockIncomingSpeed && incomingTop <= C.blockIncomingTop)
+        ? STROKES.DROP : STROKES.BLOCK;
+    };
+    if (!m.compactFlick) {
+      if (st.id !== 'BLOCK' && st.id !== 'DROP' && st.id !== 'CHOP_BLOCK') st = tapTouchFallback();
+    } else if (st.id === 'SIDE' || st.id === 'HOOK' || st.id === 'FADE' || st.id === 'BANANA') {
+      st = tapTouchFallback();
+    }
+  }
   const A = STROKE_CONFIG.archetypes[st.id] || STROKE_CONFIG.archetypes.DRIVE;
 
   /* ---- 4. continuous blend archetype <- raw gesture --------------- *
@@ -710,9 +735,17 @@ function deriveStroke(m, ctx) {
     mu: (eq.mu ?? base.mu ?? PH.MU_RACKET) * spinGain,
     et: (eq.et ?? base.et ?? PH.ET_RACKET) * (A.soft !== undefined ? S.rubberSoftWeights[0] + S.rubberSoftWeights[1] * A.soft : 1) * (S.rubberGainWeights[0] + S.rubberGainWeights[1] * spinGain),
     damp: eq.damp ?? base.damp ?? 1,
-    /* Per-stroke spin ceiling: backspin family uses the global cap —
-     * no artificial rally limit, chop plays physically. */
-    cap: S.cap,
+    /* Per-archetype spin ceiling (rad/s, STROKE_CONFIG.archetypes[].cap):
+     * the technique limit of the brush. The grip saturates at full swing
+     * speed, so contact angle alone cannot hold realistic spin bands;
+     * the cap trims |w| after impactSphere (direction preserved) and the
+     * solver always sees the capped ball. Equipment never widens it. */
+    cap: Math.min(S.cap, A.cap ?? S.cap) *
+      /* A tired arm cannot brush at the technique ceiling either: the cap
+       * scales with the same effort factor as the swing speed, otherwise
+       * both a fresh and an exhausted smash pin at the archetype cap and
+       * the stamina gradient in created spin disappears entirely. */
+      (Number.isFinite(ctx.effortBudget?.effortScale) ? clamp(ctx.effortBudget.effortScale, 0, 1) : 1),
   };
 
   const racket = {
@@ -754,7 +787,13 @@ function racketForStroke(strokeId, ctx, options = {}) {
   if (Number.isFinite(options.quality)) racket.quality = clamp(options.quality, 0, 1);
   if (Number.isFinite(options.vmag)) racket.requestedVmag = racket.vmag = clamp(options.vmag, STROKE_CONFIG.racket.vmin,
     racket.isServe ? STROKE_CONFIG.serve.vmax : id === 'SIDE' ? STROKE_CONFIG.spin.sideVmax : STROKE_CONFIG.racket.vmax);
-  if (Number.isFinite(ctx.effortBudget?.effortScale)) racket.vmag *= clamp(ctx.effortBudget.effortScale, 0, 1);
+  if (Number.isFinite(ctx.effortBudget?.effortScale)) {
+    const effortK = clamp(ctx.effortBudget.effortScale, 0, 1);
+    racket.vmag *= effortK;
+    /* Same effort scaling for the archetype spin ceiling (deriveStroke saw
+     * effortBudget: null on this path, so its cap is the full-effort one). */
+    if (racket.rubber && Number.isFinite(racket.rubber.cap)) racket.rubber.cap *= effortK;
+  }
   strokeFrame(racket, 0, 0, 1, racket.vR, racket.normal);
   return resolvedRacketFrame(racket, racket.normal, racket.vR);
 }
@@ -1000,7 +1039,8 @@ function solveServeStroke(ballP, racket, evalStroke, side, assist) {
    * the serve the server actually chose. Weight is well under the cheapest
    * illegal branch, so spin is never bought with a fault. */
   /* Weight sized against the rest of the score: losing the whole corkscrew
-   * (~120 rad/s) costs ~0.9, which outweighs a 90 cm placement error but is
+   * (~70 rad/s after the 2026-12-26 spin recalibration) costs ~0.65 at
+   * spinWeight 10, which outweighs a placement error but is
    * still an order of magnitude below the cheapest illegal branch (6.0), so
    * spin can never be bought with a fault. At 2.5 the solver happily traded
    * the entire w.z for a slightly better landing spot (measured: wanted
@@ -1055,7 +1095,13 @@ function solveServeStroke(ballP, racket, evalStroke, side, assist) {
        * That is why a weak tap was a fault in 100 % of cases at every assist
        * level. stopAfterBounces already ends fast serves early, so the honest
        * horizon costs almost nothing. */
-      { dt: fine ? PH.SIM_DT : solver.coarseDt, maxT: solver.maxT, stopAfterBounces: 2, out: _svRep });
+      /* Coarse candidates that never bounce and sail past the far end line
+       * stop 0.5 m beyond it instead of integrating the empty tail to maxT:
+       * every scoring branch below reads the same `landed: null` + floor
+       * proxy the full flight would have produced. Fine (verdict) flights
+       * keep the exact production step, untouched. */
+      { dt: fine ? PH.SIM_DT : solver.coarseDt, maxT: solver.maxT, stopAfterBounces: 2,
+        earlyOutEndLine: !fine, out: _svRep });
     const r = _svRep;
     if (r.bounces === 0) { why = r.hitNet ? 'net' : 'none'; return costs.noBounce + (r.hitNet ? costs.netTouch : 0); }
     if (Math.sign(r.landed.z) !== side) { why = 'wrongside'; return costs.wrongSide + Math.abs(r.landed.z - own.z) + pc0; }
@@ -1423,18 +1469,48 @@ function solveServeStroke(ballP, racket, evalStroke, side, assist) {
   // of an illegal serve, which is simply not fun.
   if (racket.playerControlled && bOwn) {
     // Fine placement after finding the serve's bounce sequence. Do not stop
-    // merely because a central serve happens to be legal.
+    // merely because a central serve happens to be legal. The 56-neighbour
+    // descent used to run EVERY neighbour at the production 600 Hz step —
+    // measured ~140 ms of the ~150 ms player-serve solve on the sandbox CPU,
+    // i.e. a visible hitch in the serve-contact frame for a search whose
+    // coarse (1/170) ranking differs from fine by centimetres. Neighbours
+    // are now ranked coarse-first against a coarse baseline at the current
+    // point, and only a coarse improvement earns a fine confirmation; a
+    // move is still accepted only on a fine cost improvement, so legality
+    // and monotonic fine quality of the accepted path are unchanged.
     bV = score(bOwn, bAim, bE, bA, bS, bD, true);
-    for (const step of [.10, .06, .03, .015]) {
-      // Lift and pace are coupled by the stronger physical curve; checking
-      // only one axis can trap a cross-court short serve in a local optimum.
-      for (const [de, da, ds] of [[0, step, 1], [0, -step, 1], [step, 0, 1], [-step, 0, 1],
-        [0, 0, 1 + step], [0, 0, 1 - step], [step, 0, 1 + step], [step, 0, 1 - step],
-        [-step, 0, 1 + step], [-step, 0, 1 - step], [step, step, 1], [step, -step, 1],
-        [-step, step, 1], [-step, -step, 1]]) {
-        const sc = Math.min(speedCap / Math.max(.5, racket.vmag), bS * ds);
-        const cost = score(bOwn, bAim, bE + de, bA + da, sc, bD, true);
-        if (cost < bV) { bV = cost; bE += de; bA += da; bS = sc; }
+    // Lift and pace are coupled by the stronger physical curve; checking
+    // only one axis can trap a cross-court short serve in a local optimum.
+    const dirs = step => [[0, step, 1], [0, -step, 1], [step, 0, 1], [-step, 0, 1],
+      [0, 0, 1 + step], [0, 0, 1 - step], [step, 0, 1 + step], [step, 0, 1 - step],
+      [-step, 0, 1 + step], [-step, 0, 1 - step], [step, step, 1], [step, -step, 1],
+      [-step, step, 1], [-step, -step, 1]];
+    if (!legal) {
+      /* The solved point itself is illegal (bad toss / tap-strength gesture):
+       * this descent is the legality rescue, and near the tape the coarse
+       * step disagrees with fine by centimetres — coarse ranking here was
+       * measured to skip the very neighbours that restore legality and hand
+       * back a fault. Rare and pathological, so it keeps the exact
+       * all-fine descent; the coarse-first fast path below is only for
+       * points that are already legal, where fine confirmation still gates
+       * every accepted move. */
+      for (const step of [.10, .06, .03, .015]) {
+        for (const [de, da, ds] of dirs(step)) {
+          const sc = Math.min(speedCap / Math.max(.5, racket.vmag), bS * ds);
+          const cost = score(bOwn, bAim, bE + de, bA + da, sc, bD, true);
+          if (cost < bV) { bV = cost; bE += de; bA += da; bS = sc; }
+        }
+      }
+    } else {
+      let cV = score(bOwn, bAim, bE, bA, bS, bD, false);
+      for (const step of [.10, .06, .03, .015]) {
+        for (const [de, da, ds] of dirs(step)) {
+          const sc = Math.min(speedCap / Math.max(.5, racket.vmag), bS * ds);
+          const cCost = score(bOwn, bAim, bE + de, bA + da, sc, bD, false);
+          if (cCost >= cV) continue;
+          const cost = score(bOwn, bAim, bE + de, bA + da, sc, bD, true);
+          if (cost < bV) { bV = cost; bE += de; bA += da; bS = sc; cV = cCost; }
+        }
       }
     }
   }
@@ -1700,7 +1776,8 @@ function refineRacket(ballP, ballV, ballW, racket, assist, quality) {
      * the tape. At 1/280 a chop off a low ball stepped straight over the
      * net while the live 1/600 ball clipped it — `valid: true`, net ball. */
     predict(V3.clone(launchPoint(ballP, _rn)), V3.clone(_rv), V3.clone(_rw),
-      { dt: fine ? PH.SIM_DT : 1 / 150, maxT: 2.6, stopOnFirstBounce: true, out: chk });
+      { dt: fine ? PH.SIM_DT : 1 / 150, maxT: 2.6, stopOnFirstBounce: true,
+        earlyOutEndLine: !fine, out: chk });
     if (chk.hitNet) return -1;
     if (fine && chk.netCross && chk.clear < 0.004) return -1;
     if (intentionalOut && chk.planeCross && Math.sign(chk.planeCross.z) === -side) return 0;
@@ -1760,10 +1837,13 @@ function refineRacket(ballP, ballV, ballW, racket, assist, quality) {
   // A grip-constrained face can reach its limit before the arm has found a
   // useful path. Rotating both together then has a flat/reversed gradient.
   // Separate wrist flexion from arm elevation, as a real loop does. This
-  // bounded recovery is only for high assistance and an otherwise illegal
+  // bounded recovery is only for mid-plus assistance and an otherwise illegal
   // shot; it never edits ball velocity or escapes the grip's face envelope.
+  // The gate was .65: MEDIUM (skill .58) could therefore never execute a
+  // loop at all — measured 0/24 solved, planner picks silently rescued to
+  // PUSH (2026-12-26 iteration C). .50 admits MEDIUM, keeps EASY (.32) out.
   const envelope = racket.faceEnvelope || paddleContactRange(racket.grip, racket.stroke && racket.stroke.id, racket.forehand !== false, false);
-  if (verdict !== 0 && assist >= .65 && envelope) {
+  if (verdict !== 0 && assist >= .50 && envelope) {
     const candidates = [];
     const aimAz = clamp(Math.atan2(target.x - ballP.x, fwd * (target.z - ballP.z)) - racket.azFace, -1, 1);
     const maxScale = strokeCap / Math.max(STROKE_CONFIG.racket.vmin, racket.vmag);

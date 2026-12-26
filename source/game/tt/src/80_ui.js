@@ -32,6 +32,18 @@ class UI {
     }, { capture: true, passive: true });
     this.resize();
     window.addEventListener('resize', () => this.resize());
+    /* Same ResizeObserver insurance as the engine canvas (70_game): some
+     * mobile browsers change the visual viewport (URL bar) without firing
+     * window.resize, which would strand the FX layer at a stale size. */
+    if (typeof ResizeObserver !== 'undefined' && this.fx && this.fx.parentElement) {
+      this._fxObserver = new ResizeObserver(entries => {
+        const r = entries[0] && entries[0].contentRect;
+        if (!r) return;
+        if (Math.abs(r.width - window.innerWidth) < 1 && Math.abs(r.height - window.innerHeight) < 1) return;
+        this.resize();
+      });
+      this._fxObserver.observe(this.fx.parentElement);
+    }
   }
 
   attach(game) {

@@ -10,7 +10,9 @@
  * ===================================================================== */
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { load } = require('./helpers.cjs');
+const fs = require('node:fs');
+const path = require('node:path');
+const { load, root } = require('./helpers.cjs');
 
 const ENGINE = load([
   '10_math.js', '30_physics.js', '12_match_rules.js', '38_paddle_motion.js',
@@ -462,6 +464,19 @@ function launchPointFor(p, n) {
 }
 
 /* ------------------------------------------------------------------ 20 */
+test('20b. canvas sizing is insured by a ResizeObserver on the layout parent, not window.resize alone', () => {
+  const game = fs.readFileSync(path.join(root, 'tt/src/70_game.js'), 'utf8');
+  assert.match(game, /typeof ResizeObserver !== 'undefined'/,
+    'the engine must feature-detect ResizeObserver (older WebViews)');
+  assert.match(game, /observe\(this\.canvas\.parentElement\)/,
+    'the observer watches #app, the layout driver — never the canvas itself (loop-safe)');
+  assert.match(game, /Math\.abs\(r\.width - this\.vw\) < 1/,
+    'sub-pixel RO ticks must not reallocate framebuffers');
+  const ui = fs.readFileSync(path.join(root, 'tt/src/80_ui.js'), 'utf8');
+  assert.match(ui, /typeof ResizeObserver !== 'undefined'/);
+  assert.match(ui, /observe\(this\.fx\.parentElement\)/, 'the FX layer gets the same insurance');
+});
+
 test('20. rotating the scene mid-gesture drops the gesture instead of mixing two projections', () => {
   function fixture(w, h) {
     const g = Object.create(Game.prototype);

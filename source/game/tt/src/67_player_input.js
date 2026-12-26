@@ -405,7 +405,7 @@ function bindGameInput(game) {
       }
       game.pointerDown = false;
       game.swipeReleasedAt = tEv;
-      const tapSlop = zone && zone.pointerType === 'mouse' ? 10 : 14;
+      const tapSlop = zone && zone.pointerType === 'mouse' ? MATCH_RULES.tapSlopMousePx : MATCH_RULES.tapSlopTouchPx;
       const flickMax = CONTACT_CORRIDOR_RULES.compactFlickMaxPx;
       const rallyTap = game.state === GS.RALLY && game.ball.live && game.ball.lastHitBy === -1;
       const serveTap = zone && zone.serving && !zone.singleGestureToss &&

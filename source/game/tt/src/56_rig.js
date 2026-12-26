@@ -109,7 +109,7 @@ function playerWristPose(pos, vel, hand, phase = {}) {
     /* Sign: a ball travelling toward the player (+z) has POSITIVE w.x for
        topspin (see 40_swipe.js). Close for top, open for back. */
     if (Number.isFinite(phase.incomingTop)) {
-      readPitch += -clamp(phase.incomingTop / 360, -1, 1) * 0.14 * commit;
+      readPitch += -clamp(phase.incomingTop / 115, -1, 1) * 0.14 * commit;
     }
     if (Number.isFinite(phase.ballSpeed)) {
       readPitch += -clamp((phase.ballSpeed - 5.5) / 12, 0, 1) * 0.08 * commit;

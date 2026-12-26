@@ -344,7 +344,7 @@ window.addEventListener('message', (e) => {
     if (GameHost._recovering) { GameHost._recovering = false; setTimeout(() => { const ov = $('#glRecover'); ov && ov.classList.remove('on'); }, 350); }
     // Apply a fresh complete settings packet before any queued/recovered mode.
     GameHost.syncSettings();
-    if (S.equipped) GameHost.send('equip', { equipped: S.equipped });
+    if (S.equipped) GameHost.send('equip', { equipped: Catalog.equipPayload() });
     GameHost.send('locale', { lang: I18n.lang });
     const q = GameHost.q; GameHost.q = [];
     const settingsCommands = ['settings', 'quality', 'rm', 'mute', 'haptics', 'hint', 'cal', 'missShots', 'debug', 'equip', 'locale'];

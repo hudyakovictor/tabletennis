@@ -550,6 +550,19 @@ function predict(p0, v0, w0, opts = {}) {
       break;
     }
     if (stopOnBounce) break;
+    /* Opt-in solver shortcut: once a descending ball with no bounce yet has
+     * left the table footprint by half a metre, it cannot land legally any
+     * more — integrating the long tail to the floor only burns the caller's
+     * flight budget. `landed` stays null exactly as in a full flight; the
+     * exit point is reported as `floor` (the overshoot proxy scoreOf and the
+     * refine guard already consume), and `planeCross` keeps its real meaning
+     * when the ball crossed the table plane before leaving. Callers that
+     * need the exact floor point (final verdicts) simply do not set this. */
+    if (opts.earlyOutEndLine && out.bounces === 0 && _pv.y < 0 &&
+        Math.abs(_pp.z) > PH.T_HALF_LEN + 0.5 && Math.sign(_pv.z) === Math.sign(_pp.z)) {
+      if (!out.floor) out.floor = { x: _pp.x, z: _pp.z, t };
+      break;
+    }
     // requested crossing plane (racket plane of a player)
     if (stopZ !== undefined && out.reachT < 0) {
       if ((stopDir > 0 && _pp.z >= stopZ) || (stopDir < 0 && _pp.z <= stopZ)) {
@@ -582,14 +595,15 @@ const _ELEV = [-0.34, -0.26, -0.19, -0.13, -0.08, -0.04, 0, 0.035, 0.07, 0.105,
 const _ELEV_SCAN = [-0.34, -0.19, -0.08, 0, 0.035, 0.07, 0.105, 0.145, 0.24, 0.36, 0.51, 0.70, 0.93, 1.06];
 /** Search steps: coarse for the scan, medium for the polish, fine for local
  *  corrections. The final answer is verified at PH.SIM_DT. */
-const DT_SCAN = 1 / 130, DT_POLISH = 1 / 200, DT_FINE = 1 / 260;
+const DT_SCAN = 1 / 110, DT_POLISH = 1 / 200, DT_FINE = 1 / 260;
 
-function _tryLaunch(from, spin, speed, ux, uz, elev, netClear, out, dt) {
+function _tryLaunch(from, spin, speed, ux, uz, elev, netClear, out, dt, earlyOut) {
   V3.copy(_ip, from);
   const ch = Math.cos(elev), sh = Math.sin(elev);
   V3.set(_iv, ux * speed * ch, speed * sh, uz * speed * ch);
   V3.copy(_iw, spin);
-  predict(_ip, _iv, _iw, { dt: dt || 1 / 260, maxT: 2.4, stopOnFirstBounce: true, out });
+  predict(_ip, _iv, _iw, { dt: dt || 1 / 260, maxT: 2.4, stopOnFirstBounce: true,
+    earlyOutEndLine: !!earlyOut, out });
   const clear = (out.netCross ? out.netCross.y : 99) - PH.NET_TOP - PH.R;
   return { clear, landed: out.landed, planeCross: out.planeCross, hitNet: out.hitNet, vx: _iv.x, vy: _iv.y, vz: _iv.z };
 }
@@ -599,7 +613,7 @@ function _tryLaunch(from, spin, speed, ux, uz, elev, netClear, out, dt) {
  *   speedForgive: how much the solver may slow the shot down if the
  *   player's power simply cannot stay on the table (0 = never).
  */
-function solveLaunch(from, target, spin, opts = {}) {
+function _solveLaunchCore(from, target, spin, opts = {}, warmElev) {
   /* The solver is called with whatever the input layer produced, so it gets
    * the same gate as everything else: a NaN target must not turn into a NaN
    * launch that then poisons the ball for the rest of the point.
@@ -651,25 +665,37 @@ function solveLaunch(from, target, spin, opts = {}) {
   let spent = 0;
   const BUDGET = 30;
 
-  // 1. coarse scan
-  let bestS = Infinity, bestI = 0;
-  const sc = new Array(_ELEV_SCAN.length), tk = new Array(_ELEV_SCAN.length);
-  for (let i = 0; i < _ELEV_SCAN.length; i++) {
-    const t = _tryLaunch(from, spin, speed, ux, uz, _ELEV_SCAN[i], netClear, o, DT_SCAN);
+  // 1. coarse scan — or, on a warm start, a single seed flight at the
+  //    elevation a near-identical solve converged to (see solveLaunch).
+  //    The polish below still searches around the seed and the final answer
+  //    is still confirmed at PH.SIM_DT, so the warm path can only change
+  //    how many flights the search spends, never what counts as converged.
+  if (Number.isFinite(warmElev)) {
+    const t = _tryLaunch(from, spin, speed, ux, uz, warmElev, netClear, o, DT_POLISH, true);
     spent++;
-    tk[i] = t; sc[i] = scoreOf(t);
-    if (sc[i] < bestS) { bestS = sc[i]; bestI = i; }
+    best = { score: scoreOf(t), elev: warmElev, ...t };
+  } else {
+    let bestS = Infinity, bestI = 0;
+    const sc = new Array(_ELEV_SCAN.length), tk = new Array(_ELEV_SCAN.length);
+    for (let i = 0; i < _ELEV_SCAN.length; i++) {
+      const t = _tryLaunch(from, spin, speed, ux, uz, _ELEV_SCAN[i], netClear, o, DT_SCAN, true);
+      spent++;
+      tk[i] = t; sc[i] = scoreOf(t);
+      if (sc[i] < bestS) { bestS = sc[i]; bestI = i; }
+    }
+    if (!isFinite(bestS)) return null;
+    best = { score: bestS, elev: _ELEV_SCAN[bestI], ...tk[bestI] };
   }
-  if (!isFinite(bestS)) return null;
-  best = { score: bestS, elev: _ELEV_SCAN[bestI], ...tk[bestI] };
 
-  // 2. golden-section polish (the scan only has to land in the right valley)
-  let lo = Math.max(_ELEV[0], best.elev - 0.075), hi = Math.min(_ELEV[_ELEV.length - 1], best.elev + 0.075);
+  // 2. golden-section polish (the scan only has to land in the right valley;
+  //    a warm seed gets a wider bracket because the scan never vouched for it)
+  const polishHalf = Number.isFinite(warmElev) ? 0.06 : 0.075;
+  let lo = Math.max(_ELEV[0], best.elev - polishHalf), hi = Math.min(_ELEV[_ELEV.length - 1], best.elev + polishHalf);
   for (let k = 0; k < 3 && spent < BUDGET - 2; k++) {
     const third = (hi - lo) / 3;
     const e1 = lo + third, e2 = hi - third;
-    const a = _tryLaunch(from, spin, speed, ux, uz, e1, netClear, o, DT_POLISH), sa = scoreOf(a);
-    const b2 = _tryLaunch(from, spin, speed, ux, uz, e2, netClear, o, DT_POLISH), sb = scoreOf(b2);
+    const a = _tryLaunch(from, spin, speed, ux, uz, e1, netClear, o, DT_POLISH, true), sa = scoreOf(a);
+    const b2 = _tryLaunch(from, spin, speed, ux, uz, e2, netClear, o, DT_POLISH, true), sb = scoreOf(b2);
     spent += 2;
     if (sa < sb) { hi = e2; if (sa < best.score) best = { score: sa, elev: e1, ...a }; }
     else { lo = e1; if (sb < best.score) best = { score: sb, elev: e2, ...b2 }; }
@@ -686,7 +712,7 @@ function solveLaunch(from, target, spin, opts = {}) {
       const nx = ux * c - uz * sN, nz = ux * sN + uz * c;
       const ux0 = ux, uz0 = uz;
       ux = nx; uz = nz;
-      const t = _tryLaunch(from, spin, speed, ux, uz, best.elev, netClear, o, DT_FINE);
+      const t = _tryLaunch(from, spin, speed, ux, uz, best.elev, netClear, o, DT_FINE, true);
       spent++;
       const s = scoreOf(t);
       if (s < best.score) best = { score: s, elev: best.elev, ...t };
@@ -703,7 +729,7 @@ function solveLaunch(from, target, spin, opts = {}) {
       const e0 = best.elev;
       for (const e of [e0 - 0.06, e0, e0 + 0.06]) {
         if (spent >= BUDGET) break;
-        const t = _tryLaunch(from, spin, speed, ux, uz, e, netClear, o, DT_POLISH);
+                const t = _tryLaunch(from, spin, speed, ux, uz, e, netClear, o, DT_POLISH, true);
         spent++;
         const s = scoreOf(t);
         if (s < best.score) best = { score: s, elev: e, ...t };
@@ -719,4 +745,62 @@ function solveLaunch(from, target, spin, opts = {}) {
     vx: best.vx, vy: best.vy, vz: best.vz, elev: best.elev, speed,
     landed: best.landed ? { ...best.landed } : null, clear: best.clear, err: best.score,
   };
+}
+
+/* ---------------------------------------------------------------- *
+ *  Warm-start memo for solveLaunch.
+ *
+ *  A rally repeats near-identical solves: same launch zone, similar speed
+ *  and spin, target a few centimetres from the last one. The coarse scan
+ *  (14 flights) exists only to find the right elevation valley, so when a
+ *  quantised key matches a recent converged solve we seed the polish with
+ *  its elevation instead. The polish still searches, the answer is still
+ *  confirmed at PH.SIM_DT, and a warm answer landing more than 7.5 cm
+ *  from the target is discarded (the refine ladder
+ *  upstream already treats <12 cm err as converged) in favour of the full scan — the memo can
+ *  only save flights, never change what counts as a good answer.
+ * ---------------------------------------------------------------- */
+const _SOLVE_WARM = new Map();
+/* Batch determinism tools (shot calibration, A/B probes) must measure the
+ * cold-start solver, not whatever a previous rally left in the memo. */
+function clearSolveLaunchWarmCache() { _SOLVE_WARM.clear(); }
+function _solveWarmKey(from, target, spin, opts) {
+  const finitePt = (p) => !!p && Number.isFinite(p.x) && Number.isFinite(p.z) &&
+    (p.y === undefined || Number.isFinite(p.y));
+  if (!finitePt(from) || !finitePt(target)) return null;
+  const horiz = Math.hypot(target.x - from.x, target.z - from.z) || 1e-6;
+  const speed = clamp(opts.speed || horiz * 5.0, 1.6, 34);
+  const netClear = opts.netClear !== undefined ? opts.netClear : 0.055;
+  const forgive = opts.speedForgive !== undefined ? opts.speedForgive : 0.45;
+  const q = (v, s) => Math.round(v / s);
+  const sx = spin && Number.isFinite(spin.x) ? spin.x : 0;
+  const sy = spin && Number.isFinite(spin.y) ? spin.y : 0;
+  const szv = spin && Number.isFinite(spin.z) ? spin.z : 0;
+  return [q(from.x, .08), q(from.z, .08), q(target.x, .08), q(target.z, .08),
+    q(speed, .4), q(sx, 90), q(sy, 90), q(szv, 90),
+    q(netClear, .03), q(forgive, .25), opts.allowOut ? 1 : 0].join(',');
+}
+
+/* Landing distance behind a solve's err: err also charges the net-clearance
+ * penalty (7x per metre short of netClear), and a perfectly landed shot that
+ * grazes the tape would otherwise look like a failure worth a full retry. */
+function _solveLandingDist(res, netClear) {
+  if (!res || !Number.isFinite(res.err) || res.err >= 50) return Infinity;
+  return Math.max(0, res.err - Math.max(0, netClear - (res.clear ?? 99)) * 7);
+}
+
+function solveLaunch(from, target, spin, opts = {}) {
+  const key = _solveWarmKey(from, target, spin, opts);
+  const warm = key === null ? undefined : _SOLVE_WARM.get(key);
+  const netClear = opts.netClear !== undefined ? opts.netClear : 0.055;
+  let res = _solveLaunchCore(from, target, spin, opts, warm);
+  if (warm !== undefined && (!res || _solveLandingDist(res, netClear) > 0.075)) {
+    const full = _solveLaunchCore(from, target, spin, opts, null);
+    if (full && (!res || _solveLandingDist(full, netClear) < _solveLandingDist(res, netClear))) res = full;
+  }
+  if (res && key !== null && _solveLandingDist(res, netClear) < 0.075 && res.err < 50) {
+    if (_SOLVE_WARM.size > 1024) _SOLVE_WARM.clear();
+    _SOLVE_WARM.set(key, res.elev);
+  }
+  return res;
 }

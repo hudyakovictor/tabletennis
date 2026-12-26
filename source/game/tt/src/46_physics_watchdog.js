@@ -632,8 +632,13 @@ class PhysicsWatchdog {
     }
     if (st && st.side === -1) {
       const L = wdAiLevel(st.aiLevel);
-      if (L && Number.isFinite(L.vmagMax))
-        limit = Math.min(limit, L.vmagMax * R.aiSpeedSlack);
+      if (L && Number.isFinite(L.vmagMax)) {
+        /* Loop/COUNTER relief is part of the level's declared contract
+         * (AI_LEVELS[].loopVmagMax), not a solver escape hatch. */
+        const looping = (st.strokeId === 'LOOP' || st.strokeId === 'COUNTER') && Number.isFinite(L.loopVmagMax);
+        const cap = looping ? Math.max(L.vmagMax, L.loopVmagMax) : L.vmagMax;
+        limit = Math.min(limit, cap * R.aiSpeedSlack);
+      }
     }
     return limit;
   }

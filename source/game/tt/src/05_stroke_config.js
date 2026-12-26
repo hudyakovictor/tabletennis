@@ -7,26 +7,37 @@
 const STROKE_CONFIG = {
   // Source-only playfeel tuning; the measured drag/lift fit remains the reference.
   flight: { magnusGain: 1.0 },
+  /* Spin calibration (2026-12-26 iteration C): measured outgoing spin used
+   * to be LOOP ~160 rps (at the 1080 rad/s cap), PUSH ~75, DRIVE ~85 — two
+   * to four times the real ball. contact angles below are retuned per
+   * archetype (asin scaling, then re-measured) into realistic bands:
+   * LOOP ~50 rps, PUSH ~-16, CHOP ~-32, DRIVE ~20. Incoming-spin thresholds
+   * elsewhere were rescaled x0.32 with the regime; the equipment-wiring
+   * style pin lives in tests/spin-calibration.test.js. contact alone cannot
+   * hold the band at full swing speed (the grip saturates and refine scales
+   * the arm up), so each archetype also carries cap: a per-stroke spin
+   * ceiling in rad/s applied inside impactRacket — the technique limit a
+   * real brush has. Caps are NOT equipment: gear moves spin below them. */
   archetypes: {
-    LOOP: { elev: 58, contact: 63, speed: 1.00, lat: 0.50, back: false },
-    COUNTER: { elev: 46, contact: 56, speed: 1.06, lat: 0.50, back: false },
-    DRIVE: { elev: 24, contact: 33, speed: 1.00, lat: 0.60, back: false },
-    SIDE: { elev: 22, contact: 33, speed: 0.55, lat: 1.00, back: false, attackLean: false },
-    SMASH: { elev: -5, contact: 22, speed: 1.10, lat: 0.45, back: false },
-    FLICK: { elev: 50, contact: 58, speed: 0.90, lat: 0.60, back: false },
-    BANANA: { elev: 48, contact: 50, speed: 0.68, lat: 1.55, back: false, attackLean: false },
-    PUSH: { elev: -28, contact: 64, speed: 0.56, lat: 0.45, back: true, soft: 0.84 },
-    CHOP: { elev: -50, contact: 68, speed: 0.66, lat: 0.40, back: true },
-    CHOP_BLOCK: { elev: -30, contact: 58, speed: 0.40, lat: 0.35, back: true, soft: 0.72, absorb: 0.32 },
-    BLOCK: { elev: 11, contact: 26, speed: 0.30, lat: 0.35, back: false, soft: 0.62, absorb: 0.26 },
-    LOB: { elev: 66, contact: 50, speed: 0.60, lat: 0.35, back: false },
-    HOOK: { elev: 28, contact: 56, speed: 1.00, lat: 1.70, back: false },
-    FADE: { elev: 28, contact: 56, speed: 1.00, lat: 1.70, back: false },
-    DROP: { elev: -10, contact: 58, speed: 0.34, lat: 0.30, back: true, soft: 0.55, absorb: 0.30 },
-    SERVE_TOP: { elev: 46, contact: 58, speed: 0.80, lat: 0.60, back: false },
-    SERVE_BACK: { elev: -34, contact: 64, speed: 0.95, lat: 0.50, back: true },
-    SERVE_SIDE: { elev: 0, contact: 62, speed: 0.85, lat: 2.00, back: false },
-    SERVE_FAST: { elev: -13, contact: 24, speed: 1.12, lat: 0.60, back: false },
+    LOOP: { elev: 58, contact: 63, speed: 1.00, lat: 0.50, back: false, cap: 360 },
+    COUNTER: { elev: 46, contact: 56, speed: 1.06, lat: 0.50, back: false, cap: 270 },
+    DRIVE: { elev: 24, contact: 33, speed: 1.00, lat: 0.60, back: false, cap: 160 },
+    SIDE: { elev: 22, contact: 33, speed: 0.55, lat: 0.70, back: false, attackLean: false, cap: 180 },
+    SMASH: { elev: -5, contact: 22, speed: 1.10, lat: 0.45, back: false, cap: 65 },
+    FLICK: { elev: 50, contact: 58, speed: 0.90, lat: 0.60, back: false, cap: 200 },
+    BANANA: { elev: 48, contact: 50, speed: 0.68, lat: 0.85, back: false, attackLean: false, cap: 250 },
+    PUSH: { elev: -28, contact: 64, speed: 0.56, lat: 0.45, back: true, soft: 0.84, cap: 120 },
+    CHOP: { elev: -50, contact: 68, speed: 0.66, lat: 0.40, back: true, cap: 240 },
+    CHOP_BLOCK: { elev: -30, contact: 58, speed: 0.40, lat: 0.35, back: true, soft: 0.72, absorb: 0.32, cap: 95 },
+    BLOCK: { elev: 11, contact: 26, speed: 0.30, lat: 0.35, back: false, soft: 0.62, absorb: 0.26, cap: 70 },
+    LOB: { elev: 66, contact: 50, speed: 0.60, lat: 0.35, back: false, cap: 160 },
+    HOOK: { elev: 28, contact: 56, speed: 1.00, lat: 1.15, back: false, cap: 220 },
+    FADE: { elev: 28, contact: 56, speed: 1.00, lat: 1.15, back: false, cap: 220 },
+    DROP: { elev: -10, contact: 58, speed: 0.34, lat: 0.30, back: true, soft: 0.55, absorb: 0.30, cap: 85 },
+    SERVE_TOP: { elev: 46, contact: 58, speed: 0.80, lat: 0.60, back: false, cap: 300 },
+    SERVE_BACK: { elev: -34, contact: 64, speed: 0.95, lat: 0.50, back: true, cap: 280 },
+    SERVE_SIDE: { elev: 0, contact: 62, speed: 0.85, lat: 1.70, back: false, cap: 200 },
+    SERVE_FAST: { elev: -13, contact: 24, speed: 1.12, lat: 0.60, back: false, cap: 80 },
     SERVE_NO_SPIN: { elev: 0, contact: 0, speed: 0.82, lat: 0, back: false },
   },
   classification: {
@@ -36,7 +47,7 @@ const STROKE_CONFIG = {
     fastSpeedThreshold: 0.60, veryFastSpeedThreshold: 0.92, slowSpeedThreshold: 0.30,
     defaultBallHeight: 0.18, defaultBallDepth: 1.2, defaultIncomingSpeed: 6,
     overTableMargin: 0.02, touchDistMax: 0.050, touchSpeedMax: 0.45,
-    blockIncomingSpeed: 7, blockIncomingTop: 220, dropHeightMax: 0.34,
+    blockIncomingSpeed: 7, blockIncomingTop: 70, dropHeightMax: 0.34,
     arcSensRange: [0.6, 1.8], arcCurlThreshold: 0.55, arcDistMin: 0.028,
     arcBendMin: 1.035, arcTurnCoherenceMin: 0.82, arcStraightnessMax: 0.74, arcStrongCurlThreshold: 0.90,
     smashHeightMin: 0.14, smashSpeedMin: 0.52, smashUMax: 0.52,
@@ -51,10 +62,10 @@ const STROKE_CONFIG = {
     sideLatThreshold: 0.50, sideCurlThreshold: 0.30, horizontalUMax: 0.18,
     liftUMin: 0.70, lobHeightMax: 0.55,
     fastBlockIncomingSpeed: 8, fastBlockDistMax: 0.18, fastBlockSpeedMax: 0.62,
-    flickDistMax: 0.13, flickHeightMax: 0.30, counterIncomingTop: 170,
+    flickDistMax: 0.13, flickHeightMax: 0.30, counterIncomingTop: 200,
     banana: { heightMax: .28, dist: [.05, .12], path: [.08, .17], curlMin: .55, effort: [.45, .85] },
-    chopBlock: { heightMax: .28, dist: [.05, .12], curlMax: .20, topMin: 220, speedMin: 7, effort: [.30, .85] },
-    loopUMin: 0.30, counterStrongIncomingTop: 260,
+    chopBlock: { heightMax: .28, dist: [.05, .12], curlMax: .20, topMin: 120, speedMin: 7, effort: [.30, .85] },
+    loopUMin: 0.30, counterStrongIncomingTop: 240,
     minGesture: {
       serve: { path: 0.019, dist: 0.014, speed: 0.12 },
       rally: { path: 0.046, dist: 0.034, speed: 0.30 },
@@ -127,7 +138,7 @@ const STROKE_CONFIG = {
     curlRecoveryThreshold: 0.55, curlRecoveryK: 0.30,
     solver: {
       coarseDt: 1 / 170, maxT: 2.2, flightBudget: 70,
-      paceWeights: [0.85, 0.17], spinWeight: 7, minPastNet: 0.70,
+      paceWeights: [0.85, 0.17], spinWeight: 10, minPastNet: 0.70,
       depthSpan: 0.50, deadZoneWeight: 5, paceScaleRange: [0.16, 4.5],
       ownBounce: { lateralK: 0.35, depth: 0.78, aimDepthK: 0.16 },
       warmGrid: 0.09, warmErrorMax: 0.16, warmLimit: 96,
