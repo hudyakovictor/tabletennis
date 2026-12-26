@@ -37,7 +37,10 @@ svg{display:block}
 #desk{--menu-width:420px;height:100vh;height:100dvh;display:grid;place-items:center;background:#101420}
 #deviceWrap{position:relative;display:flex;min-width:0;width:min(100%,var(--menu-width));height:100%}
 #device{position:relative;flex:1;min-width:0;height:100%;overflow:hidden;background:var(--bg0);isolation:isolate;transform:translateZ(0)}
-@media(min-width:900px){body:not(.in-game) #deviceWrap{max-height:880px}}
+@media(min-width:900px){
+  #desk{--menu-width:520px;background:radial-gradient(120% 80% at 50% -10%,#1a2338 0%,#101420 46%,#0a0e16 100%)}
+  body:not(.in-game) #deviceWrap{max-height:880px;box-shadow:0 30px 90px rgba(0,0,0,.55),0 0 0 1px rgba(120,150,190,.12)}
+}
 body.in-game #deviceWrap{width:100%}
 body.in-tg{--sat:0px;--sab:0px} /* внутри Telegram env() дублирует safeAreaInset — питаемся только из JS-сумм */
 
