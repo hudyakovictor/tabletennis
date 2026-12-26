@@ -335,6 +335,22 @@ class Game {
     }
 
     window.addEventListener('resize', () => this.resize());
+    /* Resize insurance: window.resize misses container-only changes on some
+     * mobile browsers (iOS Safari URL-bar collapse does not reliably fire it;
+     * an embedded frame can also be resized by the shell without a window
+     * resize reaching this context). The canvas fills #app (fixed inset 0),
+     * so observing the parent catches every layout change, and resize()
+     * only sets canvas ATTRIBUTES — never #app size — so this cannot loop.
+     * Sub-pixel RO ticks are skipped instead of reallocating framebuffers. */
+    if (typeof ResizeObserver !== 'undefined' && this.canvas && this.canvas.parentElement) {
+      this._viewportObserver = new ResizeObserver(entries => {
+        const r = entries[0] && entries[0].contentRect;
+        if (!r || !this.vw) return;
+        if (Math.abs(r.width - this.vw) < 1 && Math.abs(r.height - this.vh) < 1) return;
+        this.resize();
+      });
+      this._viewportObserver.observe(this.canvas.parentElement);
+    }
   }
 
   /* ----------------------------- input ---------------------------- */
@@ -1616,7 +1632,7 @@ class Game {
     const sw = this.swipe || {}, zone = sw.pressZone;
     const serving = !!(zone && zone.serving), released = sw.lastReleased;
     const valid = isRealStroke(released, serving);
-    const age = this.time - sw.startT, slop = zone && zone.pointerType === 'mouse' ? 10 : 22;
+    const age = this.time - sw.startT, slop = zone && zone.pointerType === 'mouse' ? MATCH_RULES.tapSlopMousePx : MATCH_RULES.tapSlopTouchPx;
     return this.logInput('pointerup', { ...extra, outcome: { released: true, contact: false,
       recognized: valid ? (released.tap ? 'tap' : 'swipe') : 'none',
       reason: valid ? null : 'STATIC_CLICK', tapDurationGameSeconds: Number.isFinite(age) ? age : null,

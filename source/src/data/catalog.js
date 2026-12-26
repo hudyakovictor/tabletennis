@@ -8,11 +8,11 @@
    Catalog.canBuy() — сюда же завтра встанут серверные цены и акции.
    ===================================================================== */
 const SHOP = [
-  { id: 'r-pan', nk: 'item.r-pan', kind: 'racket', r: 'leg', price: { cur: 'gems', amt: 500 }, col: '#3A3A3A', st: [80, 60, 50], tagk: 'shop.tagNew' }
+  { id: 'r-pan', nk: 'item.r-pan', kind: 'racket', r: 'leg', price: { cur: 'gems', amt: 500 }, col: '#3A3A3A', st: null, tagk: 'shop.tagNew' }  // st: null — numeric stats hidden until equipment physics is wired shell->engine (both rackets play on base physics today)
 ];
 /* Предметы вне витрины: бесплатная стандартная ракетка (скрыта из покупки). */
 const BONUS_ITEMS = [
-  { id: 'r-standard', nk: 'item.r-standard', kind: 'racket', r: 'common', price: null, col: '#8B7355', st: [70, 70, 70] }
+  { id: 'r-standard', nk: 'item.r-standard', kind: 'racket', r: 'common', price: null, col: '#8B7355', st: null }
 ];
 const ALL_ITEMS = SHOP.concat(BONUS_ITEMS);
 const STAR_PACKS = [{ id: 'gems-80', g: 80, s: 49 }, { id: 'gems-500', g: 500, s: 249, best: 1 }, { id: 'gems-1200', g: 1200, s: 499 }];

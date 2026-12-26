@@ -72,10 +72,10 @@ test('the build embeds both real racket models and the exact external paddle atl
     }
   }
   const atlas = Buffer.from(models['r-standard'].textures[0].split(',')[1], 'base64');
-  assert.deepEqual(atlas, fs.readFileSync(path.join(repo, 'source/assets/rackets/textures/standard_atlas.png')));
-  assert.equal(crypto.createHash('sha256').update(atlas).digest('hex'), '026db3c0419634097e71ea45e7f54656f83d1a01778ef502f090d42c24fa1252');
+  assert.deepEqual(atlas, fs.readFileSync(path.join(repo, 'source/assets/rackets/textures/standard_atlas.webp')));
+  assert.equal(crypto.createHash('sha256').update(atlas).digest('hex'), 'eaa33fc64887399dd6232a6dc5ed5449cadd5f508099323d5c5066eff7234b94');
   assert.deepEqual(Buffer.from(models['r-pan'].textures[0].split(',')[1], 'base64'),
-    fs.readFileSync(path.join(repo, 'source/assets/pan/textures/ObsidianCast_BaseColor.png')));
+    fs.readFileSync(path.join(repo, 'source/assets/pan/textures/ObsidianCast_BaseColor.webp')));
 });
 
 test('old and internal CLIs cannot produce a standalone engine artifact', () => {

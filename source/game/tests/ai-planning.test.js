@@ -252,7 +252,7 @@ test('executed AI strokes land in court and keep a sane arc (no moon-ball rescue
     { p: [.2, PH.TABLE_Y + .35, -1.05], v: [-.5, -.4, -8.5], w: [260, 0, 0] },
   ];
   let checked = 0;
-  for (const level of [1, 3]) for (const b of balls) for (const archId of ['PUSH', 'CHOP', 'DROP', 'BLOCK', 'LOOP']) {
+  for (const level of [1, 2, 3]) for (const b of balls) for (const archId of ['PUSH', 'CHOP', 'DROP', 'BLOCK', 'LOOP']) {
     const game = fixture(level), ai = game.ai;
     V3.set(game.ball.p, ...b.p); V3.set(game.ball.v, ...b.v); V3.set(game.ball.w, ...b.w);
     game.ball.lastHitBy = 1; game.rallyBounces = [-1];
@@ -271,5 +271,5 @@ test('executed AI strokes land in court and keep a sane arc (no moon-ball rescue
     assert.ok(apex < .65, `${archId} level ${level} apex ${apex.toFixed(2)} m is a moon ball, not the planned stroke`);
     checked++;
   }
-  assert.equal(checked, 40);
+  assert.equal(checked, 60);
 });

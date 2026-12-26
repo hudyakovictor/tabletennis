@@ -54,6 +54,14 @@ const MATCH_RULES = Object.freeze(Object.defineProperties(Object.assign({
   captureRadius: .35,          // v3: blade + finger forgiveness (was .22 — too narrow)
   depthTolerance: .35,         // v3: auto-footwork puts the blade at the ball's depth (was .22)
   sweetRadius: .15225,         // contact-quality reference, NOT capture radius
+  /* Tap admission slop (CSS px of finger drift on release). Single source:
+   * the pointerup admission (67_player_input) and the release diagnostics
+   * (70_game.logSwipeRelease) both read these. Touch is wider than mouse
+   * because a lifting finger drifts 15-22 px on its own. MUST stay equal
+   * to CONTACT_CORRIDOR_RULES.compactFlickMinPx below (the flick band
+   * starts exactly where the tap band ends). */
+  tapSlopMousePx: 10,
+  tapSlopTouchPx: 22,
   timingMinPx: 8,
   timingMaxPx: 20,
   timingHorizon: .44,

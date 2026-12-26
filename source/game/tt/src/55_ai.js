@@ -99,7 +99,6 @@ const AI_TACTICS = {
   BUILD:  { id: 'BUILD',  pace: 0.92, risk: 0.50, depth: 0.80, wide: 0.55 },
   PRESS:  { id: 'PRESS',  pace: 1.12, risk: 0.78, depth: 0.88, wide: 0.80 },
   SAFE:   { id: 'SAFE',   pace: 0.55, risk: 0.16, depth: 0.60, wide: 0.25 },
-  DEFEND: { id: 'DEFEND', pace: 0.62, risk: 0.22, depth: 0.72, wide: 0.30 },
 };
 
 /* Serve pace and placement limits apply to the racket BEFORE the verified
@@ -488,10 +487,19 @@ class OpponentAI {
        * free; penalise only the excess over a defensive arc, never a LOB. */
       const arc = (plan.archId === 'LOB' || candidate.stroke.id === 'LOB') ? 0
         : Math.max(0, (flight.apex - PH.TABLE_Y) - .50) * .6;
-      return { racket: candidate, error, cost: error + short + paceLoss * .12 + (candidate.stroke.id !== racket.stroke.id ? .12 : 0) + arc };
+      return { racket: candidate, error, apex: flight.apex - PH.TABLE_Y,
+        cost: error + short + paceLoss * .12 + (candidate.stroke.id !== racket.stroke.id ? .12 : 0) + arc };
     };
     let best = measure(racket);
-    if (best && (plan.archId === 'DROP' || best.error <= .12 + (1 - L.placeSkill) * .10)) return racket;
+    /* Acceptance needs both a good landing AND a sane arc: a same-family
+     * candidate can land on the aim by lobbing to 1.1 m (measured PUSH/DROP
+     * at level 2), which is legal but is not the planned stroke — the
+     * player gets a free smash off it. Bad-arc candidates fall through to
+     * the same-family refine and the rescue competition, where measure()'s
+     * arc penalty prices them against sane-arc alternatives. LOB is exempt
+     * by definition (its arc IS the stroke). */
+    const arcOk = m => plan.archId === 'LOB' || m.racket.stroke.id === 'LOB' || m.apex <= .65;
+    if (best && arcOk(best) && (plan.archId === 'DROP' || best.error <= .12 + (1 - L.placeSkill) * .10)) return racket;
     const ctx = this._strokeContext(game, racket.effortBudget);
     // Keep the intended family first. Defensive rescues compete by actual
     // landing error and retained work instead of winning by loop order.
@@ -499,7 +507,7 @@ class OpponentAI {
       { ...racket, aim, aiControlled: true }, Math.max(L.skill, .9), racket.quality);
     let measured = measure(same);
     if (measured && (!best || measured.cost < best.cost)) best = measured;
-    if (best && best.error <= .12 + (1 - L.placeSkill) * .10) return best.racket;
+    if (best && arcOk(best) && best.error <= .12 + (1 - L.placeSkill) * .10) return best.racket;
     for (const id of ['BLOCK', 'PUSH', 'LOOP'].filter(id => id !== racket.stroke.id)) {
       const cand = racketForStroke(id, ctx, {
         ...this._swingOptions(plan), aim, quality: racket.quality,

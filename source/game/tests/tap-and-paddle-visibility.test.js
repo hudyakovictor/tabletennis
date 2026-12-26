@@ -7,7 +7,7 @@ const { load, root } = require('./helpers.cjs');
 
 const lib = load(['10_math.js', '12_match_rules.js', '30_physics.js', '38_paddle_motion.js',
   '40_swipe.js', '42_shot_diagnostics.js', '56_rig.js', '57_camera.js', '84_racket.js', '70_game.js'],
-  ['Game', 'GS', 'V3', 'PH', 'STROKES', 'Equipment', 'tapStrokeMetrics', 'compactStrokeMetrics', 'deriveStroke'],
+  ['Game', 'GS', 'V3', 'PH', 'MATCH_RULES', 'CONTACT_CORRIDOR_RULES', 'STROKES', 'Equipment', 'tapStrokeMetrics', 'compactStrokeMetrics', 'deriveStroke'],
   { window: { addEventListener() {} }, document: { addEventListener() {},
     body: { style: {}, classList: { toggle() {} } }, documentElement: { style: {} } } });
 const { V3, PH, GS } = lib;
@@ -74,10 +74,15 @@ test('a serve tap keeps its own neutral stroke, and a compact flick stays direct
 });
 
 test('touch tap slop admits natural finger drift as a tap, mouse keeps its tight slop', () => {
+  assert.equal(lib.MATCH_RULES.tapSlopMousePx, 10);
+  assert.equal(lib.MATCH_RULES.tapSlopTouchPx, 22);
+  assert.equal(lib.MATCH_RULES.tapSlopTouchPx, lib.CONTACT_CORRIDOR_RULES.compactFlickMinPx,
+    'the compact-flick band starts exactly where the tap band ends');
   const src = fs.readFileSync(path.join(root, 'tt/src/67_player_input.js'), 'utf8');
-  assert.match(src, /pointerType === 'mouse' \? 10 : 22/);
+  assert.match(src, /MATCH_RULES\.tapSlopMousePx : MATCH_RULES\.tapSlopTouchPx/);
   const game = fs.readFileSync(path.join(root, 'tt/src/70_game.js'), 'utf8');
-  assert.match(game, /pointerType === 'mouse' \? 10 : 22/, 'diagnostics mirror the same slop');
+  assert.match(game, /MATCH_RULES\.tapSlopMousePx : MATCH_RULES\.tapSlopTouchPx/,
+    'diagnostics read the same single source');
 });
 
 function paddleStub(over = {}) {

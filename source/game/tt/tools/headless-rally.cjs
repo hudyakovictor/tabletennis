@@ -391,7 +391,7 @@ console.log(`Объяснено законным ударом (не в гейт�
 console.log(`Покрытие детекторов: ${probeTotals.substeps} подшагов (${probeTotals.armedSteps} взведённых) · ${probeTotals.planeCrossings} пересечений плоскости клинка` +
   ` · ${probeTotals.poses} поз ракеток в кадре · ${probeTotals.screens} кадров мяча вне экрана · ${probeTotals.strokes} ударов`);
 console.log(`Позы клинка бота: мин ${minPoses} на уровень (требуется > 50) — ${posesOk ? 'ок' : 'ПРОВАЛ'}`);
-console.log(`Сторож: ${msPerFrame.toFixed(4)} мс на кадр целиком (10 подшагов 600 Гц + кадр);` +
-  ` подшаги ${benchOut.substeps.toFixed(4)} · кадр ${benchOut.frame.toFixed(4)} — бюджет 0.05`);
+console.log(`Сторож: ${msPerFrame.toFixed(4)} мс на кадр целиком (10 подшагов 600 Гц + кадр, с оверхедом стенда);` +
+  ` подшаги ${benchOut.substeps.toFixed(4)} · кадр ${benchOut.frame.toFixed(4)} · сумма ${(benchOut.substeps + benchOut.frame).toFixed(4)} — бюджет собственной работы сторожа 0.05 мс/кадр`);
 console.log(out.pass ? '\nГЕЙТЫ ЗЕЛЁНЫЕ' : '\nПРОВАЛ');
 process.exit(out.pass ? 0 : 1);
