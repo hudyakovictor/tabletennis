@@ -429,7 +429,8 @@ function classifyBaseStroke(m, ctx, sp01) {
   if (hAboveNet > C.smashHeightMin && sp01 > C.smashSpeedMin && u > C.backUMin && u < C.smashUMax) return STROKES.SMASH;
   // downward gestures = backspin family
   if (u < C.backUMin) {
-    if (depth > PH.T_HALF_LEN + C.chopDepthMargin || (fast && m.dist > C.chopDistMin)) return STROKES.CHOP;
+    if (depth > PH.T_HALF_LEN + C.chopDepthMargin || (fast && m.dist > C.chopDistMin)
+      || (sp01 > C.chopPaceMin && m.dist > C.chopDistMinDeep && depth > C.chopDeepMin)) return STROKES.CHOP;
     if (sp01 < C.dropSpeedMax && overTable && hAboveTable < C.dropTableHeightMax) return STROKES.DROP;
     return STROKES.PUSH;
   }
@@ -1060,6 +1061,15 @@ function solveServeStroke(ballP, racket, evalStroke, side, assist) {
    * legal serve. Past the budget the search stops and returns the best
    * candidate it has, so the worst case is bounded and known. */
   const FLIGHT_BUDGET = solver.flightBudget;
+  /* Hard cap on the whole solve (see STROKE_CONFIG.serve.solver.flightCap):
+   * the refinement budget above only gates the fallback/ladder passes;
+   * this one stops the main search itself, so a degenerate gesture cannot
+   * burn an unbounded number of full flights. */
+  const FLIGHT_CAP = racket.playerControlled ? solver.flightCap : solver.aiFlightCap;
+  /* Flights kept back from the search so the frame the search actually
+   * chose can still be confirmed once at the production step (the final
+   * `score(...)` below) even when the search used the whole budget. */
+  const FLIGHT_RESERVE = 2;
   let flights = 0;
   /* Metres past the net a serve's second bounce must reach to be worth
    * playing (the bat's step-in limit is 0.86 m from the centre line). */
@@ -1079,6 +1089,17 @@ function solveServeStroke(ballP, racket, evalStroke, side, assist) {
   };
 
   const score = (own, aim, dE, dA, sc, dmp, fine) => {
+    /* Hard budget gate: every search stage — the joint grid, the recovery
+     * ladders, the fallback face sweep, the safe-ladder and the player's
+     * fine placement descent — draws from the SAME counter. Before the gate
+     * was enforced here, the budget was checked only at a few loop exits, so
+     * a pathological gesture could run the whole ladder, then the recovery
+     * sweeps, then the safe-ladder and the fine descent on top of it:
+     * measured 163–184 flights (~220–310 ms) against a declared budget of 70.
+     * Two flights are reserved so the final confirmation of the chosen frame
+     * (and the deep-enough re-check) can still run when the search is
+     * exhausted; every rejected call returns Infinity and never wins. */
+    if (flights >= FLIGHT_CAP - FLIGHT_RESERVE) { legal = false; why = 'budget'; return Infinity; }
     flights++;
     evalStroke(dE, dA, sc, dmp, v, w);
     legal = false; why = 'none';
@@ -1467,6 +1488,12 @@ function solveServeStroke(ballP, racket, evalStroke, side, assist) {
 
   // A weaker player keeps part of their own error — but never to the point
   // of an illegal serve, which is simply not fun.
+  /* Fine placement descent steps (radians). The old four-step ladder ran
+   * 14 directions × 4 steps = 56 coarse flights plus a fine confirmation
+   * for every improving neighbour. The last 0.015 step is what converges
+   * the placement to the centimetre, so it stays; the budget gate bounds
+   * the pathological tail instead of starving the normal path. */
+  const PLACE_STEPS = [.10, .06, .03, .015];
   if (racket.playerControlled && bOwn) {
     // Fine placement after finding the serve's bounce sequence. Do not stop
     // merely because a central serve happens to be legal. The 56-neighbour
@@ -1481,6 +1508,10 @@ function solveServeStroke(ballP, racket, evalStroke, side, assist) {
     bV = score(bOwn, bAim, bE, bA, bS, bD, true);
     // Lift and pace are coupled by the stronger physical curve; checking
     // only one axis can trap a cross-court short serve in a local optimum.
+    /* Axis and diagonal moves: the diagonal entries are not redundant here.
+     * Removing them to save 12 coarse flights per serve measured a real
+     * placement regression (right-side aims converged to the wrong side of
+     * the table), so the budget is spent elsewhere. */
     const dirs = step => [[0, step, 1], [0, -step, 1], [step, 0, 1], [-step, 0, 1],
       [0, 0, 1 + step], [0, 0, 1 - step], [step, 0, 1 + step], [step, 0, 1 - step],
       [-step, 0, 1 + step], [-step, 0, 1 - step], [step, step, 1], [step, -step, 1],
@@ -1494,7 +1525,7 @@ function solveServeStroke(ballP, racket, evalStroke, side, assist) {
        * all-fine descent; the coarse-first fast path below is only for
        * points that are already legal, where fine confirmation still gates
        * every accepted move. */
-      for (const step of [.10, .06, .03, .015]) {
+      for (const step of PLACE_STEPS) {
         for (const [de, da, ds] of dirs(step)) {
           const sc = Math.min(speedCap / Math.max(.5, racket.vmag), bS * ds);
           const cost = score(bOwn, bAim, bE + de, bA + da, sc, bD, true);
@@ -1503,7 +1534,7 @@ function solveServeStroke(ballP, racket, evalStroke, side, assist) {
       }
     } else {
       let cV = score(bOwn, bAim, bE, bA, bS, bD, false);
-      for (const step of [.10, .06, .03, .015]) {
+      for (const step of PLACE_STEPS) {
         for (const [de, da, ds] of dirs(step)) {
           const sc = Math.min(speedCap / Math.max(.5, racket.vmag), bS * ds);
           const cCost = score(bOwn, bAim, bE + de, bA + da, sc, bD, false);

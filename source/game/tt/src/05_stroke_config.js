@@ -43,15 +43,32 @@ const STROKE_CONFIG = {
   classification: {
     serveSideLatThreshold: 0.35, serveCurlThreshold: 0.38,
     serveHorizontalUMax: 0.12, serveFastDistMin: 0.25,
-    serveFastSpeedThreshold: 0.92, serveFastUMax: 0.45, serveBackUMin: -0.18,
+    /* SERVE_FAST used to need sp01 > 0.92 — releaseSpeed > 3.86 units/s,
+     * i.e. a 0.34 m flick in under 88 ms, faster than a real wrist flick
+     * reaches. The window is a firm forward serve, not a world-record
+     * twitch: 0.72 is a deliberate, reachable flick (releaseSpeed > 3.0). */
+    serveFastSpeedThreshold: 0.72, serveFastUMax: 0.45, serveBackUMin: -0.18,
     fastSpeedThreshold: 0.60, veryFastSpeedThreshold: 0.92, slowSpeedThreshold: 0.30,
     defaultBallHeight: 0.18, defaultBallDepth: 1.2, defaultIncomingSpeed: 6,
     overTableMargin: 0.02, touchDistMax: 0.050, touchSpeedMax: 0.45,
     blockIncomingSpeed: 7, blockIncomingTop: 70, dropHeightMax: 0.34,
     arcSensRange: [0.6, 1.8], arcCurlThreshold: 0.55, arcDistMin: 0.028,
     arcBendMin: 1.035, arcTurnCoherenceMin: 0.82, arcStraightnessMax: 0.74, arcStrongCurlThreshold: 0.90,
-    smashHeightMin: 0.14, smashSpeedMin: 0.52, smashUMax: 0.52,
+    /* SMASH is a finishing shot on a ball clearly ABOVE the tape. At
+     * 0.14 m the window swallowed ordinary drives: a firm drive on a ball
+     * 15–20 cm over the net (hAboveNet 0.15–0.20) was reclassified as a
+     * smash, so the DRIVE tip was unreachable exactly where a drive is
+     * most natural. 0.20 m keeps the finishing window for genuinely high
+     * balls (a loop that hangs) and lets drives live below it. */
+    smashHeightMin: 0.20, smashSpeedMin: 0.52, smashUMax: 0.52,
     backUMin: -0.28, chopDepthMargin: 0.40, chopDistMin: 0.20,
+    /* CHOP from a normal stance: the old window was depth > 1.77 m OR
+     * (fast AND dist > 0.2), so a long, moderately-paced downward swipe at
+     * a normal depth (1.1–1.6 m) fell through to PUSH. A chop is a deep
+     * defensive shot: any real swipe (dist > 0.12) with decent pace
+     * (sp01 > 0.45) on a ball beyond the stance (depth > 1.05 m) is a
+     * chop. The depth guard keeps PUSH alive for close/short balls. */
+    chopDeepMin: 1.05, chopPaceMin: 0.45, chopDistMinDeep: 0.12,
     dropSpeedMax: 0.22, dropTableHeightMax: 0.35,
     /* horizontalUMax — окно «чисто бокового» свайпа в розыгрыше, ~±10°.
      * Расширять нельзя: замер обучающих жестов даёт у DRIVE и SMASH |u| = 0.196,
@@ -137,7 +154,22 @@ const STROKE_CONFIG = {
       counterAim: 0.9, sideK: 1.30, fwdK: 1.15, steps: 5, coarseDt: 1 / 120, courtMargin: 0.01 },
     curlRecoveryThreshold: 0.55, curlRecoveryK: 0.30,
     solver: {
-      coarseDt: 1 / 170, maxT: 2.2, flightBudget: 70,
+    /* Two different caps, deliberately separate:
+     * - flightBudget is the REFINEMENT budget: the fallback-face and
+     *   ladder passes only run while the solve has flightBudget left.
+     *   Kept at 70 — the historical bound the solver contract tests
+     *   assert ("the shared full-solver budget was not inflated").
+     * - flightCap is the HARD cap on the whole solve, enforced in
+     *   solveServeStroke's score(): every rejected call returns Infinity
+     *   and never wins, so the worst case is bounded and known. Calibrated
+     *   to the measured normal path: a full-quality player serve needs
+     *   145–184 flights, so 200 bounds the pathological tail (the old code
+     *   had NO cap on the main path — a degenerate gesture ran 450+
+     *   flights, ~730 ms) without starving the search. AI serves get a
+     *   larger cap: their three aim-depth passes plus the safe ladder
+     *   legitimately need up to ~220 flights on backspin serves. */
+    coarseDt: 1 / 170, maxT: 2.2, flightBudget: 70,
+    flightCap: 200, aiFlightCap: 240,
       paceWeights: [0.85, 0.17], spinWeight: 10, minPastNet: 0.70,
       depthSpan: 0.50, deadZoneWeight: 5, paceScaleRange: [0.16, 4.5],
       ownBounce: { lateralK: 0.35, depth: 0.78, aimDepthK: 0.16 },
