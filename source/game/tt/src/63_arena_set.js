@@ -141,9 +141,19 @@ function arenaBoxGeo(g, cx, cy, cz, sx, sy, sz) {
    the head-dot texture three times so the dots read as rows of people. */
 function geoArenaCrowd() {
   const g = geoAlloc(64, 96);
-  // back bank, leaning away from the court
-  arenaQuadGeo(g, [[-13.5, .30, -7.4], [13.5, .30, -7.4], [13.5, 2.55, -9.3], [-13.5, 2.55, -9.3]],
-    [0, 0, 2.8, 1], [0, .41, .91]);
+  // Back stand in three stepped tiers with dark fascias between them. A
+  // single leaning plane reads as a wallpaper of dots; steps give the eye
+  // the horizontal structure it expects from seating, and the head texture
+  // lines up row-for-row with each tier.
+  const tiers = [
+    { y0: .30, y1: 1.30, z0: -7.4, z1: -8.24, v0: 0, v1: .40 },
+    { y0: 1.40, y1: 1.95, z0: -8.34, z1: -8.80, v0: .44, v1: .68 },
+    { y0: 2.05, y1: 2.55, z0: -8.90, z1: -9.32, v0: .72, v1: .96 },
+  ];
+  for (const t of tiers) {
+    arenaQuadGeo(g, [[-13.5, t.y0, t.z0], [13.5, t.y0, t.z0], [13.5, t.y1, t.z1], [-13.5, t.y1, t.z1]],
+      [0, t.v0, 2.8, t.v1 - t.v0], [0, .41, .91]);
+  }
   // Side banks stop level with the table's far half. Running them past the
   // player puts a grazing, near-black plane across the top corner of a 4:3
   // frame; behind the table they read as stands.
@@ -161,6 +171,18 @@ function geoArenaCrowd() {
 }
 
 /* LED ribbon along the front edge of every bank. */
+/* Tier fascias: the dark lips that separate one row of seating from the
+   next. With no light to model the steps, these bands are what makes the
+   stand read as steps instead of a painted slope. */
+function geoArenaFascia() {
+  const g = geoAlloc(16, 24);
+  for (const t of [[1.30, -8.24], [1.95, -8.80], [2.55, -9.32]]) {
+    arenaQuadGeo(g, [[-13.5, t[0], t[1] + .07], [13.5, t[0], t[1] + .07], [13.5, t[0] + .11, t[1] + .07], [-13.5, t[0] + .11, t[1] + .07]],
+      [0, 0, 1, 1], [0, 0, 1]);
+  }
+  return g;
+}
+
 function geoArenaRibbon() {
   const g = geoAlloc(16, 24);
   const y0 = .40, y1 = .58;
@@ -279,6 +301,7 @@ class ArenaSet {
       crowd: R.mesh(geoArenaCrowd()),
       ribbon: R.mesh(geoArenaRibbon()),
       barrier: R.mesh(geoArenaBarrier()),
+      fascia: R.mesh(geoArenaFascia()),
       mat: typeof geoCourtMat === 'function' ? R.mesh(geoCourtMat()) : null,
       rig: R.mesh(geoArenaRig()),
       lenses: R.mesh(geoArenaLenses()),
@@ -290,6 +313,7 @@ class ArenaSet {
       crowd: { color: [.80, .84, .94], tex: this.tex.crowd, rough: 1, emissive: [.006, .008, .011], doubleSided: true },
       ribbon: { color: [1, 1, 1], tex: this.tex.led, emissive: [.070, .34, .46], rough: .55, doubleSided: true },
       board: { color: [1, 1, 1], tex: this.tex.board, rough: .8, emissive: [.016, .022, .032], doubleSided: true },
+      fascia: { color: [.22, .27, .36], rough: .7, emissive: [.022, .034, .052] },
       mat: { color: [.50, .58, .66], tex: this.tex.mat, rough: .74 },
       rig: { color: [.075, .085, .10], rough: .52, metal: .55 },
       lens: { color: [1, 1, 1], emissive: [.95, .78, .48], unlit: true, rough: 1, doubleSided: true },
@@ -310,6 +334,7 @@ class ArenaSet {
   /** Static geometry: walls are already drawn by the scene, this is the set. */
   draw(R) {
     R.draw(this.mesh.crowd, this.M.I, this.mat.crowd);
+    R.draw(this.mesh.fascia, this.M.I, this.mat.fascia);
     R.draw(this.mesh.barrier, this.M.I, this.mat.board);
     if (this.mesh.mat) R.draw(this.mesh.mat, this.M.I, this.mat.mat);
     R.draw(this.mesh.ribbon, this.M.I, this.mat.ribbon);
