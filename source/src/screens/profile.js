@@ -21,6 +21,7 @@ Router.def('profile', {
       }).join('')}</div>${!total ? `<p class="club-first">${t('desk.firstMatch')}</p>` : ''}</section></div>
       <div class="club-gates"><button data-act="rewards">${Art.icon('gift')}<span>${t('desk.rewards')}</span><small class="notice-count num" hidden></small></button>
         ${[['pass','desk.pass','star'], ['ranks','ranks.title','cup'], ['shop','nav.shop','market']].map(([id, key, icon]) => `<button data-route="${id}">${Art.icon(icon)}<span>${t(key)}</span></button>`).join('')}</div>
+      ${!total ? `<section class="club-empty"><h2>${t('profile.emptyTitle')}</h2><ol>${[['profile.emptyStep1', 'profile.emptyStep1D'], ['profile.emptyStep2', 'profile.emptyStep2D'], ['profile.emptyStep3', 'profile.emptyStep3D']].map(([head, body], i) => `<li><i aria-hidden="true">${i + 1}</i><b>${t(head)}</b><span>${t(body)}</span></li>`).join('')}</ol><button class="b3 green" data-route="hub">${t('profile.emptyCta')}</button></section>` : ''}
       ${total ? `<dl class="club-record">${[['profile.matches',total], ['profile.wins',S.wins], ['profile.winrate',wr + '%']].map(([key, n]) => `<div><dt>${t(key)}</dt><dd class="num">${n}</dd></div>`).join('')}</dl>` : ''}
       ${this.ratingPanel()}
       ${this.technique()}

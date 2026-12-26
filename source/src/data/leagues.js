@@ -1,14 +1,22 @@
 /* ---------- лиги и демо-соперники (данные; имена лиг — через i18n) ---------- */
+/* Demo rivals. A row carries both scripts: a Russian nickname in the Russian
+   build and a Latin one in English, so the board never mixes alphabets
+   (`en`/`es` are the full and short English forms). */
 const PEOPLE = [
-  { n: 'Максим Дорохов', s: 'М. Дорохов', r: 2210, c: ['#2EC9FF', '#1A3FA8'], club: 'Spin Lab', wr: 71 },
-  { n: 'Анна Коваль', s: 'А. Коваль', r: 2195, c: ['#FF7AD9', '#7A1FA8'], club: 'Arena 4', wr: 64 },
-  { n: 'Влад Соколов', s: 'В. Соколов', r: 2170, c: ['#7CFF8A', '#127A3A'], club: 'Topspin', wr: 58 },
-  { n: 'Игорь Петров', s: 'И. Петров', r: 2050, c: ['#FFC93A', '#A8531F'], club: 'Arena 2', wr: 52 },
-  { n: 'Тимур Сафин', s: 'Т. Сафин', r: 1990, c: ['#B48CFF', '#3B1FA8'], club: 'Kazan PP', wr: 49 },
-  { n: 'Дарья Мороз', s: 'Д. Мороз', r: 2320, c: ['#7DF3FF', '#0E6A8A'], club: 'Ice Spin', wr: 66 },
-  { n: 'Роман Ким', s: 'Р. Ким', r: 2080, c: ['#FF9A6B', '#A81F2A'], club: 'Seoul Club', wr: 55 },
-  { n: 'Lee Jun', s: 'Lee Jun', r: 2410, c: ['#FFE680', '#A86A00'], club: 'Busan', wr: 74 }
+  { n: 'Максим Дорохов', s: 'М. Дорохов', en: 'Maxim Dorokhov', es: 'M. Dorokhov', r: 2210, c: ['#2EC9FF', '#1A3FA8'], club: 'Spin Lab', wr: 71 },
+  { n: 'Анна Коваль', s: 'А. Коваль', en: 'Anna Koval', es: 'A. Koval', r: 2195, c: ['#FF7AD9', '#7A1FA8'], club: 'Arena 4', wr: 64 },
+  { n: 'Влад Соколов', s: 'В. Соколов', en: 'Vlad Sokolov', es: 'V. Sokolov', r: 2170, c: ['#7CFF8A', '#127A3A'], club: 'Topspin', wr: 58 },
+  { n: 'Игорь Петров', s: 'И. Петров', en: 'Igor Petrov', es: 'I. Petrov', r: 2050, c: ['#FFC93A', '#A8531F'], club: 'Arena 2', wr: 52 },
+  { n: 'Тимур Сафин', s: 'Т. Сафин', en: 'Timur Safin', es: 'T. Safin', r: 1990, c: ['#B48CFF', '#3B1FA8'], club: 'Kazan PP', wr: 49 },
+  { n: 'Дарья Мороз', s: 'Д. Мороз', en: 'Daria Moroz', es: 'D. Moroz', r: 2320, c: ['#7DF3FF', '#0E6A8A'], club: 'Ice Spin', wr: 66 },
+  { n: 'Роман Ким', s: 'Р. Ким', en: 'Roman Kim', es: 'R. Kim', r: 2080, c: ['#FF9A6B', '#A81F2A'], club: 'Seoul Club', wr: 55 },
+  { n: 'Ли Джун', s: 'Ли Джун', en: 'Lee Jun', es: 'Lee Jun', r: 2410, c: ['#FFE680', '#A86A00'], club: 'Busan', wr: 74 }
 ];
+const personName = (p, short) => {
+  if (!p) return '';
+  const ru = typeof I18n !== 'undefined' && I18n.lang === 'ru';
+  return ru ? (short ? p.s : p.n) : (short ? (p.es || p.s) : (p.en || p.n));
+};
 const ME_COL = ['#FF7A4D', '#B4161E'];
 const LEAGUES = [
   { id: 'bronze', k: 'league.bronze', min: 900, c: ['#E3A06B', '#8A4A1F'] },

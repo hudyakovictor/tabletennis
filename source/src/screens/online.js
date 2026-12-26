@@ -155,7 +155,13 @@ Router.def('online', {
         body.innerHTML = `<section class="room-entry"><span class="room-emblem" aria-hidden="true">${Art.icon('users')}</span><h1>${t('desk.roomTitle')}</h1><p class="net-note" role="status"></p>
           <button class="arena-confirm" data-act="create">${Art.icon('plus')}${t('net.create')}</button>
           <div class="room-join"><label for="netIn">${t('net.codePh')}</label><div><input id="netIn" class="net-in num" maxlength="5" autocapitalize="characters" autocomplete="off" spellcheck="false"><button data-act="join">${t('net.join')}</button></div></div>
-          <details><summary>${t('desk.connection')}</summary><p>${t('net.relay')} · ${netEsc(relay ? relay.replace(/^wss?:\/\//, '') : t('net.relayNone'))}</p></details></section>`;
+          <details><summary>${t('desk.connection')}</summary><p>${t('net.relay')} · ${netEsc(relay ? relay.replace(/^wss?:\/\//, '') : t('net.relayNone'))}</p></details></section>
+          <div class="pnl inset net-relay rise" style="--d:2"><span>${Art.icon('info', { c: '#9BE8FF' })}</span>
+            <p>${t('net.relay')} <b class="num">${netEsc(relay ? relay.replace(/^wss?:\/\//, '') : t('net.relayNone'))}</b></p></div>
+          <ol class="room-steps rise" style="--d:3">
+            <li><b class="num">1</b><span>${t('net.step1')}</span></li>
+            <li><b class="num">2</b><span>${t('net.step2')}</span></li>
+            <li><b class="num">3</b><span>${t('net.step3')}</span></li></ol>`;
         body.querySelector('#netIn').value = code; body.dataset.lang = I18n.lang;
       }
       body.querySelector('.net-note').textContent = note; return;

@@ -12,15 +12,15 @@ function refreshSettingsCalibration(w, message) {
   const registry = GameHost.calibrationRegistry.filter(entry => visible.has(entry.key)), state = GameHost.calibration;
   const ready = GameHost.ready && GameHost.calibrationReady && registry.length && state;
   reset.disabled = !ready;
-  summary.textContent = registry.length ? t('set.calibOpen', { n: registry.length }) : settingsText('Калибровка ждёт движок', 'Calibration awaits the engine');
+  summary.textContent = registry.length ? t('set.calibOpen', { n: registry.length }) : settingsText('Калибровка ждёт движок', 'Calibration is waiting for the engine');
   const motion = w.querySelector('[data-motion-state]');
-  motion.textContent = effectiveReducedMotion() ? settingsText('Меньше движения: распоряжение ОС или твоя настройка.', 'Reduced motion: ordered by your OS or your setting.') : '';
+  motion.textContent = effectiveReducedMotion() ? settingsText('Меньше движения: так решила ОС или ты.', 'Reduced motion: set by your OS or by you.') : '';
   const hint = w.querySelector('[data-hint-state]');
-  hint.textContent = ready && state.hint && !state.hint.allowed ? settingsText('Матч живёт по регламенту. Твоя настройка помощи сохранена.', 'The match follows regulation. Your guidance setting is saved.') : '';
+  hint.textContent = ready && state.hint && !state.hint.allowed ? settingsText('В матче действует регламент. Твоя настройка сохранена.', 'Tournament rules fix this for the match. Your setting is saved.') : '';
   if (!ready) {
     list.replaceChildren(); delete list.dataset.keys;
     const waiting = document.createElement('p'); waiting.className = 'dim'; waiting.setAttribute('role', 'status');
-    waiting.textContent = settingsText('Движок ещё не подписал значения. Ждём подтверждения настроек.', 'Values await the engine signature. Waiting for settings confirmation.');
+    waiting.textContent = settingsText('Движок ещё не подтвердил значения. Ждём.', 'Waiting for the engine to confirm these values.');
     list.appendChild(waiting); return;
   }
   if (list.dataset.keys !== registry.map(entry => entry.key).join('|')) {
@@ -50,16 +50,16 @@ function refreshSettingsCalibration(w, message) {
     const requested = calibrationLabel(entry, state.values.requested[entry.key]), effective = calibrationLabel(entry, state.values.effective[entry.key]);
     row.querySelector('.cal-v').textContent = reason === 'competitive' && entry.competitiveLocked ? effective : requested;
     let text = '';
-    if (pending) text = settingsText('Сохранено. Движок ещё согласовывает.', 'Saved. Engine approval pending.');
+    if (pending) text = settingsText('Сохранено. Ждём подтверждения движка.', 'Saved. Waiting for the engine to confirm.');
     else if (reason === 'competitive') text = entry.competitiveLocked
-      ? settingsText(`По регламенту: ${effective}. Твои ${requested} сохранены.`, `Regulation value: ${effective}. Your ${requested} is saved.`)
-      : entry.scope === 'inspector' ? settingsText(`Инспектор сюда не допущен. Сохранено ${requested}.`, `Inspector not admitted in this mode. ${requested} is saved.`)
-        : settingsText(`Учебные подсказки сюда не допущены. Сохранено ${requested}.`, `Training hints not admitted in this mode. ${requested} is saved.`);
-    else if (reason === 'training-only') text = settingsText('Только для обучения. Настройка сохранена, в матче не действует.', 'Training only. Setting saved, inactive in matches.');
-    else if (reason === 'hint-off') text = settingsText('Подсказки выключены. Настройка осталась в памяти.', 'Hints off. The setting remains on file.');
-    else if (reason === 'inspector-off') text = settingsText('Инспектор ждёт вызова. Включи отдельной кнопкой в игре.', 'Inspector on standby. Enable it with the in-game button.');
-    else if (reason === 'reduced-motion') text = settingsText('Меньше движения: эффект выключен. Настройка сохранена.', 'Reduced motion: effect disabled. Setting saved.');
-    else if (reason === 'trail-off') text = settingsText('Шлейф выключен. Мяч летит без подписи.', 'Trail off. The ball flies unsigned.');
+      ? settingsText(`По регламенту: ${effective}. Твоё значение ${requested} сохранено.`, `Tournament value: ${effective}. Your ${requested} is saved.`)
+      : entry.scope === 'inspector' ? settingsText(`В этом режиме инспектор выключен. Сохранено: ${requested}.`, `The inspector is off in this mode. ${requested} saved.`)
+        : settingsText(`Учебные подсказки в этом режиме выключены. Сохранено: ${requested}.`, `Training hints are off in this mode. ${requested} saved.`);
+    else if (reason === 'training-only') text = settingsText('Только для обучения. Сохранено, в матчах не действует.', 'Training only. Saved, but inactive in matches.');
+    else if (reason === 'hint-off') text = settingsText('Подсказки выключены. Настройка сохранена.', 'Hints are off. Your setting is kept.');
+    else if (reason === 'inspector-off') text = settingsText('Инспектор в режиме ожидания. Включается кнопкой в игре.', 'The inspector is on standby. Turn it on in-game.');
+    else if (reason === 'reduced-motion') text = settingsText('Меньше движения: эффект выключен. Настройка сохранена.', 'Reduced motion: the effect is off. Setting saved.');
+    else if (reason === 'trail-off') text = settingsText('Шлейф выключен. Мяч летит без следа.', 'Trail off. The ball flies without a trail.');
     else if (requested !== effective) text = settingsText(`Действует: ${effective}. Сохранено: ${requested}.`, `Active: ${effective}. Saved: ${requested}.`);
     note.textContent = text; note.hidden = !text;
     input.setAttribute('aria-valuetext', text ? `${requested}. ${text}` : effective);
@@ -121,7 +121,7 @@ function openSettings() {
       <div class="seg" id="dseg" role="group" aria-label="${t('set.diff')}"><span class="pill"></span>${DIFFS.map((d) => `<button data-v="${d.id}" class="${S.diff === d.id ? 'on' : ''}">${t(d.tk)}</button>`).join('')}</div>
       <div class="settings-diff-info" id="diffDescription">${t(diffOf(S.diff).sk)}</div>
     </div>
-    <div class="pnl sgroup">${row('sfx', t('set.sfx'), 'sound', t('set.sfxD'))}${row('vibro', t('set.vibro'), 'vibe', t('set.vibroD'))}${row('hint', t('set.hint'), 'target', settingsText('Маркеры и ранний сигнал мяча. В соревновании помощь выдаётся по регламенту.', 'Markers and early ball cues. Competition rations guidance by regulation.'))}${row('rm', t('set.rm'), 'motion', t('set.rmD'))}</div>
+    <div class="pnl sgroup">${row('sfx', t('set.sfx'), 'sound', t('set.sfxD'))}${row('vibro', t('set.vibro'), 'vibe', t('set.vibroD'))}${row('hint', t('set.hint'), 'target', settingsText('Кольцо у точки встречи и ранний сигнал мяча. В турнирах подсказки ограничены регламентом.', 'A ring at the contact point and an early ball cue. Tournament rules limit in-match guidance.'))}${row('rm', t('set.rm'), 'motion', t('set.rmD'))}</div>
     <p class="dim" data-motion-state style="font-size:11px;margin:6px 4px"></p><p class="dim" data-hint-state style="font-size:11px;margin:6px 4px"></p>
     <div class="cap" style="margin:18px 4px 8px">${settingsText('Уровни звука', 'Audio levels')}</div>
     <div class="pnl calib"><div class="cal-list" style="padding-top:14px" data-audio-list>${audioRows}<p class="dim" data-audio-state style="font-size:11px;margin:0"></p></div></div>
@@ -134,7 +134,7 @@ function openSettings() {
     <details class="pnl calib" data-calibration><summary class="cal-sum">${Art.icon('target', { c: '#9BE8FF' })} <span data-cal-summary></span></summary><div class="cal-list" data-cal-list></div><div class="cal-foot"><button class="b3 dark sm block" data-a="calReset" disabled>${t('set.calibReset')}</button></div></details>
     <div class="cap" style="margin:18px 4px 8px">${t('set.missesTitle')} <small class="dim" style="text-transform:none;font-weight:400;font-size:11px">${t('set.missesHint')}</small></div>
     <div class="pnl sgroup miss-gallery">
-      ${row('debug', settingsText('Диагностическая запись', 'Diagnostic recording'), 'target', settingsText('Улики для разбора остаются на устройстве. По умолчанию запись выключена.', 'Evidence for review stays on this device. Recording is off by default.'), GameHost.debug)}
+      ${row('debug', settingsText('Диагностическая запись', 'Diagnostic recording'), 'target', settingsText('Материалы для разбора остаются на устройстве. По умолчанию запись выключена.', 'Evidence stays on this device. Recording is off by default.'), GameHost.debug)}
       ${row('missShots', t('set.missesSave'), 'target', t('set.missesSaveD'))}
       <div class="srow"><span class="st"><b>${t('set.missesSize')}</b></span>
         <select data-miss-size aria-label="${t('set.missesSize')}">${MISS_SHOT_SIZES.map(n => `<option value="${n}" ${S.missShotHalf === n ? 'selected' : ''}>${t('set.missesSize' + n)}</option>`).join('')}</select></div>
@@ -149,9 +149,9 @@ function openSettings() {
       let displayedShots = [], clearTimer = 0;
       const refreshAudio = () => {
         const values = repairAudioLevels(S.audioLevels, S.volume);
-        w.querySelector('[data-audio-state]').textContent = S.sfx === false ? settingsText('Звук выключен. Уровни не пострадали.', 'Muted. Your levels survived.')
-          : values.master === 0 ? settingsText('Общая громкость 0%. Тишина в полном составе.', 'Master volume 0%. Silence at full strength.')
-          : values.effects === 0 ? settingsText('Эффекты и интерфейс выключены (0%). Без звуковых свидетелей.', 'Effects and interface sounds off (0%). No audible witnesses.') : '';
+        w.querySelector('[data-audio-state]').textContent = S.sfx === false ? settingsText('Звук выключен. Уровни сохранены.', 'Muted. Levels are unchanged.')
+          : values.master === 0 ? settingsText('Общая громкость 0%. Полная тишина.', 'Master volume 0%. Full silence.')
+          : values.effects === 0 ? settingsText('Эффекты и интерфейс выключены (0%).', 'Effects and interface sounds off (0%).') : '';
       };
       refreshAudio(); refreshSettingsCalibration(w);
       const off = GameHost.on(message => {

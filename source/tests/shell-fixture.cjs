@@ -31,7 +31,8 @@ async function pageFixture(t, browser, screens = [], { width = 390, height = 844
     const saveNow = () => trace.saves.push(JSON.parse(JSON.stringify(S))); const save = saveNow;`;
   const leagues = screens.includes('result') ? read('data/leagues.js') : `
     const PEOPLE = [{n:'One Player',s:'One Player',r:1200,club:'Club',wr:50,c:['#fff','#ccc']}, {n:'Two Player',s:'Two Player',r:1100,club:'Club',wr:50,c:['#fff','#ccc']}, {n:'Three Player',s:'Three Player',r:1050,club:'Club',wr:50,c:['#fff','#ccc']}, {n:'Four Player',s:'Four Player',r:950,club:'Club',wr:50,c:['#fff','#ccc']}, {n:'Five Player',s:'Five Player',r:900,club:'Club',wr:50,c:['#fff','#ccc']}, {n:'Six Player',s:'Six Player',r:850,club:'Club',wr:50,c:['#fff','#ccc']}];
-    const leagueOf = () => ({id:'bronze',min:0}), nextLeague = () => null, leagueName = () => 'Bronze';`;
+    const leagueOf = () => ({id:'bronze',min:0}), nextLeague = () => null, leagueName = () => 'Bronze';
+    const personName = (p, short) => p ? (short ? p.s : p.n) : '';`;
   const stubs = `
     const trace = { saves: [], host: [], messages: [], audio: [], fx: [], grants: 0 };
     Date.now = () => Date.parse('2026-10-20T00:00:00Z');

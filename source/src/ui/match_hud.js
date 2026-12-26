@@ -93,6 +93,18 @@ const MatchHUD = (() => {
       if (into) into.append(node); return node;
     };
     const text = (node, value) => { const s = String(value); if (node.textContent !== s) node.textContent = s; };
+    /* Below 361 px the name column is ~59 px, which cut "Anton Spin" to
+     * "Anton Sp…". Boards print an initial and a surname; fall back to that by
+     * viewport width instead of measuring layout on every snapshot. */
+    const displayName = (value) => {
+      const win = root.ownerDocument && root.ownerDocument.defaultView;
+      if (!win || !(win.innerWidth <= 360)) return value;
+      const parts = String(value).trim().split(/\s+/);
+      if (parts.length < 2 || parts.length > 3) return value;
+      if (!parts.every(part => /^[\p{L}][\p{L}.'’-]*$/u.test(part))) return value;
+      const short = parts[0].slice(0, 1) + '. ' + parts.slice(1).join(' ');
+      return short.length > 10 ? parts.slice(1).join(' ') : short;
+    };
     const attr = (node, key, value) => { const s = String(value); if (node.getAttribute(key) !== s) node.setAttribute(key, s); };
     const number = (value, fallback = 0) => Number.isFinite(value) ? value : fallback;
     const bounded = (value, max = 100) => Math.max(0, Math.min(max, number(value)));
@@ -221,7 +233,7 @@ const MatchHUD = (() => {
         const data = snapshot.players?.find(item => item?.side === (i ? -1 : 1));
         const available = enabled && Number.isFinite(data?.capacity) && Number.isFinite(data?.energy);
         const capacity = bounded(data?.capacity ?? 100), energy = bounded(data?.energy, capacity);
-        text(p.playerName, name(i)); attr(p.playerName, 'title', name(i));
+        text(p.playerName, displayName(name(i))); attr(p.playerName, 'title', name(i));
         text(p.serve, ''); attr(p.serve, 'aria-label', tr('hud.announceServe', { name: name(i) }));
         attr(p.serve, 'title', tr('hud.serve')); p.serve.hidden = snapshot.server !== (i ? -1 : 1);
         text(p.score, Number.isSafeInteger(snapshot.score?.[i]) && snapshot.score[i] >= 0 ? snapshot.score[i] : tr('hud.missing'));

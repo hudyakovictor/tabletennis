@@ -521,7 +521,7 @@ test('report real stroke comparison, supported zero spin and missing/partial dat
   assert.match(html, /data-metric="speed-avg" data-coverage="partial"><abbr[^>]*>0\*<\/abbr>/);
   assert.doesNotMatch(html, /data-metric="spin-/); assert.ok(html.includes('Соперник'));
   html = f.result.render({ win: false, me: 4, op: 7, opp: 0, stats: { hits: 38, perfect: 5, maxRally: 12, acc: 81 } });
-  assert.ok(html.includes('Нет записи контактов') && html.includes('Нет данных о технике ударов'));
+  assert.ok(html.includes('Контакты в этом матче не записаны') && html.includes('Разбор техники ударов для этого матча недоступен'));
   assert.doesNotMatch(html, /data-metric=|data-stroke=|81%/);
   const css = read('css/screens_battle.css').split('/* ---------- RESULT ---------- */')[1].split('/* ---------- CHEST OPEN ---------- */')[0];
   assert.match(css, /\.res\{[^}]*flex-direction:column[^}]*overflow:hidden/);

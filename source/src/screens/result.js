@@ -164,7 +164,7 @@ Router.def('result', {
       if (typeof Progress !== 'undefined' && d.durationMs > 0) {
         const o = PEOPLE[d.opp] || {};
         Progress.match({ me: d.me, op: d.op, durationMs: d.durationMs, mode: d.mode,
-          oppRating: report.oppRating, oppName: o.s, quit: d.quit === true, bestRally: d.stats?.maxRally });
+          oppRating: report.oppRating, oppName: personName(o, true), quit: d.quit === true, bestRally: d.stats?.maxRally });
         if (report.levelUp) Progress.level({ level: S.level, durationMs: d.durationMs, xp: S.xp });
       }
       // The report shows the actual slot assignment and post-rollover XP immediately.

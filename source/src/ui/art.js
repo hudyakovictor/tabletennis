@@ -189,12 +189,39 @@ const Art = (() => {
       </g></svg>`;
   }
 
-  /* аватар: генеративный портрет + рамка лиги */
+  /* Club crest. The game has no people in it, so a leaderboard row cannot be
+   a portrait: each player is a club colour plus a blade-and-ball emblem.
+   Deterministic per key, so the same row is recognisable between screens. */
+  const CREST = [
+    ['#123a56', '#4fd1ff'], ['#4a1f33', '#ff8a6b'], ['#242a55', '#b9b4ff'],
+    ['#123c31', '#5bf0b4'], ['#4a3413', '#ffc56b'], ['#2c1d45', '#d8a8ff'],
+  ];
+  function crestOf(key) {
+    const s = String(key || 'me');
+    let h = 0x811c9dc5;
+    for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+    return CREST[(h >>> 0) % CREST.length];
+  }
   function avatar(key, size = 48, { ring = null, round = true } = {}) {
-    const src = AVATARS[key] || AVATARS.me;
+    const [deep, bright] = crestOf(key);
     const r = round ? '50%' : Math.round(size * .28) + 'px';
-    const border = ring ? `box-shadow:0 0 0 2px ${ring},0 0 14px ${ring}66;` : '';
-    return `<span class="avatar" style="display:block;width:${size}px;height:${size}px;border-radius:${r};background:#111 url(${src}) center/cover;${border}"></span>`;
+    const edge = ring ? `,0 0 0 2px ${ring},0 0 14px ${ring}66` : '';
+    const g = Math.round(size * .74);
+    return `<span class="avatar" style="display:grid;place-items:center;width:${size}px;height:${size}px;border-radius:${r};overflow:hidden;` +
+      `background:radial-gradient(130% 130% at 24% 12%,${bright}33,${deep} 72%);` +
+      `box-shadow:inset 0 0 0 1px rgba(255,255,255,.10)${edge}">` +
+      `<svg viewBox="0 0 48 48" width="${g}" height="${g}" aria-hidden="true" style="filter:drop-shadow(0 1.5px 2px rgba(0,0,0,.5))">` +
+      `<g transform="rotate(-34 24 23)">` +
+      `<rect x="20.6" y="27" width="6.8" height="14" rx="2.6" fill="#c99a5f"/>` +
+      `<rect x="20.6" y="27" width="2.4" height="14" rx="1.2" fill="#e6c193" opacity=".75"/>` +
+      `<rect x="20.6" y="30.6" width="6.8" height="2.2" fill="#8c5f33" opacity=".55"/>` +
+      `<circle cx="24" cy="18.4" r="11.2" fill="#e3bd8a" stroke="#8f6134" stroke-width="1.1"/>` +
+      `<circle cx="24" cy="18.4" r="9.4" fill="${bright}"/>` +
+      `<path d="M24 9a9.4 9.4 0 0 1 0 18.8z" fill="#000" opacity=".18"/>` +
+      `<path d="M17 12.6a9.4 9.4 0 0 1 10.5-2.2" stroke="#fff" stroke-width="1.5" fill="none" opacity=".4" stroke-linecap="round"/>` +
+      `</g>` +
+      `<circle cx="37.5" cy="36.5" r="3.3" fill="#fdfbf5" opacity=".95"/>` +
+      `</svg></span>`;
   }
 
   /* duotone-иконки: обводка + мягкая заливка, читаются на любом фоне */

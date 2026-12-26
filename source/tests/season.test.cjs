@@ -94,21 +94,34 @@ test('последняя минута не показывает «0ч 0м»', ()
   assert.equal(season.seasonLeftShort(now), 'season.hShort:h=1');
 });
 
-test('финиш: остаток ноль, оба экрана говорят «завершён»', () => {
+test('офлайн-сезоны идут непрерывно: конец сезона — старт следующего, без «завершён»', () => {
   const { season } = load();
-  const now = season.seasonEnd();
-  assert.equal(season.seasonLeft(now), 0);
-  assert.equal(season.seasonOver(now), true);
-  assert.equal(season.seasonLeftText(now), 'season.over');
-  assert.equal(season.seasonLeftShort(now), 'season.overShort');
+  const now = Date.UTC(2026, 10, 10);            // the day season 4 ends
+  assert.equal(season.seasonNumber(now), 5);
+  assert.equal(season.seasonOver(now), false);
+  assert.equal(season.seasonLeft(now), 26 * DAY);
+  assert.equal(season.currentPass(now)[0].s, 5);
+  assert.equal(season.nextSeasonBoundary(now), Date.UTC(2026, 11, 6));
 });
 
-test('после финиша остаток не уходит в минус', () => {
+test('офлайн-календарь живёт и после старого хардкода: в декабре 2026 сезон открыт', () => {
+  const { season } = load({ now: '2026-12-25T12:00:00Z' });
+  assert.equal(season.seasonNumber(), 6);
+  assert.equal(season.seasonOver(), false);
+  assert.ok(season.seasonLeft() > 0);
+  assert.equal(season.currentPass()[0].s, 6);
+  assert.equal(season.rolloverNeeded(5), true);
+  assert.equal(season.rolloverNeeded(6), false);
+  assert.equal(season.rolloverNeeded(7), false);
+});
+
+test('горизонт офлайн-сезонов не уходит в минус и не ломает награды', () => {
   const { season } = load();
-  const now = season.seasonEnd() + 40 * DAY;
-  assert.equal(season.seasonLeft(now), 0);
-  assert.equal(season.seasonOver(now), true);
-  assert.equal(season.seasonLeftText(now), 'season.over');
+  const now = Date.UTC(2026, 10, 10) + 40 * DAY;    // deep in season 6
+  assert.equal(season.seasonNumber(now), 6);
+  assert.ok(season.seasonLeft(now) > 0 && season.seasonLeft(now) <= 26 * DAY);
+  assert.equal(season.seasonOver(now), false);
+  assert.equal(season.currentPass(now)[0].s, 6);
 });
 
 test('сетка наград хардкода — 20 уровней, сезон 4', () => {
