@@ -70,8 +70,12 @@
 .match-hud.is-reduced .match-hud-contact-copy,.match-hud.is-reduced .match-hud-technique-icon{transition:none}
 @media(max-width:620px){.match-hud-head{padding-top:2px;padding-bottom:2px}}
 @media(max-width:360px){
-  .match-hud-head{gap:4px;padding-left:6px;padding-right:6px;grid-template-columns:minmax(0,1fr) 40px minmax(0,1fr)}
+  .match-hud-head{gap:3px;padding-left:6px;padding-right:6px;grid-template-columns:minmax(0,1fr) 36px minmax(0,1fr)}
   .match-hud-player{column-gap:3px}.match-hud-score{font-size:20px}
+  /* Every pixel above the score goes to the name: at 320 px a surname is
+   * 59 px wide and the column used to hand out 50. */
+  .match-hud-score-window{min-width:22px}
+  .match-hud-name{letter-spacing:-.3px}
   .match-hud-energy-caption>.stroke-icon{display:none}
 }
 @media(prefers-reduced-motion:reduce){
