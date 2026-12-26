@@ -232,8 +232,11 @@ test('HOOK and FADE are distinct shared physical frames, not identical shots wit
 test('the serve ceiling does not veto an actual high rally LOB', () => {
   const ai = new lib.OpponentAI(2), ball = { p: V3.new(0, PH.TABLE_Y + .36, -1.55),
     v: V3.new(0, -.5, -5.5), w: V3.new() };
+  /* vmag 2.2: after the 2026-12-26 spin recalibration a mid-speed LOB
+   * solves flat (apex 0.37 m); at this swing speed the same deep aim is a
+   * genuine high lob (apex ~1.8 m) — which is what this contract needs. */
   const prototype = lib.racketForStroke('LOB', { side: -1, ball: ball.p, ballVelocity: ball.v, ballSpin: ball.w },
-    { vmag: 3.5, quality: .95, aim: { x: 0, z: 1.10 } });
+    { vmag: 2.2, quality: .95, aim: { x: 0, z: 1.10 } });
   const racket = lib.context.refineRacket(ball.p, ball.v, ball.w, prototype, 1, prototype.quality);
   const launch = lib.resolveRacketLaunch(ball, racket);
   const report = lib.context.predict(launch.p, launch.v, launch.w,

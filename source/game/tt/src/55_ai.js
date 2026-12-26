@@ -60,7 +60,7 @@ const AI_LEVELS = [
     aggro: 0.25, variety: 0.60,
     standOff: 0.12,
     powerK: 1.06,
-    vmagMin: 3.4, vmagMax: 7.4, paceOpen: 0.26, paceRamp: 0.05, paceMax: 0.70,
+    vmagMin: 3.4, vmagMax: 7.4, loopVmagMax: 10.5, paceOpen: 0.26, paceRamp: 0.05, paceMax: 0.70,
     windup: 0.30, errBase: 0.19, errPress: 0.09, deepness: 0.74, placeSkill: 0.36,
     counterRate: 0.08, smashRate: 0.20, dropRate: 0.05,
   },
@@ -361,6 +361,23 @@ class OpponentAI {
     };
   }
 
+  /* A loop is a pace problem before it is a technique problem: from a
+   * post-bounce contact the graze throws energy into spin, and a deep aim
+   * needs real bat speed under it. Measured (2026-12-26 iteration C): with
+   * MEDIUM's flat vmagMax 7.4 the solver validates 3/20 committed loops
+   * (assist makes no difference); at 10.5 it validates 11/20, at HARD's
+   * 13.6 it is 15/20. The planner was picking LOOP on ~30% of MEDIUM balls
+   * and swing silently rescued almost all of them to PUSH. Looping
+   * archetypes therefore carry their own relief ceiling on levels >= 1;
+   * EASY (level 0) stays a pusher/blocker by design. This is a swing-speed
+   * ceiling only — placement noise, reaction and movement still separate
+   * MEDIUM from HARD. */
+  _vmagCapFor(archId) {
+    const cap = this.L.vmagMax;
+    const relief = Number.isFinite(this.L.loopVmagMax) ? this.L.loopVmagMax : cap;
+    return (archId === 'LOOP' || archId === 'COUNTER') ? Math.max(cap, relief) : cap;
+  }
+
   _scaleRacket(racket, cap) {
     if (!racket || !racket.vR) return racket;
     racket = enforceRacketEffort(racket);
@@ -519,7 +536,7 @@ class OpponentAI {
        * refineRacket's guard still lifts any candidate that would clip the
        * tape, so legality does not depend on this value. */
       cand.netClear = STROKE_CONFIG.racket.netClear[cand.stroke.id] ?? STROKE_CONFIG.racket.netClear.default;
-      const seed = this._scaleRacket({ ...cand, aiControlled: true }, L.vmagMax);
+      const seed = this._scaleRacket({ ...cand, aiControlled: true }, this._vmagCapFor(id));
       const solved = refineRacket(ball.p, ball.v, ball.w, seed, Math.max(L.skill, .9), seed.quality);
       measured = measure(solved);
       if (measured && (!best || measured.cost < best.cost)) best = measured;
@@ -576,7 +593,7 @@ class OpponentAI {
      * глубже клинок надолго зависал за столом, и долгий-мяч на медленном
      * снижении засчитывался сторожем как пролёт сквозь ракетку. */
     let zHit = -PH.T_HALF_LEN - this.L.standOff
-      - clamp(0.10 + inSpeed * 0.030 + Math.max(0, topIn) * 0.00022, 0.08, 0.62);
+      - clamp(0.10 + inSpeed * 0.030 + Math.max(0, topIn) * 0.0007, 0.08, 0.62);
     if (landing.z > -0.62) zHit = Math.max(zHit, landing.z - 0.52);
     zHit = clamp(zHit, -2.20, -PH.R);
 
@@ -647,8 +664,8 @@ class OpponentAI {
     const hNet = plan.y - PH.NET_TOP;
     const hTable = plan.y - PH.TABLE_Y;
     const topspin = this.side * ball.w.x;
-    const backspin = topspin < -140;
-    const heavyTop = topspin > 230;
+    const backspin = topspin < -45;
+    const heavyTop = topspin > 75;
     const inSpeed = plan.speed;
     const deepMe = plan.z < -PH.T_HALF_LEN - 0.52;
     const overTable = Math.abs(plan.z) < PH.T_HALF_LEN - 0.02 && Math.abs(plan.x || 0) < PH.T_HALF_WID - 0.03;
@@ -766,7 +783,14 @@ class OpponentAI {
       // target, rather than slowing an already-solved ball in flight.
       /* powerK догружает ответ: уровень бьёт не «в ответ прилёту», а сильнее
        * его ровно во столько раз, насколько он сильнее как игрок. */
-      vmag: clamp(plan.speed * (0.7 + 0.3 * this.pace) * .92 * L.powerK, L.vmagMin, L.vmagMax),
+      /* A lob is slow by definition: at plan.speed-driven pace the solver
+       * matches that speed and the "lob" leaves flat at 45+ km/h (measured
+       * apex 0.30 m after the iteration-C recalibration). Cap the REQUEST;
+       * refine may still scale within the normal ceiling if geometry needs
+       * it, but the seed speed is what sets the arc. */
+      vmag: plan.archId === 'LOB'
+        ? Math.min(clamp(plan.speed * (0.7 + 0.3 * this.pace) * .92 * L.powerK, L.vmagMin, this._vmagCapFor(plan.archId)), 2.8)
+        : clamp(plan.speed * (0.7 + 0.3 * this.pace) * .92 * L.powerK, L.vmagMin, this._vmagCapFor(plan.archId)),
       aim: plan.aim, quality: 0.75 + 0.20 * L.skill,
     };
   }
@@ -792,7 +816,7 @@ class OpponentAI {
     racket.effortRequest = request;
 
     // Solve on copies. The game applies the returned impact exactly once.
-    racket = this._scaleRacket({ ...racket, aiControlled: true }, L.vmagMax);
+    racket = this._scaleRacket({ ...racket, aiControlled: true }, this._vmagCapFor(archId));
     racket = refineRacket(ball.p, ball.v, ball.w, racket, L.skill, racket.quality);
     racket = this._ensureLegal(game, racket, plan);
     // Error pressure includes this attack, but only the executed family counts.

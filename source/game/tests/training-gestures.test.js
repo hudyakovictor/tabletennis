@@ -137,7 +137,7 @@ test('chop block requires fast topspin together and never steals tap BLOCK, soft
   const { prefix: m } = trace(gesture), ctx = { ball: { x: 0, y: .95, z: .92 }, incomingTop: 285, ballSpeed: 9 };
   assert.equal(lib.classifyStroke(m, ctx, effort(m)).id, 'CHOP_BLOCK');
   for (const [metrics, context, power] of [
-    [m, { ...ctx, incomingTop: 219.99 }, effort(m)], [m, { ...ctx, incomingTop: 220 }, effort(m)],
+    [m, { ...ctx, incomingTop: 119.99 }, effort(m)], [m, { ...ctx, incomingTop: 120 }, effort(m)],
     [m, { ...ctx, ballSpeed: 6.99 }, effort(m)],
     [m, { ...ctx, incomingTop: -285 }, effort(m)],
     [m, { ...ctx, ball: { ...ctx.ball, y: lib.PH.TABLE_Y + .280001 } }, effort(m)],

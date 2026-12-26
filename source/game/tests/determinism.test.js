@@ -25,12 +25,14 @@ const ENGINE = load([
   'bounceTable', 'netContactStep', 'clipTape', 'bounceNet', 'paddleContactPose',
   'resolveRacketLaunch', 'strokeIdentityMatches', 'paddleLimitsFor', 'keepPaddleAboveTable',
   'setSimSeed', 'clearSimSeed', 'simRand', 'simRnd', 'simSym', 'simGauss', 'gauss', 'InputCommandQueue', 'loadInputCommandQueue',
+  'clearSolveLaunchWarmCache',
 ]);
 const {
   V3, PH, OpponentAI, predict, integrateBall, tableContact, bounceTable,
   netContactStep, clipTape, bounceNet, paddleContactPose, resolveRacketLaunch,
   strokeIdentityMatches, paddleLimitsFor, keepPaddleAboveTable,
   setSimSeed, clearSimSeed, simRand, simRnd, simSym, simGauss, gauss, InputCommandQueue, loadInputCommandQueue,
+  clearSolveLaunchWarmCache,
 } = ENGINE;
 
 const DT = 1 / 600, FRAME = 1 / 60;
@@ -76,6 +78,13 @@ function boundBlade(ai) {
 /** One full run: several rallies, every frame snapshotted exactly. */
 function run(seed, levelIndex = 1, balls = 6) {
   setSimSeed(seed);
+  /* The solveLaunch warm memo is session state: a cold solve and a warm
+   * (within-tolerance) solve may legitimately choose different elevations.
+   * A production replay starts from a fresh page load with an empty memo,
+   * so each measured run starts cold too — same as the calibration tools.
+   * Without this, iteration-C spin caps (which cluster spin keys on cap
+   * boundaries) made run B diverge from run A despite identical inputs. */
+  clearSolveLaunchWarmCache();
   const queue = new InputCommandQueue();
   for (const [t, vx] of IMPULSES) queue.push('impulse', t, { vx });
 

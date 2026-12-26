@@ -735,9 +735,17 @@ function deriveStroke(m, ctx) {
     mu: (eq.mu ?? base.mu ?? PH.MU_RACKET) * spinGain,
     et: (eq.et ?? base.et ?? PH.ET_RACKET) * (A.soft !== undefined ? S.rubberSoftWeights[0] + S.rubberSoftWeights[1] * A.soft : 1) * (S.rubberGainWeights[0] + S.rubberGainWeights[1] * spinGain),
     damp: eq.damp ?? base.damp ?? 1,
-    /* Per-stroke spin ceiling: backspin family uses the global cap —
-     * no artificial rally limit, chop plays physically. */
-    cap: S.cap,
+    /* Per-archetype spin ceiling (rad/s, STROKE_CONFIG.archetypes[].cap):
+     * the technique limit of the brush. The grip saturates at full swing
+     * speed, so contact angle alone cannot hold realistic spin bands;
+     * the cap trims |w| after impactSphere (direction preserved) and the
+     * solver always sees the capped ball. Equipment never widens it. */
+    cap: Math.min(S.cap, A.cap ?? S.cap) *
+      /* A tired arm cannot brush at the technique ceiling either: the cap
+       * scales with the same effort factor as the swing speed, otherwise
+       * both a fresh and an exhausted smash pin at the archetype cap and
+       * the stamina gradient in created spin disappears entirely. */
+      (Number.isFinite(ctx.effortBudget?.effortScale) ? clamp(ctx.effortBudget.effortScale, 0, 1) : 1),
   };
 
   const racket = {
@@ -779,7 +787,13 @@ function racketForStroke(strokeId, ctx, options = {}) {
   if (Number.isFinite(options.quality)) racket.quality = clamp(options.quality, 0, 1);
   if (Number.isFinite(options.vmag)) racket.requestedVmag = racket.vmag = clamp(options.vmag, STROKE_CONFIG.racket.vmin,
     racket.isServe ? STROKE_CONFIG.serve.vmax : id === 'SIDE' ? STROKE_CONFIG.spin.sideVmax : STROKE_CONFIG.racket.vmax);
-  if (Number.isFinite(ctx.effortBudget?.effortScale)) racket.vmag *= clamp(ctx.effortBudget.effortScale, 0, 1);
+  if (Number.isFinite(ctx.effortBudget?.effortScale)) {
+    const effortK = clamp(ctx.effortBudget.effortScale, 0, 1);
+    racket.vmag *= effortK;
+    /* Same effort scaling for the archetype spin ceiling (deriveStroke saw
+     * effortBudget: null on this path, so its cap is the full-effort one). */
+    if (racket.rubber && Number.isFinite(racket.rubber.cap)) racket.rubber.cap *= effortK;
+  }
   strokeFrame(racket, 0, 0, 1, racket.vR, racket.normal);
   return resolvedRacketFrame(racket, racket.normal, racket.vR);
 }
@@ -1025,7 +1039,8 @@ function solveServeStroke(ballP, racket, evalStroke, side, assist) {
    * the serve the server actually chose. Weight is well under the cheapest
    * illegal branch, so spin is never bought with a fault. */
   /* Weight sized against the rest of the score: losing the whole corkscrew
-   * (~120 rad/s) costs ~0.9, which outweighs a 90 cm placement error but is
+   * (~70 rad/s after the 2026-12-26 spin recalibration) costs ~0.65 at
+   * spinWeight 10, which outweighs a placement error but is
    * still an order of magnitude below the cheapest illegal branch (6.0), so
    * spin can never be bought with a fault. At 2.5 the solver happily traded
    * the entire w.z for a slightly better landing spot (measured: wanted
@@ -1822,10 +1837,13 @@ function refineRacket(ballP, ballV, ballW, racket, assist, quality) {
   // A grip-constrained face can reach its limit before the arm has found a
   // useful path. Rotating both together then has a flat/reversed gradient.
   // Separate wrist flexion from arm elevation, as a real loop does. This
-  // bounded recovery is only for high assistance and an otherwise illegal
+  // bounded recovery is only for mid-plus assistance and an otherwise illegal
   // shot; it never edits ball velocity or escapes the grip's face envelope.
+  // The gate was .65: MEDIUM (skill .58) could therefore never execute a
+  // loop at all — measured 0/24 solved, planner picks silently rescued to
+  // PUSH (2026-12-26 iteration C). .50 admits MEDIUM, keeps EASY (.32) out.
   const envelope = racket.faceEnvelope || paddleContactRange(racket.grip, racket.stroke && racket.stroke.id, racket.forehand !== false, false);
-  if (verdict !== 0 && assist >= .65 && envelope) {
+  if (verdict !== 0 && assist >= .50 && envelope) {
     const candidates = [];
     const aimAz = clamp(Math.atan2(target.x - ballP.x, fwd * (target.z - ballP.z)) - racket.azFace, -1, 1);
     const maxScale = strokeCap / Math.max(STROKE_CONFIG.racket.vmin, racket.vmag);
