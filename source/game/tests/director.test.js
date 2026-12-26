@@ -6,7 +6,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { load } = require('./helpers.cjs');
-const lib = load(['10_math.js', '58_coach.js'], ['MatchDirector']);
+const lib = load(['10_math.js', '03_i18n.js', '58_coach.js'], ['MatchDirector', 'PointAnalyst', 'RallyRecorder']);
 
 test('a losing streak escalates the rescue past the old 0.86 floor', () => {
   const d = new lib.MatchDirector();
@@ -41,4 +41,16 @@ test('the rescue lets go once the player starts trading points again', () => {
   assert.ok(deep < 0.8, `rout floor: ${deep}`);
   for (let i = 0; i < 8; i++) d.onPoint(1, 0);
   assert.ok(d.handicap > deep, 'winning points must relax the handicap back');
+});
+
+test('coach names a volley attempt on the losing shot, and ignores stale stamps', () => {
+  const rec = new lib.RallyRecorder(); rec.begin(0, -1);
+  rec.addShot(-1, { t: 0, stroke: { id: 'LOOP' }, speed: 40, spin: 30, topspin: 200 });
+  const analyst = new lib.PointAnalyst();
+  const out = analyst.analyse(rec, -1, 'ВЫ НЕ ДОСТАЛИ МЯЧ', { shotId: 7, _volleyShotId: 7, lastSwipeLate: false });
+  assert.equal(out.key, 'VOLLEY', 'a stamped pre-bounce swing on this shot is a volley');
+  assert.match(out.text, /С лёта/);
+  const stale = new lib.PointAnalyst().analyse(rec, -1, 'ВЫ НЕ ДОСТАЛИ МЯЧ',
+    { shotId: 8, _volleyShotId: 7, lastSwipeLate: false });
+  assert.notEqual(stale.key, 'VOLLEY', 'a stamp from an earlier ball cannot blame this point');
 });

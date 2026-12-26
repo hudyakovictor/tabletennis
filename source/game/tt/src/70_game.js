@@ -166,6 +166,7 @@ class Game {
     this.shotId = 0;                     // bumped on every contact
     this.lastSwipeT = -9;
     this.lastSwipeLate = false;
+    this._volleyShotId = null;         // last shot the player tried to volley (coach VOLLEY)
     this.pointNote = null;               // one-line diagnosis of the last point
     /* Mouse/pen vs finger, known before the first touch: a coarse-only
      * primary pointer starts in touch mode (own bat hidden in live play),

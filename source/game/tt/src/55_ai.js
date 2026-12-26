@@ -481,7 +481,14 @@ class OpponentAI {
       const error = Math.hypot(flight.landed.x - aim.x, flight.landed.z - aim.z);
       const short = plan.archId !== 'DROP' ? Math.max(0, Math.min(.62, Math.abs(aim.z)) - Math.abs(flight.landed.z)) : 0;
       const paceLoss = Math.max(0, 1 - candidate.vmag / requested);
-      return { racket: candidate, error, cost: error + short + paceLoss * .12 + (candidate.stroke.id !== racket.stroke.id ? .12 : 0) };
+      /* Arc sanity among LEGAL candidates: a push/chop/block solved at low
+       * swing speed used to lob to 80+ cm (measured on the swing path) —
+       * legal, but it is a lob, not the stroke the plan asked for, and it
+       * hands the player a free smash. predict already tracks the apex for
+       * free; penalise only the excess over a defensive arc, never a LOB. */
+      const arc = (plan.archId === 'LOB' || candidate.stroke.id === 'LOB') ? 0
+        : Math.max(0, (flight.apex - PH.TABLE_Y) - .50) * .6;
+      return { racket: candidate, error, cost: error + short + paceLoss * .12 + (candidate.stroke.id !== racket.stroke.id ? .12 : 0) + arc };
     };
     let best = measure(racket);
     if (best && (plan.archId === 'DROP' || best.error <= .12 + (1 - L.placeSkill) * .10)) return racket;
@@ -498,7 +505,12 @@ class OpponentAI {
         ...this._swingOptions(plan), aim, quality: racket.quality,
       });
       cand.effortRequest = racket.effortRequest;
-      cand.netClear = 0.12;
+      /* Per-archetype clearance, like the seed path — the old flat 0.12 m
+       * forced every rescue (DROP 0.035, BLOCK/LOOP 0.055 by config) up to
+       * push-level arcs, one more reason rescues came back as moon balls.
+       * refineRacket's guard still lifts any candidate that would clip the
+       * tape, so legality does not depend on this value. */
+      cand.netClear = STROKE_CONFIG.racket.netClear[cand.stroke.id] ?? STROKE_CONFIG.racket.netClear.default;
       const seed = this._scaleRacket({ ...cand, aiControlled: true }, L.vmagMax);
       const solved = refineRacket(ball.p, ball.v, ball.w, seed, Math.max(L.skill, .9), seed.quality);
       measured = measure(solved);

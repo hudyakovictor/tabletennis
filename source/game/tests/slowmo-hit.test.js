@@ -301,6 +301,33 @@ test('instant input keeps bounce, reach, pause and cancellation gates', () => {
   assert.equal(cancelledTap.g.ball.lastHitBy, -1, 'a cancelled pending click cannot hit');
 });
 
+test('a full swipe cannot volley, and the same gesture fires after the bounce stamp', () => {
+  const { g, send } = inputGame('touch');
+  /* Ball inside the old arcade leniency band (travelling toward the player
+   * over the table, z in (0.5, T_HALF_LEN)) but not yet bounced on the
+   * player's half: ITTF 2.07 makes any contact here a volley, for taps and
+   * full swipes alike. */
+  lib.V3.set(g.ball.p, 0, 1.05, 1.0);
+  lib.V3.set(g.ball.v, 0, -.1, 6);
+  g.rallyBounces = [];
+  const proj = g.project(g.ball.p, {});
+  send('pointerdown', proj, 1000);
+  send('pointermove', { x: proj.x, y: proj.y - .18 }, 1060);
+  send('pointerup', { x: proj.x, y: proj.y - .22 }, 1090);
+  assert.equal(g.ball.lastHitBy, -1, 'pre-bounce contact is a volley: refused');
+  assert.equal(g.ball.v.z, 6, 'the ball flies on untouched');
+  assert.equal(g._volleyShotId, g.shotId, 'the attempt is stamped for the coach');
+  assert.equal(g.pressConsumed(), false, 'the refusal does not consume the gesture');
+  /* The bounce stamps rallyBounces; the game loop retries tryPlayerHit on
+   * every substep, so the still-fresh released swipe fires post-bounce —
+   * early timing is forgiven, contact is not. */
+  g.rallyBounces = [1];
+  const pad = { pos: lib.V3.clone(g.ball.p), prevPos: lib.V3.clone(g.ball.p), normal: lib.V3.new(0, 0, -1) };
+  g.tryPlayerHit(lib.V3.clone(g.ball.p), g.swipe.lastReleased, pad);
+  assert.equal(g.ball.lastHitBy, 1, 'the same gesture fires once the bounce lands');
+  assert.ok(g.ball.v.z < 0, 'and it plays the ball back over the net');
+});
+
 test('held and released mouse and touch gestures cannot return a different shot', () => {
   for (const type of ['mouse', 'touch']) for (const released of [false, true]) {
     const { g, send } = inputGame(type);

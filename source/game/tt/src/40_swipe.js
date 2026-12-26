@@ -1080,7 +1080,13 @@ function solveServeStroke(ballP, racket, evalStroke, side, assist) {
        * That is why a weak tap was a fault in 100 % of cases at every assist
        * level. stopAfterBounces already ends fast serves early, so the honest
        * horizon costs almost nothing. */
-      { dt: fine ? PH.SIM_DT : solver.coarseDt, maxT: solver.maxT, stopAfterBounces: 2, out: _svRep });
+      /* Coarse candidates that never bounce and sail past the far end line
+       * stop 0.5 m beyond it instead of integrating the empty tail to maxT:
+       * every scoring branch below reads the same `landed: null` + floor
+       * proxy the full flight would have produced. Fine (verdict) flights
+       * keep the exact production step, untouched. */
+      { dt: fine ? PH.SIM_DT : solver.coarseDt, maxT: solver.maxT, stopAfterBounces: 2,
+        earlyOutEndLine: !fine, out: _svRep });
     const r = _svRep;
     if (r.bounces === 0) { why = r.hitNet ? 'net' : 'none'; return costs.noBounce + (r.hitNet ? costs.netTouch : 0); }
     if (Math.sign(r.landed.z) !== side) { why = 'wrongside'; return costs.wrongSide + Math.abs(r.landed.z - own.z) + pc0; }
@@ -1448,18 +1454,48 @@ function solveServeStroke(ballP, racket, evalStroke, side, assist) {
   // of an illegal serve, which is simply not fun.
   if (racket.playerControlled && bOwn) {
     // Fine placement after finding the serve's bounce sequence. Do not stop
-    // merely because a central serve happens to be legal.
+    // merely because a central serve happens to be legal. The 56-neighbour
+    // descent used to run EVERY neighbour at the production 600 Hz step —
+    // measured ~140 ms of the ~150 ms player-serve solve on the sandbox CPU,
+    // i.e. a visible hitch in the serve-contact frame for a search whose
+    // coarse (1/170) ranking differs from fine by centimetres. Neighbours
+    // are now ranked coarse-first against a coarse baseline at the current
+    // point, and only a coarse improvement earns a fine confirmation; a
+    // move is still accepted only on a fine cost improvement, so legality
+    // and monotonic fine quality of the accepted path are unchanged.
     bV = score(bOwn, bAim, bE, bA, bS, bD, true);
-    for (const step of [.10, .06, .03, .015]) {
-      // Lift and pace are coupled by the stronger physical curve; checking
-      // only one axis can trap a cross-court short serve in a local optimum.
-      for (const [de, da, ds] of [[0, step, 1], [0, -step, 1], [step, 0, 1], [-step, 0, 1],
-        [0, 0, 1 + step], [0, 0, 1 - step], [step, 0, 1 + step], [step, 0, 1 - step],
-        [-step, 0, 1 + step], [-step, 0, 1 - step], [step, step, 1], [step, -step, 1],
-        [-step, step, 1], [-step, -step, 1]]) {
-        const sc = Math.min(speedCap / Math.max(.5, racket.vmag), bS * ds);
-        const cost = score(bOwn, bAim, bE + de, bA + da, sc, bD, true);
-        if (cost < bV) { bV = cost; bE += de; bA += da; bS = sc; }
+    // Lift and pace are coupled by the stronger physical curve; checking
+    // only one axis can trap a cross-court short serve in a local optimum.
+    const dirs = step => [[0, step, 1], [0, -step, 1], [step, 0, 1], [-step, 0, 1],
+      [0, 0, 1 + step], [0, 0, 1 - step], [step, 0, 1 + step], [step, 0, 1 - step],
+      [-step, 0, 1 + step], [-step, 0, 1 - step], [step, step, 1], [step, -step, 1],
+      [-step, step, 1], [-step, -step, 1]];
+    if (!legal) {
+      /* The solved point itself is illegal (bad toss / tap-strength gesture):
+       * this descent is the legality rescue, and near the tape the coarse
+       * step disagrees with fine by centimetres — coarse ranking here was
+       * measured to skip the very neighbours that restore legality and hand
+       * back a fault. Rare and pathological, so it keeps the exact
+       * all-fine descent; the coarse-first fast path below is only for
+       * points that are already legal, where fine confirmation still gates
+       * every accepted move. */
+      for (const step of [.10, .06, .03, .015]) {
+        for (const [de, da, ds] of dirs(step)) {
+          const sc = Math.min(speedCap / Math.max(.5, racket.vmag), bS * ds);
+          const cost = score(bOwn, bAim, bE + de, bA + da, sc, bD, true);
+          if (cost < bV) { bV = cost; bE += de; bA += da; bS = sc; }
+        }
+      }
+    } else {
+      let cV = score(bOwn, bAim, bE, bA, bS, bD, false);
+      for (const step of [.10, .06, .03, .015]) {
+        for (const [de, da, ds] of dirs(step)) {
+          const sc = Math.min(speedCap / Math.max(.5, racket.vmag), bS * ds);
+          const cCost = score(bOwn, bAim, bE + de, bA + da, sc, bD, false);
+          if (cCost >= cV) continue;
+          const cost = score(bOwn, bAim, bE + de, bA + da, sc, bD, true);
+          if (cost < bV) { bV = cost; bE += de; bA += da; bS = sc; cV = cCost; }
+        }
       }
     }
   }

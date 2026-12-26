@@ -243,3 +243,33 @@ test('solved bot returns on normal and short balls clear the net and land legall
   }
   assert.ok(verified >= 24, `only ${verified} physically verified returns`);
 });
+
+test('executed AI strokes land in court and keep a sane arc (no moon-ball rescues)', () => {
+  const balls = [
+    { p: [.1, PH.TABLE_Y + .30, -.95], v: [.4, -.5, -6.5], w: [200, 0, 0] },
+    { p: [-.1, PH.TABLE_Y + .18, -.7], v: [.2, -.8, -4.0], w: [-60, 0, 0] },
+    { p: [0, PH.TABLE_Y + .15, -.65], v: [0, -.6, -3.2], w: [-40, 0, 0] },
+    { p: [.2, PH.TABLE_Y + .35, -1.05], v: [-.5, -.4, -8.5], w: [260, 0, 0] },
+  ];
+  let checked = 0;
+  for (const level of [1, 3]) for (const b of balls) for (const archId of ['PUSH', 'CHOP', 'DROP', 'BLOCK', 'LOOP']) {
+    const game = fixture(level), ai = game.ai;
+    V3.set(game.ball.p, ...b.p); V3.set(game.ball.v, ...b.v); V3.set(game.ball.w, ...b.w);
+    game.ball.lastHitBy = 1; game.rallyBounces = [-1];
+    ai.commit = { archId, speed: 5, aim: { x: .25, z: 1.0 } };
+    ai.swingAt = game.strokeTime;
+    ai.applyExecutionError = (_game, racket) => racket;
+    const racket = ai.swing(game);
+    assert.ok(racket && racket.valid !== false, `${archId} proved at level ${level} must execute a legal racket`);
+    const launch = lib.resolveRacketLaunch(game.ball, racket);
+    assert.ok(launch, `${archId} level ${level} must resolve a launch`);
+    const flight = lib.predict(launch.p, launch.v, launch.w, { dt: PH.SIM_DT, maxT: 2.6, stopOnFirstBounce: true });
+    assert.ok(flight.landed && flight.landed.z > 0 &&
+      Math.abs(flight.landed.x) <= PH.T_HALF_WID + .005 && Math.abs(flight.landed.z) <= PH.T_HALF_LEN + .005,
+      `${archId} level ${level} must land in (got ${flight.landed ? flight.landed.z.toFixed(2) : 'none'})`);
+    const apex = flight.apex - PH.TABLE_Y;
+    assert.ok(apex < .65, `${archId} level ${level} apex ${apex.toFixed(2)} m is a moon ball, not the planned stroke`);
+    checked++;
+  }
+  assert.equal(checked, 40);
+});
