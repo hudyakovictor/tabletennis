@@ -92,7 +92,7 @@ class Game {
     this.emotion = new EmotionalSystem(this);
     // POINT CINE: короткий камерный «вдох» на очке (B3), из 76_emotion.js
     this.cine = new PureScene();
-    this.aiEquip = new Equipment('b_carb', 'r_base', 'r_base');
+    this.aiEquip = this.buildAiEquipment(0);
     /* the commercial layer: profile, shop, analytics, and where we run */
     this.platform = new Platform(typeof navigator !== 'undefined' ? navigator : null);
     this.analytics = new Analytics(this.platform);
@@ -142,6 +142,7 @@ class Game {
     // Legacy hidden spin-bias is no longer a player-facing physics dial.
     this.settings.spinBias = 'norm';
     this.ai.setLevel(this.settings.difficulty);
+    this.aiEquip = this.buildAiEquipment(this.settings.difficulty);
 
     this.ball = {
       p: V3.new(0, PH.TABLE_Y + 0.3, 1.2), v: V3.new(), w: V3.new(),
@@ -1377,6 +1378,16 @@ class Game {
     return true;
   }
 
+  /** Ракета бота для уровня: реальный набор blade/rubber из 84_racket.js,
+   *  физика которого идёт в impactRacket вместе с ракеткой игрока.
+   *  Смена уровня перестраивает снаряжение, как реальный соперник был бы
+   *  на другом ракетке — характер бота масштабируется вместе с уровнем. */
+  buildAiEquipment(levelIndex) {
+    const eq = AI_EQUIPMENT[clamp(Math.round(Number(levelIndex)) || 0, 0, AI_EQUIPMENT.length - 1)]
+      || AI_EQUIPMENT[0];
+    return new Equipment(eq.blade, eq.fh, eq.bh);
+  }
+
   setDifficulty(idx) {
     /* Уровень приходит из UI и оболочки — иногда строкой; мусор не должен
      * записать в профиль NaN и оставить бота без уровня. */
@@ -1385,6 +1396,7 @@ class Game {
       ? clamp(n, 0, AI_LEVELS.length - 1)
       : this.settings.difficulty;
     this.ai.setLevel(this.settings.difficulty);
+    this.aiEquip = this.buildAiEquipment(this.settings.difficulty);
     return this.settings.difficulty;
   }
 
