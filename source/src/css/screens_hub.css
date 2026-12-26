@@ -9,6 +9,7 @@
 .arena-mode,.arena-sections button{display:flex;align-items:center;gap:8px;min-width:0;text-align:left;color:var(--arena-light);border:1px solid #657590;border-radius:7px 3px 7px 3px;background:linear-gradient(115deg,#2e3b52f7,#192434fa);box-shadow:inset 0 -2px 0 #0c1524}
 .arena-mode{min-height:62px;padding:8px 9px}.arena-glyph{display:grid;place-items:center;flex:none;width:26px;height:32px;color:#d5d6ff}.arena-glyph svg{width:24px;height:24px}.arena-mode>span:last-child{display:grid;gap:3px;min-width:0}.arena-mode b,.arena-sections b{font:800 16px/1.13 var(--body)}.arena-mode small{color:#c2cce0;font:600 12px/1.15 var(--body)}
 .arena-sections{border-top:1px solid #8996ad63;padding-top:7px}.arena-sections button{justify-content:center;min-height:46px;padding:6px;background:#182131f5}.arena-sections svg{width:21px;height:21px;color:#ffc888}.arena-sections [data-entry=shop] svg{color:var(--arena-violet)}
+.arena-sections [data-entry=shop]{grid-column:1/-1}
 .arena-lobby button:focus-visible,.arena-confirm:focus-visible{outline:2px solid #fff;outline-offset:-3px}.arena-lobby button:active,.arena-confirm:active{filter:brightness(.9);transform:translateY(1px)}
 @media(hover:hover){.arena-lobby button:hover,.arena-confirm:hover{filter:brightness(1.15)}}
 @media(max-width:350px){.arena-brand b{font-size:21px}.arena-account{max-width:64%}}

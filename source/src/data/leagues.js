@@ -10,7 +10,7 @@ const PEOPLE = [
   { n: 'Тимур Сафин', s: 'Т. Сафин', en: 'Timur Safin', es: 'T. Safin', r: 1990, c: ['#B48CFF', '#3B1FA8'], club: 'Kazan PP', wr: 49 },
   { n: 'Дарья Мороз', s: 'Д. Мороз', en: 'Daria Moroz', es: 'D. Moroz', r: 2320, c: ['#7DF3FF', '#0E6A8A'], club: 'Ice Spin', wr: 66 },
   { n: 'Роман Ким', s: 'Р. Ким', en: 'Roman Kim', es: 'R. Kim', r: 2080, c: ['#FF9A6B', '#A81F2A'], club: 'Seoul Club', wr: 55 },
-  { n: 'Lee Jun', s: 'Lee Jun', en: 'Lee Jun', es: 'Lee Jun', r: 2410, c: ['#FFE680', '#A86A00'], club: 'Busan', wr: 74 }
+  { n: 'Ли Джун', s: 'Ли Джун', en: 'Lee Jun', es: 'Lee Jun', r: 2410, c: ['#FFE680', '#A86A00'], club: 'Busan', wr: 74 }
 ];
 const personName = (p, short) => {
   if (!p) return '';
