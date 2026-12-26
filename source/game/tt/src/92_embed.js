@@ -541,7 +541,15 @@ const showTip = (text) => { if (text) tip = { text, until: g.time + 4.6 }; };
       ? g.scene.mat.table.color.slice() : null;
     const applyHostEquip = (eq) => {
       if (!eq || typeof eq !== 'object' || Array.isArray(eq) || !g.equip) return;
-      g.equip.set('b_base', 'r_base', 'r_base');
+      /* Whole-racket builds arrive as fitted part ids (shell Catalog build).
+       * Equipment.set validates every id against the catalogue and falls
+       * back to the base part, so a stale/tampered payload degrades to the
+       * starter racket instead of breaking the match. Legacy per-slot
+       * fields (rubber/blade/trail/table) are deliberately NOT honoured:
+       * retired goods stay retired (see the lobby bridge test). */
+      const build = eq.build && typeof eq.build === 'object' && !Array.isArray(eq.build) ? eq.build : null;
+      if (build) g.equip.set(build.blade, build.fh, build.bh);
+      else g.equip.set('b_base', 'r_base', 'r_base');
       g.equip._tintKey = '';
       g._eqCache = {};
       g._customTrailCol = null;

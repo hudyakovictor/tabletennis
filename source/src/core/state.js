@@ -103,8 +103,12 @@ function repairEquipmentState(s) {
   const retired = new Set(['r-coral', 'r-void', 'r-teal', 'b-ink', 't-gold', 't-coral', 'tb-neon', 'f-season', 'season-bundle']);
   s.owned = [...new Set((Array.isArray(s.owned) ? s.owned : []).filter(id => typeof id === 'string' && id.trim() && !retired.has(id)))];
   if (!s.owned.includes('r-standard')) s.owned.unshift('r-standard');
-  const selected = s.equipped && typeof s.equipped === 'object' && !Array.isArray(s.equipped) && s.equipped.racket;
-  s.equipped = { racket: selected === 'r-pan' && s.owned.includes('r-pan') ? 'r-pan' : 'r-standard' };
+  /* Выбранная ракетка обязана быть купленной/выданной (owned после фильтра
+     retired). Конкретный список не хардкодим: каталог грузится позже сейва,
+     а движок дополнительно валидирует id комплектующих и сам откатывается
+     к базовой ракетке на любом битом входе. */
+  const selected = s.equipped && typeof s.equipped === 'object' && !Array.isArray(s.equipped) ? s.equipped.racket : null;
+  s.equipped = { racket: typeof selected === 'string' && s.owned.includes(selected) ? selected : 'r-standard' };
 }
 function repairRewardReceipts(raw) {
   return [...new Set((Array.isArray(raw) ? raw : []).filter(id => typeof id === 'string' && id.trim() && id.length <= 192))];
