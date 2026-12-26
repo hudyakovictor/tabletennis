@@ -1700,7 +1700,8 @@ function refineRacket(ballP, ballV, ballW, racket, assist, quality) {
      * the tape. At 1/280 a chop off a low ball stepped straight over the
      * net while the live 1/600 ball clipped it — `valid: true`, net ball. */
     predict(V3.clone(launchPoint(ballP, _rn)), V3.clone(_rv), V3.clone(_rw),
-      { dt: fine ? PH.SIM_DT : 1 / 150, maxT: 2.6, stopOnFirstBounce: true, out: chk });
+      { dt: fine ? PH.SIM_DT : 1 / 150, maxT: 2.6, stopOnFirstBounce: true,
+        earlyOutEndLine: !fine, out: chk });
     if (chk.hitNet) return -1;
     if (fine && chk.netCross && chk.clear < 0.004) return -1;
     if (intentionalOut && chk.planeCross && Math.sign(chk.planeCross.z) === -side) return 0;

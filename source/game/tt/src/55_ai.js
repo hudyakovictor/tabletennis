@@ -417,7 +417,7 @@ class OpponentAI {
     const launch = resolveRacketLaunch(b, racket);
     if (!launch || !strokeIdentityMatches(racket, launch)) return null;
     const o = predict(launch.p, launch.v, launch.w,
-      { dt: PH.SIM_DT, maxT: 2.6, stopOnFirstBounce: true, out: this._q });
+      { dt: 1 / 300, maxT: 2.6, stopOnFirstBounce: true, earlyOutEndLine: true, out: this._q });
     if (o.diverged || !o.landed || o.landed.z * racket.side > 0 ||
       Math.abs(o.landed.z) > PH.T_HALF_LEN + 0.005 || Math.abs(o.landed.x) > PH.T_HALF_WID + 0.005) return null;
     return o;
@@ -902,7 +902,17 @@ class OpponentAI {
       this._seenNetTouched = !!game.netTouched;
       this.plan = null; this.commit = null; this.phase = 'IDLE'; this._percept = null;
     }
-    if (incoming && ownBounces === 1 && this.plan && this.plan.bounceT > 0) {
+    /* Post-bounce replanning used to fire every frame: two full 600 Hz
+     * prediction flights per frame for the whole post-bounce window, to
+     * recompute an intercept point that (smooth RK4 flight, no events left
+     * between bounce and contact) does not move. Replan once when the
+     * bounce lands, then at most every 80 ms to absorb numerical drift —
+     * the swing timing tolerance is an order of magnitude wider. */
+    if (incoming && ownBounces === 1 && this.plan && this.plan.bounceT > 0 &&
+        (this._planBounces !== ownBounces || !Number.isFinite(this._lastPlanAt) ||
+         now - this._lastPlanAt > 0.08)) {
+      this._planBounces = ownBounces;
+      this._lastPlanAt = now;
       const previous = this.plan;
       const p = this.computePlan(game, previous);
       this.plan = p;
@@ -920,7 +930,16 @@ class OpponentAI {
        * ракетки игрока — на WTF это 90 мс, на EASY — 420 мс.
        * Опоздав по-настоящему (мяч быстрее реакции), бот не получает
        * подарка: swingAt уже в прошлом и настоящая физика решает за него. */
-      if (!this._percept) {
+      /* A null plan used to retry every frame — two 600 Hz prediction
+       * flights per retry — yet nothing about the ball's trajectory changes
+       * between retries until it bounces or clips the net. Measured: half
+       * the incoming balls returned null for ~12 straight frames. Retry on
+       * a bounce-count change or every 80 ms, whichever comes first. */
+      if (!this._percept &&
+          (this._perceptBounces !== ownBounces || !Number.isFinite(this._lastPerceptAt) ||
+           now - this._lastPerceptAt > 0.08)) {
+        this._perceptBounces = ownBounces;
+        this._lastPerceptAt = now;
         this._percept = this.computePlan(game);
         if (this._percept) this._reactUntil = now + Math.max(0.08, this.L.react);
       }
