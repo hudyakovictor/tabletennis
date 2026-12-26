@@ -112,7 +112,7 @@ const CONTACT_CORRIDOR_RULES = Object.freeze({
   minClearanceY: 0.015,
   maxReachY: 0.92,
   portraitFloorY: 0.92,
-  compactFlickMinPx: 14,
+  compactFlickMinPx: 22,   // touch tap slop: below this a release is a tap (BLOCK), above it a compact flick
   compactFlickMaxPx: 42,
   compactFlickMaxSec: 0.38,
   tapContactRadiusPx: 36,       // immediate tap; the larger oval still admits swipe backswings

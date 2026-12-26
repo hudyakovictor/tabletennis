@@ -167,7 +167,12 @@ class Game {
     this.lastSwipeT = -9;
     this.lastSwipeLate = false;
     this.pointNote = null;               // one-line diagnosis of the last point
-    this.pointerFine = true;             // mouse/pen vs finger: wrist follow rate
+    /* Mouse/pen vs finger, known before the first touch: a coarse-only
+     * primary pointer starts in touch mode (own bat hidden in live play),
+     * a hybrid device with a fine pointer starts as mouse. The first real
+     * pointer event re-decides it from e.pointerType either way. */
+    this.pointerFine = !(typeof window !== 'undefined' && typeof detectInputMode === 'function' &&
+      detectInputMode() === 'touch');
 
     this.state = GS.MENU;
     this.paused = false;
@@ -686,6 +691,19 @@ class Game {
   /* --------------------------- training ---------------------------- */
   get playerPaddleVisible() {
     return this.settings.showPlayerPaddle !== false;
+  }
+  /* Whether the player's own bat is DRAWN this frame. On touch devices the
+   * bat is hidden during live match play (the finger and the capture ring
+   * already say where it is, and the blade only occludes the ball), but it
+   * comes back in replays, in the training preview/academy and in menus.
+   * On desktop (fine pointer) it is always drawn, as before. The setting
+   * above still wins over everything. */
+  playerPaddleDrawn() {
+    if (!this.playerPaddleVisible) return false;
+    if (this.pointerFine !== false) return true;
+    if (this.replayer?.on || this.preview?.active || this.training) return true;
+    return !(this.state === GS.RALLY || this.state === GS.SERVE_READY ||
+      this.state === GS.SERVE_TOSS || this.state === GS.POINT);
   }
   get playerActiveFace() { return this._equippedRacket === 'r-pan' ? 1 : this._playerFace === -1 ? -1 : 1; }
   startTraining(options = {}) {
@@ -1597,7 +1615,7 @@ class Game {
     const sw = this.swipe || {}, zone = sw.pressZone;
     const serving = !!(zone && zone.serving), released = sw.lastReleased;
     const valid = isRealStroke(released, serving);
-    const age = this.time - sw.startT, slop = zone && zone.pointerType === 'mouse' ? 10 : 14;
+    const age = this.time - sw.startT, slop = zone && zone.pointerType === 'mouse' ? 10 : 22;
     return this.logInput('pointerup', { ...extra, outcome: { released: true, contact: false,
       recognized: valid ? (released.tap ? 'tap' : 'swipe') : 'none',
       reason: valid ? null : 'STATIC_CLICK', tapDurationGameSeconds: Number.isFinite(age) ? age : null,

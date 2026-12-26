@@ -325,7 +325,7 @@ function tapStrokeMetrics(metrics, x, y, serving = false) {
 }
 
 /** A quick compact wrist flick (14..42 px) inside an admitted contact zone is
- *  too large for `tapMaxMovePx` (14 px) yet shorter than a full-arm swipe
+ *  too large for the touch tap slop (22 px) yet shorter than a full-arm swipe
  *  (`0.046`). Promote it cleanly into a compact directional counter/block
  *  instead of dropping it into a dead band (`no_intent`). */
 function compactStrokeMetrics(metrics, x, y) {
@@ -521,7 +521,15 @@ function deriveStroke(m, ctx) {
   const hAboveTable = b.y - PH.TABLE_Y;
 
   /* ---- 3. archetype ---------------------------------------------- */
-  const st = ctx.strokeId && STROKES[ctx.strokeId] || classifyStroke(m, ctx, sp01);
+  let st = ctx.strokeId && STROKES[ctx.strokeId] || classifyStroke(m, ctx, sp01);
+  /* A pure tap is a deliberate meeting of the ball with no swing — the
+   * academy's BLOCK ("tap the ball and release without swinging"). It is the
+   * SAME stroke every time: the generic classifier answered BLOCK, DROP,
+   * FLICK or LOOP depending on that frame's ball height, depth and incoming
+   * spin, which read as a different random shot for one identical input.
+   * A compact flick (m.compactFlick) is a real miniature swing and keeps its
+   * directional classification; serves keep SERVE_NO_SPIN (classifyStroke). */
+  if (!ctx.strokeId && !ctx.isServe && m.tap === true && !m.compactFlick) st = STROKES.BLOCK;
   const A = STROKE_CONFIG.archetypes[st.id] || STROKE_CONFIG.archetypes.DRIVE;
 
   /* ---- 4. continuous blend archetype <- raw gesture --------------- *

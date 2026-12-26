@@ -89,7 +89,7 @@ function drawGameDynamic(game, shadowPass) {
 
     /* Paddle-only rendering. Physics and visuals share the same face normal;
        rendering must not mutate the simulation's orientation. */
-    if (game.playerPaddleVisible) {
+    if (game.playerPaddleDrawn()) {
       const pp = game.player;
       const trickPose = game.paddleTrick?.pose(pp);
       game.rig.draw(R, S, {

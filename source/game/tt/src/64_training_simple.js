@@ -26,7 +26,7 @@ const TRAIN_STROKES = Object.freeze([
     tip: ['По высокому мячу проведи быстро вправо и чуть вверх, не по вертикали.', 'Drive quickly to the right and slightly up through the high ball, not straight upward.'],
     feed: { speed: 5, top: 35, depth: .78, y: 1.40, meet: 1.30 } },
   { id: 'DROP', ru: 'Укороченный', en: 'Drop shot',
-    tip: ['Коротко и мягко коснись низкого мяча над столом.', 'Use a short, soft touch on the low ball over the table.'],
+    tip: ['Коротко и мягко проведи вниз по низкому мячу над столом — почти без замаха, но не тапом.', 'Brush softly downward through the low ball over the table — almost no swing, but not a tap.'],
     feed: { speed: 3.8, top: -35, depth: .28, from: -.80, meet: .75 } },
   { id: 'HOOK', ru: 'Хук', en: 'Hook',
     tip: ['Нарисуй дугу через мяч с поворотом против часовой стрелки.', 'Sweep through the ball in a counterclockwise curve.'],
