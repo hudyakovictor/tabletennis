@@ -73,6 +73,11 @@ I18n.add('en', {
   'desk.bot': 'Match vs bot', 'desk.practice': 'Training', 'arena.lobby': 'Back to lobby', 'desk.friendRoom': 'Friend match',
   'desk.club': 'My club', 'desk.member': 'Player profile', 'desk.rewards': 'Rewards & quests', 'desk.pass': 'Season pass',
   'desk.firstMatch': 'Your stats will appear here after your first match.',
+  'profile.emptyTitle': 'Your profile fills as you play',
+  'profile.emptyStep1': 'Play a match', 'profile.emptyStep1D': 'Pick a mode on the arena screen.',
+  'profile.emptyStep2': 'Watch the rating move', 'profile.emptyStep2D': 'Wins and losses both leave a mark on the curve.',
+  'profile.emptyStep3': 'Collect the record', 'profile.emptyStep3D': 'Technique bars and trophies appear after a few matches.',
+  'profile.emptyCta': 'Find a match',
   'desk.roomTitle': 'Match room', 'desk.connection': 'Connection',
   'nav.hub': 'Home', 'nav.tournaments': 'Tournaments', 'nav.career': 'Career', 'nav.shop': 'Shop', 'nav.settings': 'Settings',
   /* Career (roguelike): engine tournament ladder with shell rewards */

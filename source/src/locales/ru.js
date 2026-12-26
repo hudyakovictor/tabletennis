@@ -68,6 +68,11 @@ I18n.add('ru', {
   'desk.bot': 'Матч с ботом', 'desk.practice': 'Тренировка', 'arena.lobby': 'В лобби', 'desk.friendRoom': 'Матч с другом',
   'desk.club': 'Мой клуб', 'desk.member': 'Профиль игрока', 'desk.rewards': 'Награды и задания', 'desk.pass': 'Сезонный пропуск',
   'desk.firstMatch': 'После первого матча здесь появится ваша статистика.',
+  'profile.emptyTitle': 'Профиль заполняется по мере игры',
+  'profile.emptyStep1': 'Сыграйте матч', 'profile.emptyStep1D': 'Выберите режим на экране арены.',
+  'profile.emptyStep2': 'Смотрите за рейтингом', 'profile.emptyStep2D': 'Победы и поражения оставляют след на графике.',
+  'profile.emptyStep3': 'Собирайте историю', 'profile.emptyStep3D': 'Техника и награды появятся после нескольких матчей.',
+  'profile.emptyCta': 'Найти матч',
   'desk.roomTitle': 'Комната матча', 'desk.connection': 'Подключение',
   'nav.hub': 'Главная', 'nav.tournaments': 'Турниры', 'nav.career': 'Карьера', 'nav.shop': 'Магазин', 'nav.settings': 'Настройки',
   /* Карьера (рогалик): сетка турниров движка с наградами оболочки */
