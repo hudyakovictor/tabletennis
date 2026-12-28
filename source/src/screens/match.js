@@ -169,7 +169,7 @@ Router.def('match', {
     res.stats.maxSpeed = (m.stats && m.stats.maxSpeed) || 0;      // км/ч, идёт из движка
     res.stats.winners = (m.stats && m.stats.winners) || 0;        // чистые победные игрока
     this.result = res;
-    if (!m.quit) { ZoneStats.logMatch(res.coach, win); res.unlocked = Career.record(st, win, res.coach);
+    if (!m.quit) { ZoneStats.logMatch(res.coach, win, { me: res.me, op: res.op, mode: res.mode, opp: (res.opp && res.opp.name) || '' }); res.unlocked = Career.record(st, win, res.coach);
       res.quests = Daily.tick(res, win);                          // миссии дня, закрытые ЭТИМ матчем
     }
     if (m.quit || effectiveReducedMotion()) { Router.go('result', { data: res }); return; }

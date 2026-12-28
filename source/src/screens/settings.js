@@ -127,6 +127,10 @@ function openSettings() {
     <div class="pnl calib"><div class="cal-list" style="padding-top:14px" data-audio-list>${audioRows}<p class="dim" data-audio-state style="font-size:11px;margin:0"></p></div></div>
     <div class="cap" style="margin:18px 4px 8px">${t('set.quality')}</div>
     <div class="seg" id="qseg"><span class="pill"></span>${['high', 'mid', 'low'].map((q) => `<button data-v="${q}" class="${S.quality === q ? 'on' : ''}">${{ high: t('quality.high'), mid: t('quality.mid'), low: t('quality.low') }[q]}</button>`).join('')}</div>
+    <div class="cap" style="margin:18px 4px 8px">${settingsText('Камера', 'Camera')}</div>
+    <div class="seg" id="cseg" role="group" aria-label="${settingsText('Камера', 'Camera')}"><span class="pill"></span>${[['BROADCAST', 'Игра', 'Match'], ['DYNAMIC', 'Обзор', 'Wide'], ['LOW', 'Ближе', 'Close']].map(([id, ru, en]) => `<button data-v="${id}" class="${(S.camPreset || 'BROADCAST') === id ? 'on' : ''}">${settingsText(ru, en)}</button>`).join('')}</div>
+    <div class="cap" style="margin:18px 4px 8px">${settingsText('Размер текста', 'Text size')}</div>
+    <div class="seg" id="tseg" role="group" aria-label="${settingsText('Размер текста', 'Text size')}"><span class="pill"></span>${[['normal', '100%'], ['large', '110%'], ['xl', '120%']].map(([id, label]) => `<button data-v="${id}" class="${(S.textScale || 'normal') === id ? 'on' : ''}">${label}</button>`).join('')}</div>
     <div class="cap" style="margin:18px 4px 8px">${t('set.language')}</div>
     <div class="seg" id="langseg"><span class="pill"></span>${I18n.LANGS.map((L) => `<button data-v="${L.id}" class="${I18n.lang === L.id ? 'on' : ''}">${L.name}</button>`).join('')}</div>
     <div class="pnl sgroup" style="margin-top:10px"><div class="srow"><span class="si">${Art.icon('expand', { c: '#9BE8FF' })}</span><span class="st"><b>${t('set.fullscreen')}</b><small>${t('set.fullscreenD')}</small></span><button class="b3 dark sm" data-a="fs" style="margin-left:auto">${t('set.fullscreenBtn')}</button></div></div>
@@ -234,6 +238,16 @@ function openSettings() {
         r.dataset.pending = String(GameHost.calibrationRequestId); refreshSettingsCalibration(w);
       });
       UI.seg($('#qseg', w), (v) => setQuality(v));
+      UI.seg($('#cseg', w), (v) => {
+        if (!['BROADCAST', 'DYNAMIC', 'LOW'].includes(v)) return;
+        S.camPreset = v; save(); GameHost.syncSettings(); haptic('select'); Sfx.soft();
+      });
+      UI.seg($('#tseg', w), (v) => {
+        if (!['normal', 'large', 'xl'].includes(v)) return;
+        S.textScale = v; save();
+        if (document.body.dataset) document.body.dataset.textScale = v;
+        haptic('select'); Sfx.soft();
+      });
       /* Единственный выбор уровня бота: сохраняется в профиле и применяется
        * к следующему матчу. WTF отдельно предупреждает и вспыхивает. */
       UI.seg($('#dseg', w), (v) => {

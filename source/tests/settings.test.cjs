@@ -43,6 +43,7 @@ function hostFixture(raw = {}) {
     location: { search: '', href: 'http://localhost/', origin: 'http://localhost', protocol: 'http:' },
     I18n: { lang: 'ru' }, t: (key) => key, TGX: { w: null }, MODE: { id: 'ranked' }, Sfx: { sync() {} },
     GAME_HTML: '<head></head>', $: selector => selector === '#gamelayer' ? layer : null,
+    Catalog: { equipPayload: () => ({ ...(context.api && context.api.S && context.api.S.equipped ? context.api.S.equipped : {}) }) },
     matchMedia: () => ({ matches: false, addEventListener() {} }) });
   vm.runInContext(stateSource + '\n' + calSource + '\n' + hostSource + '\n;globalThis.api = { S, GameHost, ZoneStats, applyGameCalibrations, calibrationState };', context);
   const api = context.api; api.GameHost.ensure();
@@ -814,4 +815,44 @@ test('completed drills are read-only; malformed counters and premature completio
   for (const action of ['resume','retry','finish','restart','start']) assert.equal(h.send('trainAction', { action }), false);
   for (const source of ['attempt','example']) assert.equal(h.openPreview({ source }), false);
   Object.values(run).forEach(m => f.message(m)); assert.deepEqual(plain(h.trainSnapshot), finished); assert.equal(f.localStorage.writes.length, writes);
+});
+
+test('camera preset defaults to BROADCAST, sanitizes invalid values and syncs to the engine', () => {
+  const f = hostFixture({ v: 10, camPreset: 'BOGUS' });
+  assert.equal(f.S.camPreset, 'BROADCAST');
+  f.S.camPreset = 'LOW';
+  f.ready();
+  const settings = f.sent.findLast(m => m.type === 'settings');
+  assert.equal(settings.camPreset, 'LOW');
+  f.S.camPreset = 'INVALID';
+  f.GameHost.syncSettings();
+  assert.equal(f.sent.findLast(m => m.type === 'settings').camPreset, 'BROADCAST');
+});
+
+test('textScale defaults to normal, sanitizes invalid values and updates document.body.dataset.textScale', () => {
+  const f = hostFixture({ v: 10, textScale: 'huge' });
+  f.body.dataset = {};
+  assert.equal(f.S.textScale, 'normal');
+  f.S.textScale = 'xl';
+  f.GameHost.syncSettings();
+  assert.equal(f.body.dataset.textScale, 'xl');
+  f.S.textScale = 'invalid';
+  f.GameHost.syncSettings();
+  assert.equal(f.body.dataset.textScale, 'normal');
+});
+
+test('ZoneStats.logMatch persists optional score/mode/opp metadata and stays backward-compatible with legacy entries', () => {
+  const f = hostFixture();
+  f.ZoneStats.logMatch({ pct: 75, n: 10, key: 'good' }, true, { me: 11, op: 7, mode: 'ranked', opp: 'Bot PRO' });
+  f.ZoneStats.logMatch({ pct: 50, n: 6, key: 'side' }, false);
+  const rows = plain(f.ZoneStats.matches());
+  assert.equal(rows.length, 2);
+  assert.equal(rows[0].win, true);
+  assert.equal(rows[0].me, 11);
+  assert.equal(rows[0].op, 7);
+  assert.equal(rows[0].mode, 'ranked');
+  assert.equal(rows[0].opp, 'Bot PRO');
+  assert.equal(rows[1].win, false);
+  assert.equal(rows[1].me, undefined);
+  assert.equal(rows[1].opp, undefined);
 });

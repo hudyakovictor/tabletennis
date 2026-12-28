@@ -29,7 +29,7 @@ const DEFAULT_STATE = {
     null
   ],
   owned: ['r-standard'], equipped: { racket: 'r-standard' },
-  sfx: true, music: true, vibro: true, rm: false, quality: 'mid', assist: true, tutorial: true, hint: true, tutorialDone: false,
+  sfx: true, music: true, vibro: true, rm: false, quality: 'mid', camPreset: 'BROADCAST', textScale: 'normal', assist: true, tutorial: true, hint: true, tutorialDone: false,
   audioLevels: { master: .8, effects: .9, music: .25, ambient: .2 },
   cal: {}, // Sparse raw preferences; the engine registry supplies all calibration defaults.
   training: { version: 1, lessons: {}, lastLesson: null },
@@ -232,6 +232,8 @@ const Store = {
     draft.cal = repairCalibrationPreferences(draft.cal);
     for (const key of ['sfx', 'vibro', 'rm', 'hint', 'missShots']) if (typeof draft[key] !== 'boolean') draft[key] = DEFAULT_STATE[key];
     if (!['high', 'mid', 'low'].includes(draft.quality)) draft.quality = DEFAULT_STATE.quality;
+    if (!['BROADCAST', 'DYNAMIC', 'LOW'].includes(draft.camPreset)) draft.camPreset = DEFAULT_STATE.camPreset;
+    if (!['normal', 'large', 'xl'].includes(draft.textScale)) draft.textScale = DEFAULT_STATE.textScale;
     draft.diff = Number.isFinite(draft.diff) ? Math.max(0, Math.min(3, Math.round(draft.diff))) : DEFAULT_STATE.diff;
     return draft;
   },

@@ -71,8 +71,10 @@ const GameHost = {
   },
   syncSettings() {
     document.body.classList.toggle('rm', effectiveReducedMotion());
+    if (document.body.dataset) document.body.dataset.textScale = ['large', 'xl'].includes(S.textScale) ? S.textScale : 'normal';
     if (typeof Sfx !== 'undefined') Sfx.sync();
     this.send('settings', { quality: this._recoveryQuality || S.quality, motionOff: !!S.rm,
+      camPreset: ['BROADCAST', 'DYNAMIC', 'LOW'].includes(S.camPreset) ? S.camPreset : 'BROADCAST',
       sound: S.sfx !== false, haptics: S.vibro !== false, hint: S.hint !== false, debug: this.debug,
       audioLevels: repairAudioLevels(S.audioLevels, S.volume), calibrations: Object.fromEntries(Object.entries(repairCalibrationPreferences(S.cal)).filter(([key]) =>
         ['camHeight', 'camZoom', 'camSway', 'fingerTrail', 'ballSize', 'trailLen', 'tableGlow', 'hintRadius', 'hintGlow', 'slowmoDepth'].includes(key))),
@@ -487,9 +489,15 @@ const ZoneStats = {
     catch (e) { this.memLog = []; }
     return this.memLog;
   },
-  logMatch(c, win) {
+  logMatch(c, win, meta) {
     if (!c || c.n < 3) return;
-    const L = this.matches(); L.push({ t: Date.now(), pct: c.pct, n: c.n, win: !!win, key: c.key }); while (L.length > 30) L.shift();
+    const entry = { t: Date.now(), pct: c.pct, n: c.n, win: !!win, key: c.key };
+    if (meta && typeof meta === 'object') {
+      if (Number.isFinite(meta.me) && Number.isFinite(meta.op)) { entry.me = meta.me; entry.op = meta.op; }
+      if (typeof meta.mode === 'string' && meta.mode) entry.mode = meta.mode.slice(0, 24);
+      if (typeof meta.opp === 'string' && meta.opp) entry.opp = meta.opp.slice(0, 32);
+    }
+    const L = this.matches(); L.push(entry); while (L.length > 30) L.shift();
     this.memLog = L; try { localStorage.setItem(this.LOG, JSON.stringify(L)); } catch (e) {}
   },
   matchSummary(since, win) {
