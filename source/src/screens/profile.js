@@ -25,6 +25,7 @@ Router.def('profile', {
       ${total ? `<dl class="club-record">${[['profile.matches',total], ['profile.wins',S.wins], ['profile.winrate',wr + '%']].map(([key, n]) => `<div><dt>${t(key)}</dt><dd class="num">${n}</dd></div>`).join('')}</dl>` : ''}
       ${this.ratingPanel()}
       ${this.technique()}
+      ${this.matchHistory()}
       ${style ? `<div class="pnl skills"><span class="cap">${t('profile.style')}${t('profile.styleBy', { n: car.m })}</span><div class="sk-wrap">${this.radar(Career.radar())}</div></div>` : ''}
       ${ach.length ? `<section class="club-awards"><h2>${t('profile.achievements')}</h2>${ach.map(a => `<details><summary>${t(a.tk)}</summary><p>${t(a.dk)}</p></details>`).join('')}</section>` : ''}
     </div>`;
@@ -46,6 +47,20 @@ Router.def('profile', {
       <div class="tq-bars">${bars}</div>
       <div class="tq-leg"><span><i class="w"></i>${t('profile.legendWin')}</span><span><i></i>${t('profile.legendLose')}</span><span>${t('profile.lastMatches', { n: M.length })}</span></div>
       <p class="tq-note">${top ? t('profile.techOften', { what: KEY[top[0]], a: top[1], b: M.length }) : t('profile.techClean')}</p></div>`;
+  },
+  /* История последних матчей (№79): W/L, счёт, точность контакта, дата. */
+  matchHistory() {
+    const M = ZoneStats.matches().slice(-8).reverse();
+    if (!M.length) return '';
+    const esc = v => String(v ?? '').replace(/[&<>]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;' })[c]);
+    const rows = M.map(m => {
+      const score = Number.isFinite(m.me) && Number.isFinite(m.op) ? `${m.me}:${m.op}` : `${m.pct}%`;
+      const d = m.t ? new Date(m.t) : null;
+      const when = d && !Number.isNaN(d.getTime()) ? `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}` : '';
+      const sub = [m.opp ? esc(m.opp) : '', Number.isFinite(m.me) && Number.isFinite(m.op) ? `${m.pct}%` : '', when].filter(Boolean).join(' · ');
+      return `<li class="mh-row ${m.win ? 'w' : 'l'}"><span class="mh-res">${m.win ? t('profile.legendWin') : t('profile.legendLose')}</span><b class="mh-sc num">${score}</b><span class="mh-sub">${sub}</span></li>`;
+    }).join('');
+    return `<section class="pnl mh rise" style="--d:4"><div class="ch-h"><span class="cap">${t('profile.matches')}</span><span class="mh-cnt">${M.length}</span></div><ul class="mh-list">${rows}</ul></section>`;
   },
   /* График рейтинга. Пока известно меньше двух точек, честнее сказать «истории
      пока нет», чем рисовать линию из одного значения. Подпись «сегодня» —

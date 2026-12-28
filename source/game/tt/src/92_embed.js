@@ -584,6 +584,7 @@ const showTip = (text) => { if (text) tip = { text, until: g.time + 4.6 }; };
       if (g.lobbyScene?.reduceMotion()) g.render();
       const quality = ['high', 'mid', 'low'].includes(m.quality) ? { high: 'high', mid: 'medium', low: 'low' }[m.quality] : null;
       if (quality && (g.settings.quality !== quality || g.R.quality !== quality)) { g.settings.quality = quality; g.R.quality = quality; g.resize(); }
+      if (['BROADCAST', 'DYNAMIC', 'LOW'].includes(m.camPreset) && g.settings.camera !== m.camPreset) g.settings.camera = m.camPreset;
       if (typeof m.debug === 'boolean') {
         if (typeof g.setDiagnosticMode === 'function') g.setDiagnosticMode(m.debug);
         else if (ui) ui.captureDebug = m.debug;
@@ -594,7 +595,7 @@ const showTip = (text) => { if (text) tip = { text, until: g.time + 4.6 }; };
       g.training?.refreshHelp?.();
       post('settings', { requestId: Number.isFinite(m.requestId) ? m.requestId : null, calibration: calibrationState(g),
         audioLevels: { ...g.settings.audioLevels }, muted: g.settings.sound === false, reducedMotion: g.reducedMotion,
-        quality: g.settings.quality });
+        quality: g.settings.quality, camPreset: g.settings.camera });
     };
 
     /* Online menus and scoreboards belong to the same application UI. */
