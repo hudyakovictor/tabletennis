@@ -7,7 +7,11 @@ import math
 import os
 import pathlib
 import re
+import shutil
 import struct
+import subprocess
+import sys
+import tempfile
 
 SRC = pathlib.Path(__file__).resolve().parent / 'src'
 REPO = SRC.parents[3]
@@ -121,6 +125,48 @@ def build_rackets():
     return packed
 
 
+def minify_js(code):
+    """Whitespace/comment minification (terser, compress/mangle off).
+
+    Semantics-preserving by construction: identifiers, structure and
+    string literals are untouched, only comments and layout go. The
+    shipped single-file build is dominated by raw source text, so this
+    is the cheapest size/cold-start win available. Terser resolves
+    from source/game devDependencies (npm ci there); when node or
+    terser is unavailable the build falls back to the raw sources with
+    a warning — a larger artifact, never a broken one. The freshness
+    gate (source/tests/build.test.cjs) rebuilds in the same
+    environment, so shipped and fresh builds agree either way."""
+    node = shutil.which('node')
+    if not node:
+        print('minify_js: node not found, embedding raw JS (run npm ci in source/game)', file=sys.stderr)
+        return code
+    terser_pkg = REPO / 'source' / 'game' / 'node_modules' / 'terser'
+    script = ("const fs=require('fs');let T;try{T=require(process.argv[1])}catch(e){try{T=require('terser')}catch(e2){process.exit(4)}}"
+              "T.minify(fs.readFileSync(process.argv[2],'utf8'),{compress:false,mangle:false,format:{comments:false}})"
+              ".then(r=>{if(r.error||!r.code)process.exit(5);process.stdout.write(r.code)}).catch(()=>process.exit(6))")
+    tmp = None
+    try:
+        with tempfile.NamedTemporaryFile('w', suffix='.js', delete=False, encoding='utf-8') as fh:
+            fh.write(code)
+            tmp = fh.name
+        out = subprocess.run([node, '-e', script, str(terser_pkg), tmp],
+                             capture_output=True, timeout=180)
+        text = out.stdout.decode('utf-8') if out.returncode == 0 else ''
+        if text and len(text) < len(code):
+            return text
+        print(f'minify_js: terser unavailable or failed (rc={out.returncode}), embedding raw JS', file=sys.stderr)
+    except Exception as err:  # an optimisation must never break the build
+        print(f'minify_js: {err!r}, embedding raw JS', file=sys.stderr)
+    finally:
+        if tmp:
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
+    return code
+
+
 def build_frame():
     """Return the embedded game scene; never write or launch a second game page."""
     for suffix, order in [('.js', JS_ORDER), ('.css', CSS_ORDER)]:
@@ -151,7 +197,7 @@ def build_frame():
     for key, filename in {'swing': 'missing the ball.mp3', 'ball1': '43d6230aeba4b8c.mp3',
                           'ball2': '8eba8ea8ef04f24.mp3', 'ball3': 'c3c37baf3cd71bd.mp3'}.items():
         audio[key] = base64.b64encode((SHARED / 'sounds' / filename).read_bytes()).decode('ascii')
-    js = 'window.__TT_ARENA = ' + json.dumps(arena) + ';\nconst TT_RACKETS = ' + json.dumps(build_rackets()) + ';\nconst TT_AUDIO_SAMPLES = ' + json.dumps(audio) + ';\n' + '\n\n'.join(parts)
+    js = 'window.__TT_ARENA = ' + json.dumps(arena) + ';\nconst TT_RACKETS = ' + json.dumps(build_rackets()) + ';\nconst TT_AUDIO_SAMPLES = ' + json.dumps(audio) + ';\n' + minify_js('\n\n'.join(parts))
     stamp = datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%d')
     fingerprint = hashlib.sha256((css + '\n' + body + '\n' + js).encode('utf-8')).hexdigest()[:12]
     return f'''<!DOCTYPE html>

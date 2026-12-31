@@ -22,7 +22,7 @@ test('canonical build contains the modern application and its self-contained can
   assert.doesNotMatch(html, /\/\*__(?:CSS|JS)__\*\/|<!--__PRELOADER__-->/);
   assert.match(html, /id="device"/);
   assert.match(html, /id="gamelayer"/);
-  assert.match(html, /const GameHost =/);
+  assert.match(html, /const GameHost\s*=/);
   assert.match(frame, /<canvas\b[^>]*id="gl"/);
   assert.match(frame, /<canvas\b[^>]*id="fx"/);
   const markup = frame.slice(0, frame.indexOf('<script>'));

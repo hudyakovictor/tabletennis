@@ -35,13 +35,14 @@ order = ['core/util.js','core/i18n.js','locales/ru.js','locales/en.js','core/sta
            'ui/item_art.js','data/catalog.js','screens/shop.js','data/season.js','screens/pass.js','screens/tournaments.js','screens/ranks.js','screens/profile.js','ui/preloader.js','main.js']
 # --- настоящий движок: собираем game/ и встраиваем как строку для iframe srcdoc ---
 import os
-from game.tt._bundle import build_frame
+from game.tt._bundle import build_frame, minify_js
 ghtml = build_frame()
 gamejs = 'const GAME_HTML = ' + json.dumps(ghtml, ensure_ascii=False).replace('<', '\\u003c') + ';\n'
 # Адрес API вшивается в бандл: клиент — статический файл, переменные окружения
 # на хостинге ему недоступны. Пустое значение — штатный режим «только локально».
 api_base = os.environ.get('TT_API_BASE', '').strip()
-js = 'const TT_API_BASE = ' + json.dumps(api_base) + ';\n' + gamejs + avjs + illjs + '\n'.join(f'/* ==== {n} ==== */\n' + (root/n).read_text() for n in order if (root/n).exists())
+shell_src = '\n'.join(f'/* ==== {n} ==== */\n' + (root/n).read_text() for n in order if (root/n).exists())
+js = 'const TT_API_BASE = ' + json.dumps(api_base) + ';\n' + gamejs + avjs + illjs + minify_js(shell_src)
 # Identify the actual shell independently of the embedded engine build.
 shell_fingerprint = hashlib.sha256((html + '\n' + css + '\n' + js).encode('utf-8')).hexdigest()[:12]
 js = 'const SHELL_BUILD = ' + json.dumps('shell ' + shell_fingerprint) + ';\n' + js

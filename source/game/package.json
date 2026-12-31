@@ -30,6 +30,7 @@
   },
   "devDependencies": {
     "@sparticuz/chromium": "^138.0.2",
-    "puppeteer-core": "^24.25.0"
+    "puppeteer-core": "^24.25.0",
+    "terser": "^5.51.4"
   }
 }
