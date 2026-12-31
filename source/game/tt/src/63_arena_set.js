@@ -75,6 +75,16 @@ function texStandCrowd() {
     g.fillStyle = 'rgba(0,0,0,0.55)'; g.fillRect(x, 0, 16, H);
     g.fillStyle = 'rgba(120,160,210,0.10)'; g.fillRect(x + 16, 0, 2, H);
   }
+  /* Shirt-colour patches: clumps of supporters sitting together. Without
+   * them the heads average into TV static; a few muted team blocks give
+   * the stand the large-scale structure a real crowd has. Drawn under the
+   * heads and kept dim - the ball still has to win. */
+  const shirts = ['rgba(150,60,52,', 'rgba(52,86,140,', 'rgba(150,140,110,', 'rgba(70,120,96,', 'rgba(120,110,160,'];
+  for (let i = 0; i < 150; i++) {
+    const w = 26 + random() * 110, h = 7 + random() * 15;
+    g.fillStyle = shirts[(random() * shirts.length) | 0] + (0.05 + random() * 0.06) + ')';
+    g.fillRect(random() * W, H * 0.16 + random() * H * 0.80, w, h);
+  }
   // heads, denser toward the front (bottom) rows
   for (let i = 0; i < 30000; i++) {
     const y = H * 0.10 + Math.pow(random(), 0.66) * H * 0.90;
@@ -82,7 +92,7 @@ function texStandCrowd() {
     const v = (18 + random() * 70) * front;
     const warm = random() < 0.18;
     g.fillStyle = `rgba(${(v * (warm ? 1.45 : 1.0)) | 0},${(v * (warm ? 1.15 : 1.28)) | 0},${(v * (warm ? 0.9 : 1.85)) | 0},${0.5 + random() * 0.5})`;
-    const r = random() < 0.16 ? 4.2 : 2.8;
+    const r = (random() < 0.16 ? 4.2 : 2.8) * (0.78 + 0.55 * (y / H));
     g.fillRect(random() * W, y, r, r * 0.8);
   }
   // phone screens and camera flashes
@@ -92,6 +102,12 @@ function texStandCrowd() {
     g.fillStyle = warm ? `rgba(255,220,170,${0.55 + random() * 0.4})` : `rgba(200,230,255,${0.5 + random() * 0.45})`;
     g.fillRect(x, y, 1.6, 1.6);
   }
+  /* Back rows fall into the hall's dark: a top gradient over the finished
+   * crowd so the stand recedes instead of ending at a hard bright band. */
+  const shade = g.createLinearGradient(0, 0, 0, H * 0.34);
+  shade.addColorStop(0, 'rgba(3,5,9,0.62)');
+  shade.addColorStop(1, 'rgba(3,5,9,0)');
+  g.fillStyle = shade; g.fillRect(0, 0, W, H * 0.34);
   return c;
 }
 
@@ -221,10 +237,10 @@ function texArenaBoard() {
    boundary lines give the player a sense of position. */
 function texCourtMat() {
   const W = 1024, H = 1024, c = cv(W, H), g = c.getContext('2d');
-  g.fillStyle = '#070f16'; g.fillRect(0, 0, W, H);
+  g.fillStyle = '#0a141f'; g.fillRect(0, 0, W, H);
   const random = surfaceRandom(0xc04a1e11);
   for (let i = 0; i < 24000; i++) {
-    const v = 5 + random() * 18;
+    const v = 8 + random() * 26;
     g.fillStyle = `rgba(${v | 0},${(v * 1.35) | 0},${(v * 1.6) | 0},${0.16 + random() * 0.26})`;
     g.fillRect(random() * W, random() * H, 2 + random() * 5, 1 + random() * 2);
   }
@@ -235,6 +251,25 @@ function texCourtMat() {
     rg.addColorStop(1, 'rgba(70,130,170,0)');
     g.fillStyle = rg; g.beginPath(); g.arc(x, y, r, 0, 6.2832); g.fill();
   }
+  /* Baked rig light: the mat is one clamped quad, so the lamp pool can be
+   * painted once instead of lit per frame - a cool ellipse under the table
+   * falling off to a near-black apron at the mat edge. This is what stops
+   * the foreground reading as a void at portrait aspect, where the bottom
+   * third of the frame is floor. Pools go down BEFORE the boundary lines
+   * so the lines stay crisp over the light. */
+  const pool = g.createRadialGradient(W * 0.5, H * 0.46, H * 0.08, W * 0.5, H * 0.46, H * 0.60);
+  pool.addColorStop(0, 'rgba(155,205,242,0.21)');
+  pool.addColorStop(0.55, 'rgba(120,175,220,0.09)');
+  pool.addColorStop(1, 'rgba(120,175,220,0)');
+  g.fillStyle = pool; g.fillRect(0, 0, W, H);
+  const core = g.createRadialGradient(W * 0.5, H * 0.47, 0, W * 0.5, H * 0.47, H * 0.33);
+  core.addColorStop(0, 'rgba(190,226,252,0.15)');
+  core.addColorStop(1, 'rgba(190,226,252,0)');
+  g.fillStyle = core; g.fillRect(0, 0, W, H);
+  const vig = g.createRadialGradient(W * 0.5, H * 0.47, H * 0.42, W * 0.5, H * 0.47, H * 0.78);
+  vig.addColorStop(0, 'rgba(2,6,10,0)');
+  vig.addColorStop(1, 'rgba(2,6,10,0.42)');
+  g.fillStyle = vig; g.fillRect(0, 0, W, H);
   g.strokeStyle = 'rgba(214,230,246,0.85)'; g.lineWidth = 6;
   g.strokeRect(150, 60, 724, 904);
   return c;
@@ -312,9 +347,9 @@ class ArenaSet {
       wall: { color: [.34, .38, .44], tex: this.tex.wall, rough: 1, emissive: [.002, .003, .005] },
       crowd: { color: [.80, .84, .94], tex: this.tex.crowd, rough: 1, emissive: [.006, .008, .011], doubleSided: true },
       ribbon: { color: [1, 1, 1], tex: this.tex.led, emissive: [.070, .34, .46], rough: .55, doubleSided: true },
-      board: { color: [1, 1, 1], tex: this.tex.board, rough: .8, emissive: [.016, .022, .032], doubleSided: true },
+      board: { color: [1, 1, 1], tex: this.tex.board, rough: .8, emissive: [.030, .042, .058], doubleSided: true },
       fascia: { color: [.22, .27, .36], rough: .7, emissive: [.022, .034, .052] },
-      mat: { color: [.50, .58, .66], tex: this.tex.mat, rough: .74 },
+      mat: { color: [.66, .74, .82], tex: this.tex.mat, rough: .68 },
       rig: { color: [.075, .085, .10], rough: .52, metal: .55 },
       lens: { color: [1, 1, 1], emissive: [.95, .78, .48], unlit: true, rough: 1, doubleSided: true },
     };

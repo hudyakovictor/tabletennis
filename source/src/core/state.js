@@ -1,7 +1,9 @@
 /* ---------- состояние (переживает перезапуск, если доступно хранилище) ---------- */
 /* Схема сейва версионируется (S.v): каждое изменение формы DEFAULT_STATE —
-   новая версия + шаг в MIGRATIONS. Перед миграцией пишется бэкап
-   (ttu-v2.bak), битый сейв не роняет игру: откат к бэкапу или честный старт.
+   новая версия + шаг в MIGRATIONS. Загрузка — цепочка кандидатов
+   основной → .prev (предыдущий хороший сейв, ротируется при каждой записи)
+   → .bak (до-миграционный снимок, пишется после успешной миграции): битый
+   сейв не роняет игру, худший исход — честный старт.
    Запись — дебаунс 250 мс: save() дёргают слайдеры и анимации кошелька на
    каждый тик, синхронный JSON+localStorage в хот-пате = микрофризы.
    Критичные места (покупка, конец матча) вызывают saveNow(). Флаш также
@@ -183,32 +185,45 @@ function awardTrainingCompletion(state, catalog) {
   state.coins += 200; state.gems += 5; state.tutorialRewarded = true;
   return true;
 }
+/* Формы важнее значений: недостающие/битые ветки добираем из дефолтов, а
+   массивы с известными инвариантами (форма — последние 8 результатов 0/1,
+   история рейтинга — не больше 300 точек) подрезаем до формы и размера.
+   Применяется на всех путях загрузки, включая будущие версии схемы:
+   экраны не должны падать на отсутствии ветки, которой в той версии
+   ещё (или уже) нет. */
+function repairShape(s) {
+  if (!Array.isArray(s.form)) s.form = [];
+  else s.form = s.form.filter(v => v === 0 || v === 1).slice(-8);
+  if (!Array.isArray(s.hist)) s.hist = [];
+  else s.hist = s.hist.filter(e => e && typeof e === 'object' && !Array.isArray(e) && Number.isFinite(e.t) && Number.isFinite(e.r)).slice(-300);
+  if (!s.claimed || typeof s.claimed !== 'object' || Array.isArray(s.claimed)) s.claimed = structuredClone(DEFAULT_STATE.claimed);
+  if (!Array.isArray(s.claimed.f)) s.claimed.f = [];
+  if (!Array.isArray(s.claimed.p)) s.claimed.p = [];
+  repairEquipmentState(s);
+  if (!Array.isArray(s.chests)) s.chests = structuredClone(DEFAULT_STATE.chests);
+  s.training = repairTrainingState(s.training);
+  s.rewardReceipts = repairRewardReceipts(s.rewardReceipts);
+  s.cal = repairCalibrationPreferences(s.cal);
+  if (!Array.isArray(s.runs)) s.runs = [];
+  if (s.legacy !== null && !(s.legacy && typeof s.legacy === 'object' && !Array.isArray(s.legacy))) s.legacy = null;
+  for (const key of ['sfx', 'vibro', 'rm', 'hint', 'missShots']) if (typeof s[key] !== 'boolean') s[key] = DEFAULT_STATE[key];
+  if (!['high', 'mid', 'low'].includes(s.quality)) s.quality = DEFAULT_STATE.quality;
+  if (!['BROADCAST', 'DYNAMIC', 'LOW'].includes(s.camPreset)) s.camPreset = DEFAULT_STATE.camPreset;
+  if (!['normal', 'large', 'xl'].includes(s.textScale)) s.textScale = DEFAULT_STATE.textScale;
+  s.diff = Number.isFinite(s.diff) ? Math.max(0, Math.min(3, Math.round(s.diff))) : DEFAULT_STATE.diff;
+  return s;
+}
 const Store = {
   ok: (() => { try { const k = '__t'; localStorage.setItem(k, '1'); localStorage.removeItem(k); return true; } catch (e) { return false; } })(),
   read(key) { if (!this.ok) return null; try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch (e) { return null; } },
   write(key, s) { if (!this.ok) return false; try { localStorage.setItem(key, JSON.stringify(s)); return true; } catch (e) { return false; } },
-  load() {
-    let raw = this.read(SAVE_KEY);
-    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) raw = this.read(SAVE_KEY + '.bak');   // битый основной → бэкап
-    // The old embedded engine really stored these preferences, independently of the shell.
-    const legacyProfile = this.read('topspin.arena.save.v1');
-    const legacySettings = legacyProfile && legacyProfile.settings && typeof legacyProfile.settings === 'object' ? legacyProfile.settings : {};
-    const legacyQuality = legacySettings.quality === 'medium' ? 'mid' : ['high', 'low'].includes(legacySettings.quality) ? legacySettings.quality : null;
-    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
-      if (!Number.isFinite(legacySettings.volume) && typeof legacySettings.sound !== 'boolean' && !legacySettings.audioLevels &&
-          typeof legacySettings.haptics !== 'boolean' && !Number.isFinite(legacySettings.difficulty) && !legacyQuality) return null;
-      const fresh = structuredClone(DEFAULT_STATE);
-      fresh.audioLevels = repairAudioLevels(legacySettings.audioLevels, legacySettings.volume);
-      if (legacySettings.sound === false) fresh.sfx = false;
-      if (typeof legacySettings.haptics === 'boolean') fresh.vibro = legacySettings.haptics;
-      if (Number.isFinite(legacySettings.difficulty)) fresh.diff = Math.max(0, Math.min(3, Math.round(legacySettings.difficulty)));
-      if (legacyQuality) fresh.quality = legacyQuality;
-      repairLegacyMeta(fresh);      // заслуги легаси-профиля переезжают и в свежий сейв
-      return fresh;
-    }
+  /* Один кандидат загрузки: миграции + репейры формы. Снимок .bak пишется
+     только после УСПЕШНОЙ миграции (from < SAVE_VERSION): ядовитый сейв не
+     должен затирать последний заведомо хороший снимок. Бросает на битом
+     входе — load() пробует следующего кандидата. */
+  migrate(raw, legacySettings, legacyQuality) {
     const from = Number.isFinite(raw.v) ? raw.v : 1;
-    if (from > SAVE_VERSION) { repairEquipmentState(raw); return raw; }         // сохраняем новую схему, кроме удалённой экипировки
-    if (from < SAVE_VERSION) this.write(SAVE_KEY + '.bak', raw);                // бэкап до миграции
+    if (from > SAVE_VERSION) return repairShape(raw);              // новая схема: сохраняем всё, кроме формы/удалённой экипировки
     const draft = Object.assign(structuredClone(DEFAULT_STATE), raw);
     const importingAudio = from < 8 && !Object.prototype.hasOwnProperty.call(raw, 'audioLevels');
     draft.audioLevels = repairAudioLevels(raw.audioLevels || (importingAudio ? legacySettings.audioLevels : null),
@@ -219,25 +234,51 @@ const Store = {
     if (from < 8 && !Object.prototype.hasOwnProperty.call(raw, 'quality') && legacyQuality) draft.quality = legacyQuality;
     for (let v = from; v < SAVE_VERSION; v++) { if (MIGRATIONS[v]) MIGRATIONS[v](draft); }
     draft.v = SAVE_VERSION;
-    /* форма важнее значений: недостающие ветки добираем из дефолтов */
-    if (!Array.isArray(draft.form)) draft.form = [];
-    if (!Array.isArray(draft.hist)) draft.hist = [];
-    if (!draft.claimed || typeof draft.claimed !== 'object') draft.claimed = structuredClone(DEFAULT_STATE.claimed);
-    if (!Array.isArray(draft.claimed.f)) draft.claimed.f = [];
-    if (!Array.isArray(draft.claimed.p)) draft.claimed.p = [];
-    repairEquipmentState(draft);
-    if (!Array.isArray(draft.chests)) draft.chests = structuredClone(DEFAULT_STATE.chests);
-    draft.training = repairTrainingState(draft.training);
-    draft.rewardReceipts = repairRewardReceipts(draft.rewardReceipts);
-    draft.cal = repairCalibrationPreferences(draft.cal);
-    for (const key of ['sfx', 'vibro', 'rm', 'hint', 'missShots']) if (typeof draft[key] !== 'boolean') draft[key] = DEFAULT_STATE[key];
-    if (!['high', 'mid', 'low'].includes(draft.quality)) draft.quality = DEFAULT_STATE.quality;
-    if (!['BROADCAST', 'DYNAMIC', 'LOW'].includes(draft.camPreset)) draft.camPreset = DEFAULT_STATE.camPreset;
-    if (!['normal', 'large', 'xl'].includes(draft.textScale)) draft.textScale = DEFAULT_STATE.textScale;
-    draft.diff = Number.isFinite(draft.diff) ? Math.max(0, Math.min(3, Math.round(draft.diff))) : DEFAULT_STATE.diff;
+    repairShape(draft);
+    if (from < SAVE_VERSION) this.write(SAVE_KEY + '.bak', raw);    // снимок до миграции — только когда миграция удалась
     return draft;
   },
-  save(s) { return this.write(SAVE_KEY, s); }
+  load() {
+    // The old embedded engine really stored these preferences, independently of the shell.
+    const legacyProfile = this.read('topspin.arena.save.v1');
+    const legacySettings = legacyProfile && legacyProfile.settings && typeof legacyProfile.settings === 'object' ? legacyProfile.settings : {};
+    const legacyQuality = legacySettings.quality === 'medium' ? 'mid' : ['high', 'low'].includes(legacySettings.quality) ? legacySettings.quality : null;
+    /* Цепочка кандидатов: основной → предыдущий хороший (.prev, ротируется
+       при каждой записи) → до-миграционный снимок (.bak). Непарсящийся,
+       не-объект или бросивший при миграции кандидат пропускается: загрузка
+       НИКОГДА не бросает — худший исход честный свежий профиль. */
+    for (const key of [SAVE_KEY, SAVE_KEY + '.prev', SAVE_KEY + '.bak']) {
+      const raw = this.read(key);
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue;
+      try { return this.migrate(raw, legacySettings, legacyQuality); }
+      catch (e) { if (typeof console !== 'undefined' && console.warn) console.warn('Store.load: ' + key + ' rejected, trying next candidate', e); }
+    }
+    if (!Number.isFinite(legacySettings.volume) && typeof legacySettings.sound !== 'boolean' && !legacySettings.audioLevels &&
+        typeof legacySettings.haptics !== 'boolean' && !Number.isFinite(legacySettings.difficulty) && !legacyQuality) return null;
+    const fresh = structuredClone(DEFAULT_STATE);
+    fresh.audioLevels = repairAudioLevels(legacySettings.audioLevels, legacySettings.volume);
+    if (legacySettings.sound === false) fresh.sfx = false;
+    if (typeof legacySettings.haptics === 'boolean') fresh.vibro = legacySettings.haptics;
+    if (Number.isFinite(legacySettings.difficulty)) fresh.diff = Math.max(0, Math.min(3, Math.round(legacySettings.difficulty)));
+    if (legacyQuality) fresh.quality = legacyQuality;
+    repairLegacyMeta(fresh);      // заслуги легаси-профиля переезжают и в свежий сейв
+    return fresh;
+  },
+  save(s) {
+    if (!this.ok) return false;
+    /* Ротация .prev: предыдущее значение основного ключа — последний хороший
+       снимок на случай порчи основного. Копируется дословно и только если
+       парсится объектом и отличается от нового; битый текущий main .prev не
+       трогает (иначе откат съел бы сам себя). Сбой ротации запись не блокирует. */
+    try {
+      const current = localStorage.getItem(SAVE_KEY);
+      if (current && current !== JSON.stringify(s)) {
+        const prev = JSON.parse(current);
+        if (prev && typeof prev === 'object' && !Array.isArray(prev)) localStorage.setItem(SAVE_KEY + '.prev', current);
+      }
+    } catch (e) { /* best-effort: .prev — страховка, не часть записи */ }
+    return this.write(SAVE_KEY, s);
+  }
 };
 const S = Store.load() || structuredClone(DEFAULT_STATE);
 const motionPreferenceQuery = (() => {

@@ -31,7 +31,7 @@ const MEET_ASSIST_RADIUS = 0.62;   // metres — outside this the bat is the poi
 const MEET_ASSIST_HORIZON = 0.60;  // seconds to the meeting point
 
 /* Fixed-width ribbon; timestamps, not frame count, determine its duration. */
-const TRAIL_WIDTH = 0.0154;   // metres — half-width of the ribbon
+const TRAIL_WIDTH = 0.021;   // metres — half-width of the ribbon (was 0.0154: at the far baseline the ribbon was 2 px and read as a string, not a trail)
 
 /* Ориентация мяча — ТОЛЬКО визуал: по ней ничего не считается (b.q нужен
  * только M4.compose в отрисовке). Честные 300 рад/с — это ~48 об/с, а мяч на
@@ -359,8 +359,15 @@ class Game {
     bindGameInput(this);
   }
   resize() {
-    // Geometry resolution stays full; adaptive quality only trims post cost.
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    /* CSS geometry and the projection stay full-resolution; only the
+     * backing store scales. renderScale is the PerfMonitor's dynamic
+     * resolution factor (1 = the player's chosen quality, floored at
+     * 0.6 on a device that cannot hold frame rate) — it must multiply
+     * dpr here, or an adaptive step changes nothing but bloom
+     * intensity and the frame costs exactly as much as before. */
+    const baseDpr = Math.min(window.devicePixelRatio || 1, 2);
+    const renderScale = Number.isFinite(this.renderScale) ? clamp(this.renderScale, 0.6, 1) : 1;
+    const dpr = baseDpr * renderScale;
     const w = this.canvas.clientWidth || window.innerWidth;
     const h = this.canvas.clientHeight || window.innerHeight;
     const prevW = this.vw, prevH = this.vh;
@@ -386,13 +393,18 @@ class Game {
     if (this.camRig && this.settings && !this.preview?.active) this.updateCamera(0);
   }
 
-  // Adaptive quality only scales post-processing cost, never geometry edges.
+  /* Adaptive quality: dynamic resolution. The projection, CSS size and
+   * pointer mapping never change — only the backing store (via resize())
+   * and bloom intensity scale, so a struggling device trades pixels for
+   * frame rate instead of geometry. Before this wired resize() in, the
+   * scale only dimmed bloom: identical GPU cost at every step. */
   setRenderScale(k) {
     const n = Number(k);
     const v = Number.isFinite(n) ? clamp(n, 0.6, 1) : 1;
     if (Math.abs(v - (this.renderScale || 1)) < 0.001) return this.renderScale;
     this.renderScale = v;
     if (this.R.post) this.R.post.bloom = (this.settings.quality === 'low' ? 0.08 : 0.16) * v;
+    if (this.R && this.vw > 0 && this.vh > 0) this.resize();
     return v;
   }
 
@@ -2991,10 +3003,28 @@ class Game {
       if (i === n - 1 && n > 1) { dx = x - h[(i - 1) * 3]; dy = y - h[(i - 1) * 3 + 1]; dz = z - h[(i - 1) * 3 + 2]; }
       let vx = cam.x - x, vy = cam.y - y, vz = cam.z - z;
       let sx = dy * vz - dz * vy, sy = dz * vx - dx * vz, sz = dx * vy - dy * vx;
-      const sl = Math.hypot(sx, sy, sz) || 1;
+      /* Head-on flight (the common case: the opponent's shot comes straight
+       * at the camera) makes dir ∥ toCam, so the camera-facing side vector
+       * degenerates and the ribbon twisted into dotted fragments. Blend
+       * toward the world-up cross axis as sin(angle(dir,toCam)) drops: the
+       * ribbon then reads as a lateral motion streak at the ball instead
+       * of collapsing. Continuous at both ends (blend 0 off-axis, 1 head-on). */
+      const dl = Math.hypot(dx, dy, dz) || 1, vl = Math.hypot(vx, vy, vz) || 1;
+      const sinT = Math.hypot(sx, sy, sz) / (dl * vl);
+      if (sinT < 0.4) {
+        const fx = -dz / dl, fz = dx / dl;             // unit dir × up (y = 0)
+        const fl = Math.hypot(fx, fz);
+        const k = 1 - sinT / 0.4, il = sinT > 1e-9 ? 1 / (dl * vl * sinT) : 0;
+        if (fl > 1e-6) {
+          sx = sx * il * (1 - k) + (fx / fl) * k;
+          sy = sy * il * (1 - k);
+          sz = sz * il * (1 - k) + (fz / fl) * k;
+        } else { sx *= il; sy *= il; sz *= il; }       // vertical flight: camera axis is fine
+      } else { const il = 1 / (dl * vl * sinT); sx *= il; sy *= il; sz *= il; }
+      const sn = Math.hypot(sx, sy, sz) || 1;
       const t = i / (n - 1);
-      const w = wid * t;   // линейное сужение к хвосту — без кубов и степени
-      sx = sx / sl * w; sy = sy / sl * w; sz = sz / sl * w;
+      const w = wid * (0.16 + 0.84 * Math.pow(t, 0.62));   // fat at the ball, thin but present at the tail
+      sx = sx / sn * w; sy = sy / sn * w; sz = sz / sn * w;
       m.pos[nv * 3] = x - sx; m.pos[nv * 3 + 1] = y - sy; m.pos[nv * 3 + 2] = z - sz;
       m.nrm[nv * 3] = 0; m.nrm[nv * 3 + 1] = 1; m.nrm[nv * 3 + 2] = 0;
       m.uv[nv * 2] = t; m.uv[nv * 2 + 1] = 0; nv++;

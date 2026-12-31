@@ -143,9 +143,12 @@ async function nativePaddleTrick(page, target, offset) {
       // Actual hardware cadence, not a synthetic completed path passed to the recognizer.
       await new Promise(resolve => setTimeout(resolve, 12));
     }
-    await target.waitForFunction(() => window.__game.paddleTrick?.active, { timeout: 3000 });
+    /* Timer polling + generous timeout: the active window is .72s of
+     * GAME time; under swiftshader the rAF poll (~1 FPS) can step over
+     * the whole window between ticks even though the trick runs fine. */
+    await target.waitForFunction(() => window.__game.paddleTrick?.active, { timeout: 30000, polling: 100 });
     assert.equal(await target.evaluate(() => window.__game.playerActiveFace), 1, 'native circle changes face only at the catch');
-    await target.waitForFunction(() => window.__game.playerActiveFace === -1 && !window.__game.paddleTrick.active, { timeout: 3000 });
+    await target.waitForFunction(() => window.__game.playerActiveFace === -1 && !window.__game.paddleTrick.active, { timeout: 30000, polling: 100 });
     const result = await target.evaluate(() => {
       const g = window.__game;
       const result = { angle: g.paddleTrick.angle, face: g.player.activeFace, live: g.ball.live, shotId: g.shotId,
@@ -177,9 +180,13 @@ async function nativePaddleTrick(page, target, offset) {
     const archive = path.join(path.dirname(require.resolve('@sparticuz/chromium')), '../../bin/al2023.tar.br');
     execFileSync('tar', ['xf', '-', '-C', libs], { input: zlib.brotliDecompressSync(fs.readFileSync(archive)) });
   }
+  /* --lang=ru-RU: several checks assert the Russian HUD status literals
+   * ('Нет контакта', 'На стол'); the shell derives its language from
+   * navigator.language, so an en-US headless profile flipped the engine
+   * to English and those checks failed on locale alone. */
   const browser = await puppeteer.launch({ executablePath: process.env.CHROME_BIN || await chromium.executablePath(),
-    args: process.env.CHROME_BIN ? ['--no-sandbox', '--enable-unsafe-swiftshader',
-      '--use-gl=angle', '--use-angle=swiftshader', '--autoplay-policy=no-user-gesture-required'] : chromium.args,
+    args: process.env.CHROME_BIN ? ['--no-sandbox', '--enable-unsafe-swiftshader', '--lang=ru-RU',
+      '--use-gl=angle', '--use-angle=swiftshader', '--autoplay-policy=no-user-gesture-required'] : [...chromium.args, '--lang=ru-RU'],
     headless: true,
     env: { ...process.env, LD_LIBRARY_PATH: [path.join(libs, 'lib'), process.env.LD_LIBRARY_PATH].filter(Boolean).join(':') } });
   let count = 0;
@@ -567,13 +574,16 @@ async function nativePaddleTrick(page, target, offset) {
           } finally {g.cancelInput();g.returnToMenu();g.paused=true;}
         });
         check('automatic endpoint tap waits for the paddle depth band, not the depth-only grace edge', () => {
-          incomingBall();g.paused=false;g.ball.p.z=g.player.pos.z-.30;V3.set(g.ball.v,0,0,5);
+          /* v3 depth band is .35 (controls.test pins depthTolerance=.35;
+           * grace depth = .35*1.45 ≈ .51). −.45 sits in the grace edge
+           * only — a tap must still wait; −.30 is inside the band. */
+          incomingBall();g.paused=false;g.ball.p.z=g.player.pos.z-.45;V3.set(g.ball.v,0,0,5);
           try {
             g.swipe.down(.5,.6,g.time-.05);g.swipe.up(.5,.6,g.time);
             g.swipe.lastReleased=tapStrokeMetrics(g.swipe.lastReleased,.5,.6);g.swipeReleasedAt=g.time;
             const start=V3.clone(g.ball.p);g.tryPlayerHit(start);
             if(g.ball.lastHitBy!==-1)return false;
-            g.ball.p.z=g.player.pos.z-.20;g.tryPlayerHit(start);
+            g.ball.p.z=g.player.pos.z-.30;g.tryPlayerHit(start);
             return g.ball.lastHitBy===1 && g.ball.v.z<0;
           } finally {g.cancelInput();g.returnToMenu();g.paused=true;}
         });
@@ -877,11 +887,15 @@ async function nativePaddleTrick(page, target, offset) {
       });
       // Exercise the real RAF after asynchronous music init, not just a
       // synchronous direct update. Before the fix this lost its next frame.
-      await frame.waitForFunction(before => window.__game.frame > before+4, {}, frameBefore);
+      // Polling by timer (not 'raf') with a generous timeout: under
+      // swiftshader the loop advances ~1 FPS and a throttled tab may not
+      // tick RAF at all, which used to abort the suite before the mobile
+      // viewport ever ran. The assertion itself is unchanged.
+      await frame.waitForFunction(before => window.__game.frame > before+4, { timeout: 180000, polling: 250 }, frameBefore);
       await frame.evaluate(() => { window.__game.returnToMenu();window.__game.paused=true; });
       console.log(`PASS ${width}x${height}: real animation loop survives winner effect after music initialization`);count++;
       await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
-      await frame.waitForFunction(() => window.__game && window.__game.reducedMotion);
+      await frame.waitForFunction(() => window.__game && window.__game.reducedMotion, { timeout: 60000, polling: 250 });
       const reducedMotionWorks = await frame.evaluate(() => {
         const g = window.__game;
         g.shake = 0; g.shakeIt(.8);
@@ -955,7 +969,10 @@ async function nativePaddleTrick(page, target, offset) {
         const p=g.project(g.ball.p),rect=g.canvas.getBoundingClientRect();return {x:rect.x+p.x*rect.width,y:rect.y+p.y*rect.height};
       });
       aimPoint.x+=bounds.x;aimPoint.y+=bounds.y;
-      await page.mouse.move(aimPoint.x+70,aimPoint.y);await page.mouse.down();
+      /* +180px, not +70: the world-scaled contact gate reaches
+       * contactSideMousePx=64 * kx (up to ~96px at this depth), so +70 is
+       * legitimately inside the zone now (press-zone.test.js pins both). */
+      await page.mouse.move(aimPoint.x+180,aimPoint.y);await page.mouse.down();
       await frame.evaluate(()=>window.__game.time+=.05);
       await page.mouse.move(aimPoint.x,aimPoint.y-50,{steps:4});
       await frame.evaluate(()=>window.__game.time+=.05);await page.mouse.up();
@@ -1050,6 +1067,19 @@ async function nativePaddleTrick(page, target, offset) {
         const touch=await page.touchscreen.touchStart(bounds.x+touchPoint.x,bounds.y+touchPoint.y);
         assert.equal(await frame.evaluate(()=>window.__game.ball.lastHitBy),-1,'actual touch down must allow a swipe before choosing a tap');
         await touch.end();
+        /* The start/end pair above may be stamped seconds apart under
+         * swiftshader (a rendered frame lands between the two input
+         * tasks), which ages the tap out of compactFlickMaxSec through
+         * no fault of the gesture. Fire a second pair down the CDP pipe
+         * without awaiting between them so both input tasks land in one
+         * burst and keep true tap spacing; the assertions are unchanged. */
+        const touchCdp=await page.target().createCDPSession();
+        try {
+          const tapX=bounds.x+touchPoint.x, tapY=bounds.y+touchPoint.y;
+          const down=touchCdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:tapX,y:tapY,id:1}]});
+          const up=touchCdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+          await Promise.all([down,up]);
+        } finally { await touchCdp.detach(); }
         assert.equal(await frame.evaluate(()=>{
           const g=window.__game,shot=g.shotJournal.latest;
           const ok=!!shot.contact && shot.contact.incoming.gesture.tap && g.ball.lastHitBy===1 && g.ball.v.z<0 && g.stats.shots===1 && !g.anticipation.active;

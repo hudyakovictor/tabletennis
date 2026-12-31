@@ -20,24 +20,41 @@ function texTableTop(palette) {
   g.fillStyle = base; g.fillRect(0, 0, W, H);
   const img = g.getImageData(0, 0, W, H), d = img.data;
   for (let i = 0; i < d.length; i += 4) {
-    const n = (random() - 0.5) * 5;
+    const n = (random() - 0.5) * 3.2;
     d[i] += n; d[i + 1] += n; d[i + 2] += n;
   }
   g.putImageData(img, 0, 0);
-  const rg = g.createRadialGradient(W / 2, H / 2, H * 0.08, W / 2, H / 2, H * 0.62);
-  rg.addColorStop(0, 'rgba(255,255,255,0.028)');
-  rg.addColorStop(1, 'rgba(0,0,0,0.10)');
+  /* Overhead rig light, baked: a bright pool at centre falling to a darker
+   * apron at the edges, plus an elongated sheen along the length - the
+   * reflection a lamp bank actually throws onto a matte top seen at this
+   * pitch. The old flat radial read as a dirty smudge field at phone size,
+   * so the wear patches dropped by half and the centre pool got stronger. */
+  const rg = g.createRadialGradient(W / 2, H / 2, H * 0.06, W / 2, H / 2, H * 0.56);
+  rg.addColorStop(0, 'rgba(255,255,255,0.055)');
+  rg.addColorStop(0.55, 'rgba(190,216,238,0.020)');
+  rg.addColorStop(1, 'rgba(0,0,0,0.16)');
   g.fillStyle = rg; g.fillRect(0, 0, W, H);
+  g.save(); g.translate(W / 2, H / 2); g.scale(1, 2.8);
+  const sheen = g.createRadialGradient(0, 0, 0, 0, 0, W * 0.46);
+  sheen.addColorStop(0, 'rgba(214,233,252,0.060)');
+  sheen.addColorStop(1, 'rgba(214,233,252,0)');
+  g.fillStyle = sheen; g.fillRect(-W, -H * 0.36, W * 2, H * 0.72);
+  g.restore();
+  const lg = g.createLinearGradient(0, 0, 0, H);
+  lg.addColorStop(0, 'rgba(4,10,20,0.10)');
+  lg.addColorStop(0.5, 'rgba(4,10,20,0)');
+  lg.addColorStop(1, 'rgba(4,10,20,0.10)');
+  g.fillStyle = lg; g.fillRect(0, 0, W, H);
   // Soft, satin wear where hands, balls and the towel touch the surface.
-  for (let i = 0; i < 48; i++) {
+  for (let i = 0; i < 30; i++) {
     const x = random() * W, y = random() * H, r = 24 + random() * 120;
     const patch = g.createRadialGradient(x, y, 0, x, y, r);
-    patch.addColorStop(0, i % 3 ? 'rgba(205,216,224,0.030)' : 'rgba(28,40,54,0.045)');
+    patch.addColorStop(0, i % 3 ? 'rgba(205,216,224,0.016)' : 'rgba(28,40,54,0.026)');
     patch.addColorStop(1, 'rgba(0,0,0,0)');
     g.fillStyle = patch; g.fillRect(x - r, y - r, r * 2, r * 2);
   }
-  for (let i = 0; i < 120; i++) {
-    g.fillStyle = 'rgba(210,218,222,0.035)';
+  for (let i = 0; i < 70; i++) {
+    g.fillStyle = 'rgba(210,218,222,0.022)';
     g.fillRect(random() * W, random() * H, 10 + random() * 90, 1 + random() * 2);
   }
   // ITTF markings: 20 mm side + end lines, 3 mm centre line

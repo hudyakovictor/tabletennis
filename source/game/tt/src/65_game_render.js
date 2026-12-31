@@ -150,7 +150,7 @@ function drawGameFX(game) {
        }
        R.draw(me.trail, M4.identity(tmp.m), {
          color: [col[0], col[1], col[2]], rough: 1, blend: 'add', doubleSided: true, unlit: 1,
-         emissive: [er, eg, eb], opacity: grade ? 0.8 : 0.3,
+         emissive: [er, eg, eb], opacity: grade ? 0.8 : 0.42,
        });
     }
 

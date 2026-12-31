@@ -577,7 +577,8 @@ test('rally and serve save one measured landing, preserve historical records and
   for (const strokeId of ['DRIVE', 'SERVE_NO_SPIN']) for (const training of [undefined, masteredTraining]) {
     const f = hostFixture({ v: 10, coins: 713, gems: 9, xp: 251, level: 4, rating: 1420, passXp: 60,
       ...(training ? { training } : {}) }); f.ready();
-    const before = plain(f.S), writes = f.localStorage.writes.length, received = [];
+    const before = plain(f.S), writes = f.localStorage.writes.length,
+      mainWrites = f.localStorage.writes.filter(w => w.key === 'ttu-v2').length, received = [];
     f.GameHost.on(m => { if (m.type === 'trainDone') received.push(plain(m)); });
     const run = drillPackets(f.GameHost.send('train', drill(strokeId)), strokeId), ev = run.progress;
     f.message(run.first); f.message(ev); f.message(run.flight);
@@ -594,7 +595,9 @@ test('rally and serve save one measured landing, preserve historical records and
     for (const key of ['mastered', 'coverage', 'profile', 'courseComplete', 'rewarded']) assert.equal(Object.hasOwn(received[0], key), false);
     const updated = plain(f.S); const actual = updated.training; updated.training = before.training; assert.deepEqual(updated, before);
     assert.deepEqual(actual, { ...before.training, lastLesson:strokeId, lessons:{ ...before.training.lessons, [strokeId]:{ practiced:true, mastered:false, attempts:1, correct:1 } } });
-    assert.deepEqual(JSON.parse(f.localStorage.entries.get('ttu-v2')).training, actual); assert.equal(f.localStorage.writes.length, writes + 1);
+    assert.deepEqual(JSON.parse(f.localStorage.entries.get('ttu-v2')).training, actual);
+    /* Ротация .prev — вторая запись, но в другой ключ: сейв основного обязан быть ровно один. */
+    assert.equal(f.localStorage.writes.filter(w => w.key === 'ttu-v2').length, mainWrites + 1);
   }
 });
 
