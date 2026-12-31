@@ -19,6 +19,7 @@ let booted = false;
 function boot() {
   if (booted) return; booted = true;
   TGX.init();
+  blockPinchZoom(document);   // iOS: щипок не должен зумить интерфейс
   I18n.init();            // язык: S.lang → Telegram language_code → браузер → ru
   Progress.watchSeason();
   const mob = () => document.body.classList.toggle('mobile', TGX.inTG || matchMedia('(max-width:760px), (pointer:coarse) and (max-width:1100px)').matches);
