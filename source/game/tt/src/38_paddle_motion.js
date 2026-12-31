@@ -92,6 +92,13 @@ function wristStrokeKey(grip, stroke, preparation, follow, forehand = true) {
 function paddleAngleDelta(a, b) {
   return Math.atan2(Math.sin(b - a), Math.cos(b - a));
 }
+/* Wrapped angle in (-π, π]. Restored in iteration 4: the settle check in
+ * 68_player_paddle.js calls it, but the definition was lost in a refactor —
+ * every frame that reached the settle branch threw ReferenceError and the
+ * RAF loop died (browser suite: 9 pose checks red + demo loop timeout). */
+function wrapPaddleAngle(a) {
+  return Math.atan2(Math.sin(a), Math.cos(a));
+}
 /** Exact solution of error' = -min(rate*error, maxSpeed). Unlike error-
  * dependent lerp coefficients this has the same response at 30/60/120 Hz.
  * Angular wrapping is opt-in: penhold +pi and -pi are the same grip. */

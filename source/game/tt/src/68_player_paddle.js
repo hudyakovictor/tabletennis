@@ -20,8 +20,12 @@ function resetPlayerPaddleState(game, hard) {
 
   game.pointerDown = false;
   game.padYaw = 0;
-  game.padRoll = (game.settings.hand === 'left' ? 1 : -1)
-    * (game.settings.grip === 'penhold' ? Math.PI - 0.052 : 0.28) * game.playerActiveFace;
+  /* Same ready-roll convention as the AI reset (55_ai.js) and the contact
+   * pose: hand sign only, no activeFace factor — the face flip lives in
+   * the lookRotation inside paddlePoseQuaternion. The old inverted sign
+   * seeded the blade 32° off the pose it settled into every reset. */
+  game.padRoll = (game.settings.hand === 'left' ? -1 : 1)
+    * (game.settings.grip === 'penhold' ? Math.PI - 0.052 : 0.28);
   game.padPitch = -(game.settings.grip === 'penhold' ? 5 : 15) * Math.PI / 180;
 
   if (game.paddleMotion) game.paddleMotion.reset();
@@ -180,17 +184,91 @@ function updatePlayerPaddleState(game, dt, strokeDt = dt) {
   V3.mul(pad.vel, pad.vel, hold ? 0 : 1 / Math.max(dt, 1e-4));
 
   pad.forehand = paddleForehand(pad.pos.x, game.settings.hand, pad.forehand);
+  /* Live-gesture pose wiring. The pose contract (56_rig.js) takes
+   * gesturePitch/gestureYaw, but updatePlayerPaddle never passed them, so
+   * an upward swipe tilted the blade +3° instead of the intended −28°
+   * forward flexion (measured in iteration 4), and mouse hover aimed
+   * nothing. Derive the archetype preview from the live swipe metrics
+   * (a copy — deriveStroke sanitises in place), cut the face with the
+   * gesture's own arc, and let fresh hover velocity aim the wrist.
+   * Metrics only count while the press belongs to a real stroke. */
+  const mLive = game.swipe && game.swipe.active && game.pointerDown
+    ? game.swipe.m : null;
+  let gesturePitch = 0, gestureYaw = 0, hoverYaw = 0;
+  if (mLive && mLive.samples >= 2 && isRealStroke({ ...mLive }, ownServe)) {
+    const strokeId = deriveStroke({ ...mLive }, {
+      isServe: ownServe, ball: ball && ball.live ? ball.p : undefined,
+      ballSpin: ball && ball.live ? ball.w : undefined,
+      incomingTop: ball && ball.live ? -(ball.w.x || 0) : 0,
+      ballSpeed: ball && ball.live ? V3.len(ball.v) : undefined,
+      side: 1, playerControlled: true,
+    }).stroke.id; /* deriveStroke returns the racket frame, not the stroke */
+    game.liveStroke = { stroke: strokeId, t: 0 };
+    const up = Number.isFinite(mLive.up) ? mLive.up : 0;
+    const right = Number.isFinite(mLive.right) ? mLive.right : 0;
+    const curl = Number.isFinite(mLive.curl) ? clamp(mLive.curl, -1, 1) : 0;
+    const strength = clamp(Math.min(1, (mLive.peakSpeed || 0) / 3.2) * (0.5 + 0.5 * Math.min(1, (mLive.dist || 0) / 0.14)), 0, 1);
+    game._gestureStrength = strength;
+    gesturePitch = clamp(-(up * 0.30 + right * 0.08) * strength, -0.36, 0.36);
+    gestureYaw = clamp((right * 0.24 - curl * 0.20) * strength, -0.32, 0.32);
+    if (!ownServe) {
+      /* Attack lean: the same closing tilt deriveStroke bakes into the
+       * contact face (attackLeanRad), applied live so the blade the
+       * player sees is already tipped into the ball mid-swipe. Backspin
+       * and absorb families lean back instead. */
+      const arc = STROKE_CONFIG.archetypes[strokeId];
+      if (arc && !arc.back && !arc.absorb && arc.attackLean !== false) {
+        const sp01 = clamp(Math.max(mLive.releaseSpeed || 0, (mLive.peakSpeed || 0) * 0.85) / STROKE_CONFIG.racket.speed.inputScale, 0, 1);
+        gesturePitch -= (STROKE_CONFIG.racket.attackLeanRad[0]
+          + STROKE_CONFIG.racket.attackLeanRad[1] * sp01) * strength;
+      } else if (arc && arc.back) gesturePitch += 0.12 * strength * Math.max(0, -up);
+      gesturePitch = Math.max(gesturePitch, -0.44);
+    }
+  } else {
+    game.liveStroke = null;
+    game._gestureStrength = 0;
+  }
+  if (game.pointerFine && !game.pointerDown && !motion?.active) {
+    const trail = game.mouseTrail || [];
+    const now = game.time;
+    let newest = null, oldest = null;
+    for (let i = trail.length - 1; i >= 0; i--) {
+      const p = trail[i];
+      if (!p || !(now - p.t >= 0) || now - p.t > 0.135) continue;
+      if (!newest) newest = p;
+      oldest = p;
+    }
+    if (newest && oldest && newest !== oldest && newest.t > oldest.t) {
+      const span = Math.max(1e-3, newest.t - oldest.t);
+      const vx = (newest.x - oldest.x) / span, vy = (newest.y - oldest.y) / span;
+      const mag = Math.hypot(vx, vy);
+      if (mag > 0.25) {
+        const aimSign = cfg.aimSign === undefined ? 1 : cfg.aimSign;
+        hoverYaw = clamp((vx / mag) * Math.min(1, mag / 3.2) * 0.30 * aimSign, -0.30, 0.30);
+      }
+    }
+  }
   const wrist = playerWristPose(pad.pos, pad.vel, game.settings.hand, {
     grip: game.settings.grip,
     forehand: pad.forehand,
     activeFace: game.playerActiveFace,
-    serving: ownServe, preparation: game._prep,
-    reachTilt: game._reachTilt || 0
+    serving: ownServe,
+    /* Outside the toss the serve windup (preparation → prepare key) must
+     * not fight a live swipe: SERVE_READY + pointerDown drives _prep to 1,
+     * whose −20° prepare key opens the face +20° and buries the gesture's
+     * forward pitch. The toss itself stays phase-driven via load. */
+    preparation: toss || !game.liveStroke ? game._prep : 0,
+    reachTilt: game._reachTilt || 0,
+    gesturePitch, gestureYaw,
+    aimYaw: hoverYaw,
+    stroke: game.liveStroke ? game.liveStroke.stroke : undefined,
   });
 
-  // Wrist roll is authored as seen by the player. The near rubber's local
-  // rotation axis points away from the viewer and reverses on the other face.
-  wrist.roll *= -game.playerActiveFace;
+  /* Wrist roll feeds paddlePoseQuaternion directly, the same convention
+   * paddleContactPose uses at impact (requestedRoll = hand * 0.28, no flip):
+   * lookRotation already orients local +Z along the active face normal, so
+   * negating here double-counted the axis and flipped the ready grip
+   * against the contact pose (iteration 4: 9 browser pose checks red). */
   const stroke = motion?.sample(strokeDt, wrist);
   if (stroke) {
     game.padYaw = stroke.yaw; game.padPitch = stroke.pitch; game.padRoll = stroke.roll;
@@ -199,7 +277,10 @@ function updatePlayerPaddleState(game, dt, strokeDt = dt) {
     const wristRate = 1 / cfg.contact.readyBlendTime;
     game.padYaw = instant && !toss ? wrist.yaw : stepPaddleAngle(game.padYaw, wrist.yaw, wristRate, clock);
     game.padPitch = instant && !toss ? wrist.pitch : stepPaddleAngle(game.padPitch, wrist.pitch, wristRate, clock);
-    game.padRoll = stepPaddleAngle(game.padRoll, wrist.roll, wristRate, clock, 12, true);
+    /* 10 rad/s cap: a grip flip must travel the SHORT way round without
+     * a visible snap (browser pose contract: ≤10/60 rad per 60 Hz frame;
+     * paddle-motion.test.js pins the same 10 rad/s convention). */
+    game.padRoll = stepPaddleAngle(game.padRoll, wrist.roll, wristRate, clock, 10, true);
   }
   if (hold?.travel) {
     const p = motion.profile;
@@ -213,7 +294,12 @@ function updatePlayerPaddleState(game, dt, strokeDt = dt) {
   if (game._settlePaddleFace && Math.abs(wrapPaddleAngle(wrist.roll - pad.roll)) < .005 &&
       Math.abs(wrist.pitch - pad.pitch) < .005 && Math.abs(wrist.yaw - pad.yaw) < .005) game._settlePaddleFace = false;
   pad.activeFace = game.playerActiveFace;
-  pad.motionStage = stroke?.stage || (toss && forward > 0 ? 'forward' : game._prep > .01 ? 'prepare' : 'ready');
+  /* A live real swipe with no contact motion owning the pose is a
+   * 'swing' frame: when a new gesture interrupts the previous
+   * follow-through, the hold-clear above resets the motion and this
+   * frame must read as the new swing, not a ready pose. */
+  pad.motionStage = stroke?.stage || (game.liveStroke ? 'swing'
+    : toss && forward > 0 ? 'forward' : game._prep > .01 ? 'prepare' : 'ready');
   faceFromWrist(pad.normal, pad.yaw, pad.pitch, 1);
   paddlePoseQuaternion(V3.mul(V3.new(), pad.normal, pad.activeFace), pad.roll, pad.q || (pad.q = Q.new()));
   enforcePaddleTableClearance(pad.pos, pad.normal, pad.roll, 0.006, PH.TABLE_Y, PH.T_HALF_WID, PH.T_HALF_LEN, pad.q);

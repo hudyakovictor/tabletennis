@@ -7,7 +7,7 @@ const lib = load(['10_math.js', '12_match_rules.js', '30_physics.js', '38_paddle
   '40_swipe.js', '42_shot_diagnostics.js', '56_rig.js', '57_camera.js', '84_racket.js', '70_game.js'],
   ['Game', 'SwipeTracker', 'PaddleStrokeMotion', 'isRealStroke', 'tapStrokeMetrics', 'ShotJournal', 'V3', 'PH', 'GS',
     'STROKES', 'SERVE_STROKE_ALIAS', 'STROKE_CONFIG', 'bladePlaneCapture', 'deriveStroke', 'describeStrokeEffort',
-    'rigViewProj', 'cameraRigFor', 'parkServeBall', 'integrateBall', 'predict', 'solveStrikeCorridor', 'PADDLE_LIMITS', 'PADDLE_STANCE_Z', 'Equipment', 'M4', 'Q', 'clearSolveLaunchWarmCache'],
+    'rigViewProj', 'cameraRigFor', 'parkServeBall', 'integrateBall', 'predict', 'solveStrikeCorridor', 'PADDLE_LIMITS', 'PADDLE_STANCE_Z', 'Equipment', 'M4', 'Q', 'clearSolveLaunchWarmCache', 'playerWristPose', 'paddleAngleDelta', 'paddlePoseQuaternion'],
   { window: { addEventListener(type, handler) { windowHandlers.set(type, handler); } }, document: { addEventListener() {},
     body: { style: {}, classList: { toggle() {} } }, documentElement: { style: {} } } });
 
@@ -998,7 +998,7 @@ test('the shot journal follows the same scaled expiry as collision detection', (
   assert.equal(entry.outcome, 'no_contact');
 });
 
-test('the rendered handle leans towards the reach and the hitting face matches the wrist for either grip and rubber', () => {
+test('the rendered handle and hitting face match the wrist pose for either grip and rubber', () => {
   const { V3, M4 } = lib;
   for (const grip of ['shakehand', 'penhold']) for (const hand of ['left', 'right']) for (const face of [1, -1]) {
     const { g } = inputGame('mouse'); Object.assign(g.settings, { grip, hand }); g._playerFace = face; g.resetPaddle(true);
@@ -1008,7 +1008,25 @@ test('the rendered handle leans towards the reach and the hitting face matches t
       for (let i = 0; i < 90; i++) g.updatePlayerPaddle(1 / 60);
       const p = g.player, matrix = M4.compose(M4.create(), p.pos, p.q, V3.new(1, 1, 1));
       const handle = M4.transformDir(V3.new(), matrix, V3.new(0, -.125, 0));
-      assert.equal(Math.sign(handle.x), Math.sign(x), `${grip}/${hand}/${face} handle towards ${x}`);
+      /* The settled pose must converge to playerWristPose — the contract
+       * pinned by paddle.test.js (centre roll = hand * 0.28) and shared
+       * with paddleContactPose/AI reset — and the quaternion must render
+       * that same roll. The former "handle towards reach" sign check
+       * encoded the old controller bug: updatePlayerPaddle multiplied
+       * wrist.roll by -activeFace, mirroring the settled face=+1 pose
+       * against the contact pose and only coincidentally leaning the
+       * handle toward ±x. */
+      const wrist = lib.playerWristPose(p.pos, p.vel, hand, {
+        grip, forehand: p.forehand, activeFace: face,
+        serving: false, preparation: 0, reachTilt: g._reachTilt || 0,
+      });
+      const expectedQ = lib.paddlePoseQuaternion(V3.mul(V3.new(), p.normal, face), wrist.roll);
+      const expectedHandle = M4.transformDir(V3.new(),
+        M4.compose(M4.create(), p.pos, expectedQ, V3.new(1, 1, 1)), V3.new(0, -.125, 0));
+      assert.ok(Math.abs(lib.paddleAngleDelta(p.roll, wrist.roll)) < .02,
+        `${grip}/${hand}/${face} settled roll matches wrist pose at ${x}: roll=${p.roll} wrist=${wrist.roll}`);
+      assert.ok(V3.dist(handle, expectedHandle) < 1e-6,
+        `${grip}/${hand}/${face} rendered handle matches wrist pose at ${x}`);
       assert.equal(Math.sign(handle.y), grip === 'penhold' ? 1 : -1);
       assert.equal(Math.sign(p.normal.x), Math.sign(x), `face at ${x}: ${JSON.stringify({pos:p.pos, yaw:p.yaw, pointer:g.pointer})}`);
       assert.ok(V3.dist(M4.transformDir(V3.new(), matrix, V3.new(0, 0, face)), p.normal) < 1e-6);
