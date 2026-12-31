@@ -359,8 +359,15 @@ class Game {
     bindGameInput(this);
   }
   resize() {
-    // Geometry resolution stays full; adaptive quality only trims post cost.
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    /* CSS geometry and the projection stay full-resolution; only the
+     * backing store scales. renderScale is the PerfMonitor's dynamic
+     * resolution factor (1 = the player's chosen quality, floored at
+     * 0.6 on a device that cannot hold frame rate) — it must multiply
+     * dpr here, or an adaptive step changes nothing but bloom
+     * intensity and the frame costs exactly as much as before. */
+    const baseDpr = Math.min(window.devicePixelRatio || 1, 2);
+    const renderScale = Number.isFinite(this.renderScale) ? clamp(this.renderScale, 0.6, 1) : 1;
+    const dpr = baseDpr * renderScale;
     const w = this.canvas.clientWidth || window.innerWidth;
     const h = this.canvas.clientHeight || window.innerHeight;
     const prevW = this.vw, prevH = this.vh;
@@ -386,13 +393,18 @@ class Game {
     if (this.camRig && this.settings && !this.preview?.active) this.updateCamera(0);
   }
 
-  // Adaptive quality only scales post-processing cost, never geometry edges.
+  /* Adaptive quality: dynamic resolution. The projection, CSS size and
+   * pointer mapping never change — only the backing store (via resize())
+   * and bloom intensity scale, so a struggling device trades pixels for
+   * frame rate instead of geometry. Before this wired resize() in, the
+   * scale only dimmed bloom: identical GPU cost at every step. */
   setRenderScale(k) {
     const n = Number(k);
     const v = Number.isFinite(n) ? clamp(n, 0.6, 1) : 1;
     if (Math.abs(v - (this.renderScale || 1)) < 0.001) return this.renderScale;
     this.renderScale = v;
     if (this.R.post) this.R.post.bloom = (this.settings.quality === 'low' ? 0.08 : 0.16) * v;
+    if (this.R && this.vw > 0 && this.vh > 0) this.resize();
     return v;
   }
 

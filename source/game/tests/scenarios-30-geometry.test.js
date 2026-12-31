@@ -530,3 +530,28 @@ test('20. rotating the scene mid-gesture drops the gesture instead of mixing two
     ballVelocity: { x: 0, y: 0.5, z: 6 }, ballSpeed: 6, powerScale: 1, equip: new Equipment().forSide(1) });
   assert.equal(stroke.stroke.id, strokeLandscape.stroke.id, 'the classified stroke depends on the viewport');
 });
+
+test('20c. adaptive render scale resizes the backing store only — CSS geometry never moves', () => {
+  const calls = [];
+  const g = Object.create(Game.prototype);
+  Object.assign(g, {
+    vw: 390, vh: 844, preview: null, camRig: null,
+    settings: { quality: 'high' }, renderScale: 1,
+    R: { post: { bloom: 0.16 }, resize(w, h, dpr) { calls.push([w, h, dpr]); } },
+    canvas: { clientWidth: 390, clientHeight: 844 },
+    swipe: new SwipeTracker(), cancelled: [],
+  });
+  g.cancelInput = (reason) => { g.cancelled.push(reason); g.swipe.cancel(); };
+  /* window.devicePixelRatio is stubbed to 2 by the harness load above. */
+  assert.equal(g.setRenderScale(0.6), 0.6);
+  assert.deepEqual(calls, [[390, 844, 1.2]],
+    'scale 0.6 must reach the renderer as backing dpr*0.6 — dimming bloom alone costs the same GPU time at every step');
+  assert.equal(g.vw, 390); assert.equal(g.vh, 844);
+  assert.deepEqual(g.cancelled, [], 'a backing-store-only change is not a projection change and must not drop a gesture');
+  assert.ok(Math.abs(g.R.post.bloom - 0.16 * 0.6) < 1e-9);
+  assert.equal(g.setRenderScale(0.6), 0.6);
+  assert.equal(calls.length, 1, 'an unchanged scale must not realloc the framebuffers');
+  assert.equal(g.setRenderScale(1), 1);
+  assert.deepEqual(calls[1], [390, 844, 2], 'recovery restores the full backing store');
+  assert.equal(g.setRenderScale(2), 1, 'scale is clamped to the chosen-quality ceiling');
+});
