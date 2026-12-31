@@ -155,7 +155,8 @@ for (const width of [390, 1280]) test(`pan hold-close rollback, illustrated 500-
     return { saved: fixture.stored(), saves: fixture.trace.saves.length, packet: fixture.trace.messages.findLast(m => m.type === 'equip'), sheet: !!fixture.Sheet.cur };
   });
   assert.deepEqual(equipped.saved.equipped, { racket: 'r-pan' }); assert.equal(equipped.saves, 2);
-  assert.deepEqual(equipped.packet, { type: 'equip', equipped: { racket: 'r-pan' } }); assert.equal(equipped.sheet, false);
+  // The engine applies pan's blade/rubbers only from this build payload; the racket id alone falls back to the base kit.
+  assert.deepEqual(equipped.packet, { type: 'equip', equipped: { racket: 'r-pan', build: { blade: 'b_hero', fh: 'r_hero', bh: 'r_hero' } } }); assert.equal(equipped.sheet, false);
   assert.deepEqual(errors, []);
   const { page: reloaded, errors: reloadErrors } = await pageFixture(t, browser, ['shop'], { width, persisted: true, raw: equipped.saved });
   const restored = await reloaded.evaluate(async () => {
@@ -225,7 +226,9 @@ for (const width of [320, 1280]) test(`profile switches owned rackets both ways 
     assert.deepEqual(result.cards, ['r-pan', 'r-standard']); assert.equal(result.disabled, true);
     assert.equal(result.buy, false); assert.equal(result.sheet, false); assert.equal(result.selected, id);
     assert.equal(result.unchanged, true); assert.deepEqual(result.saved.equipped, { racket: id });
-    assert.deepEqual(result.packet, { type: 'equip', equipped: { racket: id } });
+    assert.deepEqual(result.packet, { type: 'equip', equipped: id === 'r-pan'
+      ? { racket: 'r-pan', build: { blade: 'b_hero', fh: 'r_hero', bh: 'r_hero' } }
+      : { racket: 'r-standard', build: { blade: 'b_base', fh: 'r_base', bh: 'r_base' } } });
     assert.equal(result.saves, id === 'r-standard' ? 1 : 2);
     assert.equal(result.focused, true, 'equipping preserves keyboard context in the locker');
   }

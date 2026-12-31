@@ -26,7 +26,7 @@
   --tgb:0px; /* Telegram safe-area: снизу (home indicator + нижняя панель), ставится из JS */
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{margin:0;height:100%;background:var(--bg0);color:var(--ink);font-family:var(--body);font-weight:600;-webkit-font-smoothing:antialiased;overflow:hidden;overscroll-behavior:none;user-select:none;-webkit-user-select:none;touch-action:manipulation}
+html,body{margin:0;height:100%;background:var(--bg0);color:var(--ink);font-family:var(--body);font-weight:600;-webkit-font-smoothing:antialiased;overflow:hidden;overscroll-behavior:none;user-select:none;-webkit-user-select:none;touch-action:pan-x pan-y}
 button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer}
 [hidden]{display:none!important}
 svg{display:block}

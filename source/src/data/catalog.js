@@ -14,8 +14,14 @@
    equipment-wiring пересчитывает и сверяет, карточка не может врать.
    Никакой комплект не доминирует другой по всем четырём статам (тот же тест):
    бюджет статов един (258 на деталь), покупка даёт характер, не силу. */
+/* Единственный товар экипировки в витрине — pan (единственная ракетка с
+   собственной 3D-моделью, кроме стандартной). Шесть прежних ракеток сняты с
+   продажи, но не удаляются: у игроков, купивших их, они остаются в инвентаре и
+   продолжают работать. Сюрприза «исчезнувший предмет» нет. */
 const SHOP = [
-  { id: 'r-pan', nk: 'item.r-pan', kind: 'racket', r: 'leg', price: { cur: 'gems', amt: 500 }, col: '#3A3A3A', st: [67, 74, 57], build: { blade: 'b_hero', fh: 'r_hero', bh: 'r_hero' }, tagk: 'shop.tagNew' },
+  { id: 'r-pan', nk: 'item.r-pan', kind: 'racket', r: 'leg', price: { cur: 'gems', amt: 500 }, col: '#3A3A3A', st: [67, 74, 57], build: { blade: 'b_hero', fh: 'r_hero', bh: 'r_hero' }, tagk: 'shop.tagNew' }
+];
+const LEGACY_ITEMS = [
   { id: 'r-offense', nk: 'item.r-offense', kind: 'racket', r: 'rare', price: { cur: 'coins', amt: 1200 }, col: '#B03A2E', st: [77, 57, 59], build: { blade: 'b_off', fh: 'r_fast', bh: 'r_fast' } },
   { id: 'r-loop', nk: 'item.r-loop', kind: 'racket', r: 'rare', price: { cur: 'coins', amt: 1400 }, col: '#2E4A6B', st: [61, 77, 61], build: { blade: 'b_loop', fh: 'r_tops', bh: 'r_tops' } },
   { id: 'r-control', nk: 'item.r-control', kind: 'racket', r: 'rare', price: { cur: 'coins', amt: 1100 }, col: '#1E8449', st: [56, 63, 79], build: { blade: 'b_ctl', fh: 'r_soft', bh: 'r_ctl' } },
@@ -27,7 +33,7 @@ const SHOP = [
 const BONUS_ITEMS = [
   { id: 'r-standard', nk: 'item.r-standard', kind: 'racket', r: 'common', price: null, col: '#8B7355', st: [64, 64, 64], build: { blade: 'b_base', fh: 'r_base', bh: 'r_base' } }
 ];
-const ALL_ITEMS = SHOP.concat(BONUS_ITEMS);
+const ALL_ITEMS = SHOP.concat(LEGACY_ITEMS, BONUS_ITEMS);
 const STAR_PACKS = [{ id: 'gems-80', g: 80, s: 49 }, { id: 'gems-500', g: 500, s: 249, best: 1 }, { id: 'gems-1200', g: 1200, s: 499 }];
 const COIN_PACKS = [{ id: 'coins-500', c: 500, g: 10 }, { id: 'coins-1400', c: 1400, g: 25 }, { id: 'coins-3200', c: 3200, g: 50 }];
 const Catalog = {

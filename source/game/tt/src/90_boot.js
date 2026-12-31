@@ -5,6 +5,8 @@
   if (typeof window === 'undefined' || !window.__TT_EMBED || window.parent === window) return;
 
   const start = () => {
+    /* iOS Safari pinch-zoom guard, same contract as the shell's blockPinchZoom(). */
+    for (const type of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(type, (e) => e.preventDefault(), { passive: false });
     if (window.__TT_LOCALE) ET.set(window.__TT_LOCALE);
     const canvas = document.getElementById('gl');
     let ui, game;
