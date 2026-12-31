@@ -1,7 +1,9 @@
-/* Ball trail + halo readability (iteration 4): at the far baseline a phone
+/* Ball trail readability (iteration 4): at the far baseline a phone
  * sees a ~6 px ball and a 2 px trail string. The ribbon is now wider with a
- * fatter taper, and the FX pass draws a dim screen-floored halo — these
- * tests pin the geometry so a later "cleanup" cannot silently thin them. */
+ * fatter taper — these tests pin the geometry so a later "cleanup" cannot
+ * silently thin it. (A screen-floored additive ball halo shipped alongside
+ * in iteration 4 was removed at the owner's request: the glow read as
+ * cheap; the physical ball + trail carry readability on their own.) */
 'use strict';
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
@@ -66,12 +68,10 @@ test('trail ribbon keeps a readable width even flying straight at the camera', (
   }
 });
 
-test('the ball halo is drawn in FX with a screen-space floor and motion gate', () => {
+test('no additive glow is drawn around the ball (halo removed at owner request)', () => {
   const src = fs.readFileSync(path.join(root, 'tt/src/65_game_render.js'), 'utf8');
-  assert.match(src, /Ball halo/, 'halo block present');
-  assert.match(src, /game\.ball\.live && !game\.reducedMotion/, 'halo gated on live ball + motion');
-  assert.match(src, /20 \* mpp, 34 \* mpp/, 'halo size clamped to 20-34 device px (contact-flash convention)');
-  assert.match(src, /emissive: \[0\.28, 0\.32, 0\.38\]/, 'halo stays dimmer than contact flashes');
+  assert.doesNotMatch(src, /Ball halo/, 'halo block stays removed');
+  assert.doesNotMatch(src, /emissive: \[0\.28, 0\.32, 0\.38\]/, 'halo emissive gone');
 });
 
 test('arena light is baked into the court mat, crowd and tabletop textures', () => {

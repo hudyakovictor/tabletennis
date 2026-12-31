@@ -178,26 +178,6 @@ function drawGameFX(game) {
       });
     }
 
-    /* Ball halo: at the far baseline the physical ball is ~6 px on a phone,
-     * below what the eye can track against the crowd. A dim additive glow
-     * with a screen-space floor (20-34 device px, the same metres-per-pixel
-     * clamp the contact flash uses) keeps the far ball findable without
-     * inflating the ball at arm's length, where the physical size already
-     * reads. Subtler than particles; independent of the strike tint. */
-    if (game.ball.live && !game.reducedMotion) {
-      const bp = game.project(game.ball.p, {});
-      if (bp.ok && bp.x >= -0.05 && bp.x <= 1.05 && bp.y >= -0.05 && bp.y <= 1.05) {
-        const BS = (game._cal && game._cal.ballSize !== undefined) ? (1.0 + game._cal.ballSize * 0.8) : 1.0;
-        const mpp = 2 * bp.d / (game.vh * R.proj[5]);
-        const size = clamp(PH.R * BS * 5.2, 20 * mpp, 34 * mpp);
-        game.billboard(tmp.m, game.ball.p, size, 0);
-        R.draw(me.quad, tmp.m, {
-          color: [1, 1, 1], tex: game.scene.tex.glow, blend: 'add', doubleSided: true,
-          emissive: [0.28, 0.32, 0.38], rough: 1,
-        });
-      }
-    }
-
     /* particles */
     const P = game.particles;
     for (let i = 0; i < P.n; i++) {
