@@ -2,9 +2,10 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { load } = require('./helpers.cjs');
 /* 55_ai.js sits before 70_game.js: Game.setDifficulty() reads the global
- * AI_LEVELS to clamp the index, so the fixture must load the AI module too. */
+ * AI_LEVELS to clamp the index, so the fixture must load the AI module too.
+ * 84_racket.js defines Equipment, which the constructor-time AI loadout needs. */
 const lib = load(['10_math.js', '12_match_rules.js', '25_career.js', '30_physics.js', '38_paddle_motion.js',
-  '40_swipe.js', '55_ai.js', '56_rig.js', '57_camera.js', '70_game.js', '80_ui.js'],
+  '40_swipe.js', '55_ai.js', '56_rig.js', '57_camera.js', '84_racket.js', '70_game.js', '80_ui.js'],
   ['MATCH_RULES', 'pressHitZone', 'ballCaptureTarget', 'measureCaptureAllowance', 'installUnifiedControls', 'playerCaptureLimits', 'playerInCaptureRange', 'strikeCueModel', 'strikeGreenTint',
     'Game', 'UI', 'GS', 'V3', 'Career', 'PERKS', 'MEET_ASSIST', 'AI_LEVELS']);
 const { MATCH_RULES: rules, V3, GS } = lib;
