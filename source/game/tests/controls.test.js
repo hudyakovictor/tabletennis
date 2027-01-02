@@ -384,7 +384,7 @@ test('match overlay draws no capture ellipse, no grace dash, no contact dot', ()
   assert.ok(u.coachCueNow(), 'тренерский сигнал из тренировки не отрезан');
 });
 
-test('spin chevrons and spin crumbs stay out of matches', () => {
+test('spin chevrons and spin crumbs are removed entirely', () => {
   assert.equal(typeof lib.UI.prototype.drawSpinMark, 'undefined', 'unused legacy chevron renderer stays removed');
 
   const crumbs = (freePlay) => {
@@ -397,5 +397,5 @@ test('spin chevrons and spin crumbs stay out of matches', () => {
     return spawned;
   };
   assert.equal(crumbs(false), 0, 'цветная крошка в матче не сыпется');
-  assert.equal(crumbs(true), 1, 'в свободном полёте дуга закрутки остаётся');
+  assert.equal(crumbs(true), 0, 'шлейф-крошка удалён и в свободном полёте');
 });

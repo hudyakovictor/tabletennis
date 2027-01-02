@@ -1,9 +1,6 @@
-/* Ball trail readability (iteration 4): at the far baseline a phone
- * sees a ~6 px ball and a 2 px trail string. The ribbon is now wider with a
- * fatter taper — these tests pin the geometry so a later "cleanup" cannot
- * silently thin it. (A screen-floored additive ball halo shipped alongside
- * in iteration 4 was removed at the owner's request: the glow read as
- * cheap; the physical ball + trail carry readability on their own.) */
+/* Ball trail removed at owner request: these tests pin that the ribbon,
+ * bounce imprints and spin crumbs stay gone. (An additive ball halo was
+ * removed earlier for the same reason: the physical ball alone reads best.) */
 'use strict';
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
@@ -32,40 +29,15 @@ function trailFixture() {
   return { g, mesh };
 }
 
-test('trail ribbon keeps a readable width even flying straight at the camera', () => {
-  assert.ok(lib.TRAIL_WIDTH >= 0.019, `half-width ${lib.TRAIL_WIDTH} m is back to hairline territory`);
-  const { g, mesh } = trailFixture();
-  g.buildTrail();
-  assert.ok(mesh.nv >= 40, 'ribbon vertices built');
-  // Half-width at the newest point (ball end) should be ~TRAIL_WIDTH, and
-  // the tail must not taper to zero (the old linear taper made the far
-  // half of the trail invisible on phones).
-  const widths = [];
-  for (let i = 0; i < mesh.nv; i += 2) {
-    const dx = mesh.pos[i * 3] - mesh.pos[(i + 1) * 3];
-    const dy = mesh.pos[i * 3 + 1] - mesh.pos[(i + 1) * 3 + 1];
-    const dz = mesh.pos[i * 3 + 2] - mesh.pos[(i + 1) * 3 + 2];
-    widths.push(Math.hypot(dx, dy, dz) / 2);
-  }
-  const head = widths[widths.length - 1], tail = widths[0];
-  assert.ok(Math.abs(head - lib.TRAIL_WIDTH) < 0.002, `head half-width ${head}`);
-  assert.ok(tail > lib.TRAIL_WIDTH * 0.10, `tail tapered away to ${tail} m`);
-  assert.ok(widths.every(w => Number.isFinite(w)), 'ribbon widths finite');
-  // The old head-on failure was not width but TWIST: the side vector flipped
-  // between segments and the ribbon shredded into dotted fragments. The
-  // blended axis must stay coherent along the whole ribbon.
-  for (let i = 0; i + 2 < widths.length; i++) {
-    const a = i * 2, b = (i + 1) * 2;
-    let dot = 0;
-    for (let axis = 0; axis < 3; axis++) {
-      const sa = mesh.pos[a * 3 + axis] - mesh.pos[(a + 1) * 3 + axis];
-      const sb = mesh.pos[b * 3 + axis] - mesh.pos[(b + 1) * 3 + axis];
-      dot += sa * sb;
-    }
-    const la = Math.hypot(...[0, 1, 2].map(axis => mesh.pos[a * 3 + axis] - mesh.pos[(a + 1) * 3 + axis]));
-    const lb = Math.hypot(...[0, 1, 2].map(axis => mesh.pos[b * 3 + axis] - mesh.pos[(b + 1) * 3 + axis]));
-    assert.ok(dot / (la * lb) > 0.5, `ribbon twisted at segment ${i} (dot ${(dot / (la * lb)).toFixed(2)})`);
-  }
+test('ball trail is not drawn or recorded any more (removed at owner request)', () => {
+  const src = fs.readFileSync(path.join(root, 'tt/src/65_game_render.js'), 'utf8');
+  assert.doesNotMatch(src, /me\.trail/, 'trail ribbon draw stays removed');
+  assert.doesNotMatch(src, /bounce marks/, 'bounce imprint draw stays removed');
+  const { g } = trailFixture();
+  let spawned = 0;
+  g.particles = { spawn() { spawned++; } };
+  g._trailCrumb(g.ball);
+  assert.equal(spawned, 0, 'spin crumbs are no longer spawned');
 });
 
 test('no additive glow is drawn around the ball (halo removed at owner request)', () => {

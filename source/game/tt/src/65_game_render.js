@@ -126,45 +126,8 @@ function drawGameDynamic(game, shadowPass) {
 function drawGameFX(game) {
     const R = game.R, S = game.scene, me = S.mesh;
     const tmp = S._tmp;
-    /* trail */
-    game.buildTrail();
-    if (me.trail.count) {
-      /* Trail = the VERDICT on your input, not the spin family:
-       *  green  = perfect place AND perfect timing (nearly always a winner),
-       *  yellow = counted, but on the edge of a miss,
-       *  red    = wrong place or wrong time.
-       *  The opponent's returns keep the old spin palette. */
-       const ts = game.ball.trailStroke || (game.lastShotInfo && game.lastShotInfo.stroke) || null;
-       const hex = (ts && ts.col) ? ts.col : '#a0b4c8';
-       const col = [parseInt(hex.slice(1,3),16)/255, parseInt(hex.slice(3,5),16)/255, parseInt(hex.slice(5,7),16)/255];
-       const k = 0.9;
-       const grade = game.ball.trailGrade && game.ball.lastHitBy === 1 ? game.ball.trailGrade : null;
-       /* The verdict stays in the hue; for the player's own shots the glow
-        * picks up the rarity accent of the racket that made them. */
-       let er = col[0] * k * 1.4, eg = col[1] * k * 1.4, eb = col[2] * k * 1.4;
-       if (game.ball.lastHitBy === 1 && game.equip && game.equip.identity) {
-         const acc = game.equip.identity().accent, m = 0.35;
-         er = er * (1 - m) + acc[0] * k * 1.4 * m;
-         eg = eg * (1 - m) + acc[1] * k * 1.4 * m;
-         eb = eb * (1 - m) + acc[2] * k * 1.4 * m;
-       }
-       R.draw(me.trail, M4.identity(tmp.m), {
-         color: [col[0], col[1], col[2]], rough: 1, blend: 'add', doubleSided: true, unlit: 1,
-         emissive: [er, eg, eb], opacity: grade ? 0.8 : 0.42,
-       });
-    }
-
-    /* bounce marks */
-    for (const mk of game.marks) {
-      const a = clamp(1 - mk.t / mk.life, 0, 1);
-      const sz = mk.s * (1 + (1 - a) * 1.8);
-      M4.compose(tmp.m, V3.new(mk.x, PH.TABLE_Y + 0.0035, mk.z),
-        Q.setAxisAngle(Q.new(), 1, 0, 0, -Math.PI / 2), V3.new(sz, sz, sz));
-      R.draw(me.quad, tmp.m, {
-        color: [1, 1, 1], tex: game.scene.tex.ring, blend: 'add', doubleSided: true,
-        emissive: [a * 0.9, a * 0.85, a * 0.6], rough: 1,
-      });
-    }
+    /* Ball trail ribbon and bounce imprint marks removed at owner request.
+       (History/calibration data still exists; nothing here draws it.) */
 
     /* predicted landing spot: без пульсации — мигающая метка на столе
      * только шумела, место приземления читается и статичной */
@@ -182,7 +145,7 @@ function drawGameFX(game) {
     const P = game.particles;
     for (let i = 0; i < P.n; i++) {
       if (P.life[i] <= 0) continue;
-      if (P.trail?.[i] && (!game.settings.showTrail || game.reducedMotion || game._calValues.trailLen <= 0)) continue;
+      if (P.trail?.[i]) continue; // spin-crumb trail removed: never drawn
       const a = P.life[i] / P.maxLife[i];
       const sz = P.size[i] * (0.4 + a * 1.4);
       game.billboard(tmp.m, V3.new(P.p[i * 3], P.p[i * 3 + 1], P.p[i * 3 + 2]), sz, 0);

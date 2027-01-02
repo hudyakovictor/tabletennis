@@ -214,7 +214,7 @@ test('physical contact and swing each play one sample with no synthetic layers',
 });
 test('manifest trims the existing assets and reserves distinct variants for each contact type', async () => {
   const f = fixture(), a = await ready(f);
-  const lengths = { ball1: .23, ball2: .16, ball3: .25, swing: .35, applause: 3.1 };
+  const lengths = { ball1: .23, ball2: .125, ball3: .25, swing: .35, applause: 3.1 };
   const baseEvents = { ball1: 'hitRacket', ball2: 'hitTable', ball3: 'hitRacket', swing: 'whoosh', applause: 'applause' };
   for (const sample of f.TT_AUDIO_MANIFEST) {
     assert.ok(Object.isFrozen(sample)); assert.ok(Object.isFrozen(sample.events));
@@ -243,7 +243,7 @@ test('both courts use the same short dry table sample with only mild positional 
   assert.equal(peakGain(near), peakGain(far), 'court sign must not muffle the opponent');
   assert.ok(peakGain(far) >= peakGain(center) * .95);
   for (const source of [near, far, center]) {
-    assert.deepEqual(source.starts[0], [10, 0, .145]); assert.equal(source.playbackRate.value, 1);
+    assert.deepEqual(source.starts[0], [10, 0, .115]); assert.equal(source.playbackRate.value, 1);
     const gain = source.connections[0], output = gain.connections[0];
     assert.equal(gain.gain.events.at(-1)[1], 0);
     assert.equal(output.kind === 'panner' ? output.connections[0] : output, a.tableBus);
@@ -265,6 +265,15 @@ test('first table contacts stay silent while decoding, stay dry and never replay
   a.hitTable(7, { x: .6, z: -1.2 }, 1); assert.equal(f.sources().length, 0);
   a.hitTable(7, { x: .6, z: -1.2 }, 2);
   assert.equal(f.sources().length, 1); assert.equal(f.effects()[0].buffer.key, 'ball2');
+});
+test('rapid id-less table/floor retriggers are throttled instead of crackling', async () => {
+  const f = fixture(), a = await ready(f);
+  a.hitTable(7, { x: 0, z: 0 }); a.hitTable(7, { x: 0, z: 0 });
+  a.hitFloor(4); a.hitFloor(4);
+  assert.equal(f.effects().length, 2, 'repeats inside 40 ms are dropped (settling-ball machine-gun)');
+  a.ctx.currentTime += .05;
+  a.hitTable(7, { x: 0, z: 0 }); a.hitFloor(4);
+  assert.equal(f.effects().length, 4, 'a retrigger after the window plays again');
 });
 test('a failed table variant never borrows a ready racket sample on either court', async () => {
   const f = fixture({ badKeys: ['ball2'] }), a = await ready(f);
@@ -308,7 +317,7 @@ test('boosted racket sample fades on its actual playback-rate-adjusted audio-clo
   const source = f.effects()[0], end = 10 + .2 / 1.25;
   assert.equal(source.playbackRate.value, 1.25); assert.deepEqual(source.starts[0], [10, 0, .2]);
   assert.deepEqual(source.connections[0].gain.events.at(-1), ['linear', 0, end]);
-  assert.equal(source.connections[0].gain.events.at(-2)[2], end - .004);
+  assert.equal(source.connections[0].gain.events.at(-2)[2], end - .01);
 });
 test('sample rotation and recorded audience reactions never consume simulation RNG', async () => {
   const f = fixture(); vm.runInContext('Math.random = () => { throw Error("simulation RNG consumed"); };', f.context);
