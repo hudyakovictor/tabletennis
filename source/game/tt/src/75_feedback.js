@@ -230,22 +230,8 @@ class HitFeedbackSystem {
    * Post-hit visual effects — trail enhancement.
    */
   postHitVisuals(quality, speed, spinType, ctx) {
-    const game = this.game;
-
-    // Enhance trail on quality hits
-    if (quality > 0.6 && game.settings.showTrail !== false) {
-      // Trail already handled in drawFX, but we can boost settings temporarily
-      // for better visual feedback
-    }
-
-    // Add contact decal (mark on table)
-    if (quality > 0.3 && ctx.contactPoint) {
-      const p = ctx.contactPoint;
-      // Only on table
-      if (p.y <= PH.TABLE_Y + 0.02) {
-        game.addMark(p.x, p.z, speed);
-      }
-    }
+    // Ball trail and table contact decals removed at owner request:
+    // nothing to enhance or stamp here any more.
   }
 
   /**

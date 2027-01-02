@@ -20,16 +20,16 @@ const TT_AUDIO_LEVELS = Object.freeze({ master: 0.8, effects: 0.9, music: 0.25, 
 // swing is deliberately quieter.
 const TT_AUDIO_MANIFEST = Object.freeze([
   Object.freeze({ key: 'ball1', events: Object.freeze(['hitRacket']), offset: 0, duration: 0.2, gain: 0.62, rate: 1 }),
-  Object.freeze({ key: 'ball2', events: Object.freeze(['hitTable']), offset: 0, duration: 0.145, gain: 0.55, rate: 1 }),
+  Object.freeze({ key: 'ball2', events: Object.freeze(['hitTable']), offset: 0, duration: 0.115, gain: 0.55, rate: 1 }),
   Object.freeze({ key: 'ball3', events: Object.freeze(['hitRacket']), offset: 0, duration: 0.21, gain: 0.58, rate: 1 }),
   Object.freeze({ key: 'swing', events: Object.freeze(['whoosh']), offset: 0, duration: 0.34, gain: 0.22, rate: 1 }),
   Object.freeze({ key: 'ball1', events: Object.freeze(['hitRacketTopspin']), offset: 0, duration: 0.2, gain: 0.62, rate: 1.18 }),
   Object.freeze({ key: 'ball3', events: Object.freeze(['hitRacketBackspin']), offset: 0, duration: 0.21, gain: 0.58, rate: 0.86 }),
-  Object.freeze({ key: 'ball2', events: Object.freeze(['hitNet']), offset: 0, duration: 0.12, gain: 0.42, rate: 0.72 }),
-  Object.freeze({ key: 'ball2', events: Object.freeze(['hitEdge']), offset: 0, duration: 0.1, gain: 0.58, rate: 1.45 }),
+  Object.freeze({ key: 'ball2', events: Object.freeze(['hitNet']), offset: 0, duration: 0.1, gain: 0.42, rate: 0.72 }),
+  Object.freeze({ key: 'ball2', events: Object.freeze(['hitEdge']), offset: 0, duration: 0.09, gain: 0.58, rate: 1.45 }),
   Object.freeze({ key: 'ball1', events: Object.freeze(['winner']), offset: 0, duration: 0.2, gain: 0.5, rate: 1.3 }),
   Object.freeze({ key: 'ball1', events: Object.freeze(['out']), offset: 0, duration: 0.2, gain: 0.4, rate: 0.8 }),
-  Object.freeze({ key: 'ball2', events: Object.freeze(['hitFloor']), offset: 0, duration: 0.14, gain: 0.34, rate: 0.8 }),
+  Object.freeze({ key: 'ball2', events: Object.freeze(['hitFloor']), offset: 0, duration: 0.11, gain: 0.34, rate: 0.8 }),
   Object.freeze({ key: 'applause', events: Object.freeze(['applause']), offset: 0, duration: 3.0, gain: 0.5, rate: 1 }),
   Object.freeze({ key: 'applause', events: Object.freeze(['rallyCheer']), offset: 0.35, duration: 0.7, gain: 0.16, rate: 1 }),
 ]);
@@ -46,6 +46,7 @@ class AudioEngine {
     this._lastApplause = -Infinity; this._lastReaction = -Infinity; this._rallyMilestone = 0;
     this._crowdAmount = 0.5;
     this._lastWhoosh = -Infinity; this._lastEdge = -Infinity;
+    this._lastTableT = -Infinity; this._lastFloorT = -Infinity;
   }
   init() {
     if (this.ok && this.ctx && this.ctx.state !== 'closed') return true;
@@ -190,9 +191,11 @@ class AudioEngine {
       const gain = c.createGain(), nodes = [gain], volume = sample.gain * level;
       const end = t + duration / rate;
       const output = event === 'hitTable' ? this.tableBus : audience ? this._audienceOutput() : this.bus;
+      // Short fades at both ends: hard cuts on a transient click/crackle.
+      const fadeIn = Math.min(0.002, duration * 0.2), fadeOut = Math.min(0.01, duration * 0.3);
       gain.gain.setValueAtTime(0, t);
-      gain.gain.linearRampToValueAtTime(volume, t + 0.0004);
-      gain.gain.setValueAtTime(volume, end - 0.004);
+      gain.gain.linearRampToValueAtTime(volume, t + fadeIn);
+      gain.gain.setValueAtTime(volume, Math.max(t + fadeIn, end - fadeOut));
       gain.gain.linearRampToValueAtTime(0, end);
       source.connect(gain);
       if (pan !== 0 && c.createStereoPanner) {
@@ -231,6 +234,7 @@ class AudioEngine {
   stopEffects() {
     for (const source of [...this._effectSources]) this._stopSource(source);
     this._eventIds.clear(); this._lastWhoosh = -Infinity; this._lastEdge = -Infinity;
+    this._lastTableT = -Infinity; this._lastFloorT = -Infinity;
   }
   stopMusic() { for (const source of [...this._musicSources]) this._stopSource(source); }
   _stopAmbient() {
@@ -269,6 +273,13 @@ class AudioEngine {
   /* ---------------- gameplay events ---------------- */
   hitTable(speed, position, eventId) {
     if (!this.canPlay() || !this._once('hitTable', eventId)) return;
+    // Id-less retriggers (a settling ball micro-bouncing after the point)
+    // machine-gun the tick into a crackle: drop repeats inside 40 ms.
+    if (!(typeof eventId === 'string' || Number.isFinite(eventId))) {
+      const now = this.ctx.currentTime;
+      if (now - this._lastTableT < 0.04) return;
+      this._lastTableT = now;
+    }
     const v = clamp((Number.isFinite(speed) ? Math.abs(speed) : 0) / 7, 0.08, 1.4);
     const x = Number.isFinite(position?.x) ? position.x : 0, z = Number.isFinite(position?.z) ? position.z : 0;
     // Symmetric court depth: at most 5% gain variation, no distance filtering.
@@ -304,6 +315,11 @@ class AudioEngine {
   }
   hitFloor(speed, eventId) {
     if (!this.canPlay() || !this._once('hitFloor', eventId)) return;
+    if (!(typeof eventId === 'string' || Number.isFinite(eventId))) {
+      const now = this.ctx.currentTime;
+      if (now - this._lastFloorT < 0.04) return;
+      this._lastFloorT = now;
+    }
     const v = clamp((Number.isFinite(speed) ? Math.abs(speed) : 0) / 6, 0.05, 1);
     this._playSample('hitFloor', 0.35 + v * 0.45);
   }

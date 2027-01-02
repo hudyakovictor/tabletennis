@@ -1156,7 +1156,6 @@ class Game {
     if (this.ball.lastHitBy === 1 && this.shotJournal) this.shotJournal.bounce(side, this.time);
     const impactSpeed = Number.isFinite(info?.impactSpeed) ? info.impactSpeed : speed;
     this.audio.hitTable(impactSpeed, { x: this.ball.p.x, y: PH.TABLE_Y, z: this.ball.p.z });
-    this.addMark(this.ball.p.x, this.ball.p.z, speed);
     this.emitParticles(this.ball.p.x, PH.TABLE_Y + 0.005, this.ball.p.z,
       4 + (speed > 9 ? 4 : 0), 0.5 + speed * 0.06, 0.26, 0.016, 1, 1, 0.92, { x: 0, y: 0.7, z: 0 });
     this.shakeIt(clamp(speed / 46, 0, 0.26), V3.new(0, 1, 0));
@@ -1243,9 +1242,8 @@ class Game {
   }
 
   addMark(x, z, speed) {
-    if (this.reducedMotion) return;
-    this.marks.push({ x, z, t: 0, life: 1.5, s: clamp(0.05 + speed * 0.004, 0.05, 0.12) });
-    if (this.marks.length > 14) this.marks.shift();
+    // Bounce imprint on the table removed at owner request: intentionally
+    // empty. Kept as a method because fixtures and feedback call it.
   }
 
   emitParticles(...args) {
@@ -1993,31 +1991,9 @@ class Game {
       azSwing: lat * .3, azFace: lat * .3, elev: 30, faceElev: 30 }, budget);
   }
 
-  /* ==== Видимость вращения: крошка-шлейф раскрашивает дугу ================
-   * Кручёный мяч у настоящего тенниса читается по дуге. У нас дуга
-   * физически ЕСТЬ (Магнус на w), но на 40-мм шарике не видна. Каждые
-   * ~29 мс живой полёт роняет неподвижную, нетяжёлую крошку (grav=0,
-   * v=0, 0.5 с затухания): верхнее — оранжевое, нижнее — голубое, боковое —
-   * зелёное; плоская пуля быстрее 8.5 м/с — седой шлейф. Без вращения и на
-   * малой скорости — ничего: обычный обмен остаётся чистым. */
+  /* Ball trail (spin-crumb arc) removed at owner request. Kept as a
+   * no-op because the game loop and test fixtures call it. */
   _trailCrumb(b) {
-    const cal = this._calEffective || this._cal;
-    if (!this.freePlay && !this.training) return;
-    if (this.reducedMotion || this.settings.showTrail === false || cal?.trailLen === 0 || !this.particles || typeof this.particles.spawn !== 'function') return;
-    if (this.time - (this._crumbT || -1) < 0.029) return;
-    const measured = measureShotSpin(b.w, b.v);
-    const spinTopBack = -measured.topRps * TAU, spinSide = measured.sideRps * TAU;
-    const spinMag = Math.hypot(spinTopBack, spinSide);
-    const spd = b.speed || 0;
-    let r, g, bl;
-    if (Math.abs(spinSide) > Math.abs(spinTopBack) && Math.abs(spinSide) > 55) { r = .22; g = .88; bl = .42; }
-    else if (spinTopBack < -55) { r = 1; g = .48; bl = .18; }
-    else if (spinTopBack > 55) { r = .30; g = .82; bl = 1; }
-    else if (spd > 8.5) { r = .62; g = .66; bl = .75; }
-    else return;
-    this._crumbT = this.time;
-    const duration = (this._calValues || calibrationState(this).values.effective).trailLen / 1000;
-    this.particles.spawn(b.p.x, b.p.y, b.p.z, 0, 0, 0, duration, 0.011 + spd * 0.0004, r, g, bl, 0, true);
   }
 
   /* ==== Пассивный блок «стенка» ==========================================
@@ -2971,6 +2947,9 @@ class Game {
     return updateGameLoop(this, dtReal);
   }
   recordBallTrail() {
+    // NOTE: the ball trail ribbon is no longer drawn (removed at owner
+    // request), but history recording stays: the calibration policy
+    // tests and trailLen trimming operate on this data path.
     const b = this.ball, h = b.hist, times = b.histTimes || (b.histTimes = []);
     if (!h.length) { times.length = 0; b.trailSampleAt = -Infinity; }
     if (!this.settings.showTrail || this.reducedMotion || this._calValues.trailLen <= 0) {

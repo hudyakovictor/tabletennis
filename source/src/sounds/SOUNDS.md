@@ -9,7 +9,7 @@
 |---|---|---|---|
 | `racket-hit-1.mp3` | `hitRacket`, `hitRacketTopspin`, `winner`, `out` | «Ping pong ball hit by a paddle» — michorvath, Freesound #269718 | CC0 |
 | `racket-hit-2.mp3` | `hitRacket`, `hitRacketBackspin` | та же запись, понижена на 8% (медленнее/глуше) | CC0 |
-| `table-bounce.mp3` | `hitTable`, `hitNet`, `hitEdge`, `hitFloor` | «ping pong ball.WAV» — cj_ascoli, Freesound #444372 (один отскок из записи) | CC0 |
+| `table-bounce.mp3` | `hitTable`, `hitNet`, `hitEdge`, `hitFloor` | «ping pong ball.WAV» — cj_ascoli, Freesound #444372 (яркий отскок на 1.10 с; более ранний глухой сегмент не подходил как звук стола) | CC0 |
 | `swing-whoosh.mp3` | `whoosh` (и боковой мазок при кручёном ударе) | «Low Whoosh Bamboo 3» — Sadiquecat, Freesound #706678 (бамбуковая палка перед микрофонами, Zoom H5 + Rode NT5 XY) | CC0 |
 | `applause.mp3` | `applause`, `rallyCheer` | «Applause in a large hall or church» — eXpl0it3r, OpenGameArt | CC0 1.0 |
 
