@@ -1228,8 +1228,15 @@ function solveServeStroke(ballP, racket, evalStroke, side, assist) {
     for (let i = solver.azimuthIndices[0]; i <= solver.azimuthIndices[1]; i++) {
       const dA = i * solver.azimuthStep;
       const sv = score(own, aim, 0, dA, solver.initialScale, 1, false);
-      if (sv < aBestV) { aBestV = sv; aBest = dA; }
+      /* Ties keep the azimuth closest to the gesture's own swing direction.
+       * From the v6 deep stance (contact z≈2.04) EVERY stage-1 candidate
+       * scores 'none' (the flat base-elevation ball never reaches the table
+       * on the server's half), so the old strict-< left aBest stranded at
+       * the first index (−0.78) and stage 2 searched a window with no legal
+       * serve in it — measured, legal serves sat at dA≈−0.15. */
+      if (sv < aBestV - 1e-9 || (Math.abs(sv - aBestV) <= 1e-9 && Math.abs(dA) < Math.abs(aBest))) { aBestV = sv; aBest = dA; }
     }
+    const stage1Blind = aBestV >= costs.noBounce;
     // stage 2 — JOINT grid over elevation and swing scale. These two
     // interact (a lower face needs a longer swing to still carry the ball
     // over the net), so sweeping them one after the other walks into the
@@ -1241,11 +1248,21 @@ function solveServeStroke(ballP, racket, evalStroke, side, assist) {
     // were all at dE -0.7..-0.9, outside the old grid, so the search fell
     // back to a soft serve that died on its own half.
     let eBest = 0, sBest = solver.initialScale, vBest = Infinity;
-    for (let i = solver.elevationIndices[0]; i <= solver.elevationIndices[1]; i++) {
-      const dE = i * solver.elevationStep;
-      for (const sc of solver.scales) {
-        const sv = score(own, aim, dE, aBest, sc, 1, false);
-        if (sv < vBest) { vBest = sv; eBest = dE; sBest = sc; }
+    /* When stage 1 was blind (nothing even bounced at base elevation — the
+     * deep-stance serve), its azimuth verdict is meaningless, so stage 2
+     * sweeps the three centre azimuths for the player instead of trusting
+     * it. Player-only and blind-only: the AI's contact sits ~1.5 m out
+     * where stage 1 differentiates normally, and its flight budget is
+     * already spoken for by the depth-factor passes. */
+    const stage2Azimuths = racket.playerControlled && stage1Blind
+      ? [0, -solver.azimuthStep, solver.azimuthStep] : [aBest];
+    for (const dAz of stage2Azimuths) {
+      for (let i = solver.elevationIndices[0]; i <= solver.elevationIndices[1]; i++) {
+        const dE = i * solver.elevationStep;
+        for (const sc of solver.scales) {
+          const sv = score(own, aim, dE, dAz, sc, 1, false);
+          if (sv < vBest) { vBest = sv; eBest = dE; sBest = sc; aBest = dAz; }
+        }
       }
     }
     /* A SHORT serve lives in a corner of the space the ladder above cannot

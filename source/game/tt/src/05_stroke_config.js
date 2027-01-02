@@ -131,7 +131,7 @@ const STROKE_CONFIG = {
     mouseHoldDelay: 0.05, mouseHoldRadius: 0.12,
     vmin: 1.2, vmax: 12.5, ballMax: 17.5, contactAngleRange: [14, 80], azSwingK: 0.30,
     toss: {
-      height: 0.14, lateralOffset: 0.12, paddleZOffset: 0.04, endLineMargin: 0.04, farZ: 2.0,
+      height: 0.14, lateralOffset: 0.12, paddleZOffset: 0.04, endLineMargin: 0.04, farZ: 2.30, // v6: toss follows the deep stance (2.08)
       speed: 2.10, speedSpan: 0.75, speedJitter: 0.20, lateralJitter: 0.03,
       calibrationDefault: 0.45, queuedWindow: 0.60, timeout: 3.4,
       readyHeight: 0.17, readyEndMargin: 0.20, readyXJitter: 0.26,

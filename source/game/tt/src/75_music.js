@@ -1,10 +1,11 @@
 /* =====================================================================
- *  MUSIC SYSTEM — dynamic ambient soundtrack
+ *  MUSIC SYSTEM — dramatic state machine (no audio output)
  *
- *  Layers:
- *   1. Base: quiet pad while playing
- *   2. Tension: builds with rally intensity
- *   3. Climax/resolution: visual parameters, no extra impact stingers
+ *  The synthesized oscillator pads that used to render here were
+ *  removed along with all procedural audio (see 50_audio.js): this
+ *  system now only tracks state/intensity/layer gains for visuals and
+ *  the emotional layer. It never creates audio nodes. If a recorded
+ *  music loop is ever adopted, playback should hook in at _syncPlayback.
  * ===================================================================== */
 'use strict';
 
@@ -17,33 +18,6 @@ const MUSIC_STATE = {
   RESOLUTION_WIN: 'resolution_win',
   RESOLUTION_LOSE: 'resolution_lose',
 };
-
-/* Designed texture loudness, as a normalized full-scale peak of the
- * rendered buffer. The mix budget: with the default levels (music 0.25,
- * effects 0.9) the base bed at its rally layer gain and the tension layer
- * at full intensity must each peak at ≥ ⅓ of the loudest contact sample
- * (0.62 × 0.9) at the bus — measured in tests/music-cue.test.js.
- * Normalizing pins the peak exactly, so audibility on a phone speaker does
- * not depend on how the oscillator phases happen to align. */
-const MUSIC_TEXTURE_PEAK = Object.freeze({ base: 1.0, tension: 0.85 });
-
-/** Scale a rendered buffer to an exact full-scale peak. Keeps the designed
- *  texture loudness independent of the oscillator sum's phase alignment. */
-function _normalizePeak(buffer, peak) {
-  let max = 0;
-  for (let ch = 0; ch < buffer.numberOfChannels; ch++) {
-    const d = buffer.getChannelData(ch);
-    for (let i = 0; i < d.length; i++) { const a = Math.abs(d[i]); if (a > max) max = a; }
-  }
-  if (max > 0) {
-    const k = peak / max;
-    for (let ch = 0; ch < buffer.numberOfChannels; ch++) {
-      const d = buffer.getChannelData(ch);
-      for (let i = 0; i < d.length; i++) d[i] *= k;
-    }
-  }
-  return buffer;
-}
 
 class MusicSystem {
   constructor(audioEngine) {
@@ -59,11 +33,8 @@ class MusicSystem {
     };
     this.targetLayerGain = { ...this.currentLayerGain };
 
-    // Pre-computed procedural audio buffers (synthesized)
-    this._buffers = {};
     this._initialized = false;
-    this._texturePromise = null;
-    this._sources = new Map();
+    this._sources = new Map(); // always empty: kept so stop() stays a safe no-op
     this._forced = null;        // драматургическая ступень из playPointCue
 
     // Music parameters
@@ -73,8 +44,8 @@ class MusicSystem {
   }
 
   /**
-   * Initialize the music system.
-   * Textures are rendered lazily after live audio has been unlocked.
+   * Initialize the music system. There is nothing to render or decode:
+   * the system is a pure state machine over game frames.
    */
   async init() {
     if (this._initialized) return true;
@@ -85,96 +56,6 @@ class MusicSystem {
 
     this._initialized = true;
     return true;
-  }
-
-  /**
-   * Create ambient procedural audio textures.
-   * Uses oscillators and noise for synthetic but pleasant sounds.
-   */
-  async _createAmbientTextures() {
-    const Offline = typeof OfflineAudioContext !== 'undefined' ? OfflineAudioContext :
-      typeof window !== 'undefined' ? window.webkitOfflineAudioContext : null;
-    if (!Offline) return;
-    const ctx = new Offline(2, 44100 * 2, 44100);
-
-    const baseOscs = [];
-    const baseOscNodes = [];
-    const baseFreqs = [55, 65, 72.5, 82.5];
-    for (let i = 0; i < baseFreqs.length; i++) {
-      const osc = ctx.createOscillator();
-      osc.type = 'sine';
-      osc.frequency.value = baseFreqs[i];
-
-      const gain = ctx.createGain();
-      gain.gain.value = 0.08 / baseFreqs.length;
-
-      const filter = ctx.createBiquadFilter();
-      filter.type = 'lowpass';
-      filter.frequency.value = 400 + i * 100;
-
-      osc.connect(filter);
-      filter.connect(gain);
-      baseOscs.push(gain);
-      baseOscNodes.push(osc);
-    }
-
-    const baseMix = ctx.createGain();
-    baseMix.gain.value = 0.7;
-    for (const g of baseOscs) {
-      g.connect(baseMix);
-    }
-    baseMix.connect(ctx.destination);
-
-    for (const osc of baseOscNodes) {
-      osc.start(0);
-      osc.stop(2);
-    }
-
-    const baseBuffer = await ctx.startRendering();
-    this._buffers.base = _normalizePeak(baseBuffer, MUSIC_TEXTURE_PEAK.base);
-
-    const tensionCtx = new Offline(2, 44100 * 2, 44100);
-    const tensionOscs = [];
-    const tensionNodes = [];
-    const tensionFreqs = [130, 165, 196, 220];
-    for (let i = 0; i < tensionFreqs.length; i++) {
-      const osc = tensionCtx.createOscillator();
-      osc.type = 'triangle';
-      osc.frequency.value = tensionFreqs[i];
-
-      const gain = tensionCtx.createGain();
-      gain.gain.value = 0.04 / tensionFreqs.length;
-
-      const lfo = tensionCtx.createOscillator();
-      lfo.frequency.value = i % 2 ? 1 : 0.5;
-      const lfoGain = tensionCtx.createGain();
-      lfoGain.gain.value = 15;
-      lfo.connect(lfoGain);
-      lfoGain.connect(osc.frequency);
-
-      const filter = tensionCtx.createBiquadFilter();
-      filter.type = 'lowpass';
-      filter.frequency.value = 800;
-
-      osc.connect(filter);
-      filter.connect(gain);
-      tensionOscs.push(gain);
-      tensionNodes.push(osc, lfo);
-    }
-
-    const tensionMix = tensionCtx.createGain();
-    tensionMix.gain.value = 0.5;
-    for (const g of tensionOscs) {
-      g.connect(tensionMix);
-    }
-    tensionMix.connect(tensionCtx.destination);
-    for (const node of tensionNodes) {
-      node.start(0);
-      node.stop(2);
-    }
-
-    const tensionBuffer = await tensionCtx.startRendering();
-    this._buffers.tension = _normalizePeak(tensionBuffer, MUSIC_TEXTURE_PEAK.tension);
   }
 
   /**
@@ -208,28 +89,12 @@ class MusicSystem {
   }
 
   _syncPlayback(gameState) {
-    const audio = this.audio;
-    if (!audio.ok || !audio.canPlay || !audio.canPlay('music') || !audio.musicBus ||
-        this.state === MUSIC_STATE.IDLE || gameState.paused || gameState.preview) {
-      this.stop(); return;
-    }
-    if (!this._texturePromise) this._texturePromise = this._createAmbientTextures().catch(e => {
-      console.warn('MusicSystem: textures failed', e);
-    });
-    for (const key of ['base', 'tension']) {
-      const buffer = this._buffers[key], level = this.currentLayerGain[key];
-      let voice = this._sources.get(key);
-      if (!buffer || (!voice && level < 0.001)) continue;
-      if (!voice) {
-        const c = audio.ctx, source = c.createBufferSource(), gain = c.createGain();
-        source.buffer = buffer; source.loop = true; gain.gain.value = 0;
-        source.connect(gain); gain.connect(audio.musicBus);
-        voice = { source, gain }; this._sources.set(key, voice);
-        audio._trackSource(source, [gain], 'music', () => { this._sources.delete(key); });
-        try { source.start(c.currentTime); } catch (_) { audio._stopSource(source); continue; }
-      }
-      voice.gain.gain.setTargetAtTime(level, audio.ctx.currentTime, 0.3);
-    }
+    // No audio playback: the oscillator textures are gone and no recorded
+    // loop replaced them. Layer gains remain purely parameters for
+    // visuals/emotion (see getParams). stop() is a no-op in practice —
+    // _sources stays empty — but keep the gates so a future recorded
+    // loop can hook in here without touching update().
+    this.stop();
   }
   stop() {
     for (const voice of [...this._sources.values()]) this.audio._stopSource(voice.source);
@@ -367,15 +232,17 @@ class MusicSystem {
   _updateLayerGains(gameState) {
     const state = this.state;
 
-    // Base layer — always present, slightly louder in calm. The gains place
-    // each audible layer at ≥ ⅓ of the contact-sample peak after the music
-    // bus (MUSIC_TEXTURE_PEAK × layer × 0.25 vs 0.62 × 0.9).
-    this.targetLayerGain.base = state === MUSIC_STATE.CALM ? 0.85 : 0.8;
+    // Layer gains are now pure parameters for visuals/emotion — nothing
+    // audible renders from them. The values keep the shape they had when
+    // the pad existed (low base ≤0.40 so a future bed cannot hum, tension
+    // carrying the build), so getParams() consumers see the same arc.
+    this.targetLayerGain.base = state === MUSIC_STATE.CALM ? 0.40 : 0.35;
 
-    // Tension layer — builds with intensity
+    // Tension layer — builds with intensity, with a floor so even a quiet
+    // rally reads as a deliberate step rather than silence.
     if (state === MUSIC_STATE.BUILDING || state === MUSIC_STATE.INTENSE || state === MUSIC_STATE.CLIMAX) {
       const intensity = this.intensity;
-      this.targetLayerGain.tension = intensity * 0.9;
+      this.targetLayerGain.tension = Math.max(0.5, intensity * 0.9);
     } else {
       this.targetLayerGain.tension = 0;
     }

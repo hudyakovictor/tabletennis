@@ -38,7 +38,7 @@ const AI_SRC = fs.readFileSync(path.join(root, 'tt/src/55_ai.js'), 'utf8');
 /* Окна из ТЗ §3.1–3.4. Значения вне окна — это уже другой уровень. */
 const SPEC = [
   { style: 'PUSHER', react: [0.40, 0.45], move: [1.6, 1.8], posErr: [0.28, 0.32],
-    errBase: [0.34, 0.40], aggro: [0.05, 0.10], standOff: [0.00, 0.05], vmagMax: [3.5, 4.0] },
+    errBase: [0.34, 0.40], aggro: [0.05, 0.10], standOff: [0.00, 0.05], vmagMax: [4.8, 5.6] }, // v6: 4.8-5.6 (was 3.5-4.0): a 3.8 m/s pusher ball does not survive its bounce to the deep hitting plane; the level stays slow via plan.speed
   { style: 'ALLROUND', react: [0.26, 0.30], move: [2.4, 2.7], posErr: [0.14, 0.18],
     errBase: [0.16, 0.22], aggro: [0.22, 0.28], standOff: [0.08, 0.18], vmagMax: [7.0, 7.8] },
   { style: 'ATTACK', react: [0.16, 0.18], move: [3.6, 4.0], posErr: [0.05, 0.07],

@@ -319,7 +319,10 @@ test('an admitted press owns the depth plane: forceZ keeps the blade on the poin
       const rig = lib.cameraRigFor(mode, null, a);
       const vp = lib.rigViewProj(rig, a);
       let forced = 0;
-      for (const z of [0.82, 1.10, 1.45]) {
+      /* v6 deep-strike zone: legal blade planes are behind the end line
+       * (zStepIn = 1.50); the old over-table planes (0.82/1.10/1.45) are no
+       * longer depths a press can own. */
+      for (const z of [lib.PADDLE_LIMITS.zStepIn, lib.PADDLE_STANCE_Z - 0.33, lib.PADDLE_STANCE_Z - 0.08]) {
         const box = lib.reachFor(rig, a, z);
         for (let i = 0; i <= 4; i++) for (let j = 0; j <= 4; j++) {
           const px = box.sx0 + (box.sx1 - box.sx0) * i / 4;
@@ -354,7 +357,7 @@ test('lifting across the height boundary does not abruptly jump the blade toward
 
 test('reusing the pointer solve buffer does not retain a previous forced depth or pinned side', () => {
   const aspect = 1280 / 760, rig = lib.cameraRigFor('BROADCAST', null, aspect), out = {};
-  lib.pointerBladeSolve(rig, aspect, .99, .5, { out, forceZ: 1.1 });
+  lib.pointerBladeSolve(rig, aspect, .99, .5, { out, forceZ: lib.PADDLE_STANCE_Z - 0.35 });
   assert.equal(out.forcedZ, true);
   lib.pointerBladeSolve(rig, aspect, .5, .55, { out });
   assert.notEqual(out.forcedZ, true);
@@ -396,7 +399,14 @@ test('every point a ball can occupy is inside the exact pointer area', () => {
    * table, anywhere across its width, up to a comfortable loop. A ball that
    * is both far off the side AND high is not a shot this game produces. */
   const BALL_X = lib.PH.T_HALF_WID + 0.15;
-  const BALL_Y = [lib.PH.TABLE_Y, lib.PH.TABLE_Y + 0.55];
+  /* v6 deep-strike zone: the arrival contract guarantees rally balls cross
+   * the stance plane at >= TABLE_Y + 0.09 (AI_ARRIVAL.minY in 55_ai.js), so
+   * the envelope floor is that height, not the table surface itself. On
+   * BROADCAST landscape that floor projects ~0.03 of screen height below
+   * PLAY_RECT.bottom (the reading band is not play area); the blade centre
+   * stops at the band edge and its face — plus the 0.35 m capture radius —
+   * still covers the ball. The overshoot is bounded, asserted below. */
+  const BALL_Y = [lib.PH.TABLE_Y + 0.09, lib.PH.TABLE_Y + 0.55];
   for (const [w, h] of VIEWPORTS) {
     const a = w / h;
     if (a < 1.2) continue;                 // portrait: see the test below
@@ -409,8 +419,10 @@ test('every point a ball can occupy is inside the exact pointer area', () => {
         assert.ok(s.ok, `${mode} ${w}x${h}: ball envelope behind the camera`);
         assert.ok(s.x > box.sx0 - 0.005 && s.x < box.sx1 + 0.005,
           `${mode} ${w}x${h}: ball at x=${(sx * BALL_X).toFixed(2)} is outside the pointer area`);
-        assert.ok(s.y > box.sy0 - 0.005 && s.y < box.sy1 + 0.005,
+        assert.ok(s.y > box.sy0 - 0.005 && s.y < box.sy1 + 0.04,
           `${mode} ${w}x${h}: ball at y=${y.toFixed(2)} is outside the pointer area`);
+        if (y === BALL_Y[0]) assert.ok(box.yLo < lib.PH.TABLE_Y + 0.11,
+          `${mode} ${w}x${h}: blade centre cannot descend to the arrival floor (yLo ${box.yLo.toFixed(3)})`);
       }
     }
   }
@@ -507,8 +519,9 @@ test('the reach covers the table so every ball on the table can be met', () => {
       const box = lib.reachFor(rig, a, lib.PADDLE_STANCE_Z);
       // side to side: at least three quarters of the table's half width
       assert.ok(box.xMax > 0.60, `${mode} ${w}x${h}: reach only ${box.xMax.toFixed(2)} m`);
-      // and the height band covers a ball from just above the surface to a loop
-      assert.ok(box.yLo < lib.PH.TABLE_Y + 0.10, `${mode}: cannot reach low`);
+      // and the height band covers a ball from the v6 arrival floor
+      // (TABLE_Y + 0.09, measured box.yLo ≈ +0.102 on BROADCAST 16:9) to a loop
+      assert.ok(box.yLo < lib.PH.TABLE_Y + 0.11, `${mode}: cannot reach low`);
       assert.ok(box.yHi > lib.PH.TABLE_Y + 0.42, `${mode}: cannot reach a loop`);
       // the screen rectangle the box projects to is inside the play rectangle
       assert.ok(box.sx0 >= lib.PLAY_RECT.left - 0.02 && box.sx1 <= lib.PLAY_RECT.right + 0.02,

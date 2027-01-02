@@ -113,7 +113,6 @@ test('music point and climax effects stay silent even with active unmuted audio'
     createOscillator() { nodes++; throw Error('unexpected musical tone'); },
     createBufferSource() { nodes++; throw Error('unexpected musical chord'); },
   } });
-  music._buffers.resolution = {};
   music._triggerClimax();
   music._playResolution('resolution_win');
   music._playResolution('resolution_lose');

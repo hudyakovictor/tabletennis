@@ -969,9 +969,13 @@ test('the serve keeps one continuous backswing and forward animation until conta
   }
 });
 
-test('downward mouse and touch swipes return short post-bounce balls near the net', () => {
+test('downward mouse and touch swipes return low post-bounce balls from behind the end line', () => {
+  /* v6 deep strike zone: blade centre is NEVER over the table (contact
+   * floor z=1.50) — the old near-net flick at z=0.45-0.90 is no longer a
+   * legal player contact. The same downward gesture now returns the low
+   * ball whose legal hitting plane sits just behind the end line. */
   for (const type of ['mouse', 'touch']) for (const scale of [1, .3]) {
-    for (const z of [.45, .65, .90]) {
+    for (const z of [1.55, 1.65, 1.80]) {
       const { g, send } = inputGame(type, scale);
       lib.V3.set(g.ball.p, .05, lib.PH.TABLE_Y + .20, z);
       lib.V3.set(g.ball.v, 0, -.1, .5); lib.V3.set(g.ball.w, -120, 0, 0);

@@ -34,7 +34,7 @@
  *  20. aimYaw/Pitch  desktop hover micro-aim (touch leaves these 0)
  *  21. attackLean    drive/loop: close the face, tip the head toward the net
  *
- * Extra drivers are zero when omitted, so a rest pose at x=0, z=1.78 is
+ * Extra drivers are zero when omitted, so a rest pose at x=0, z=2.08 is
  * bit-identical to the ready grip. Animation limits, not full IK.
  */
 function playerWristPose(pos, vel, hand, phase = {}) {
@@ -82,8 +82,8 @@ function playerWristPose(pos, vel, hand, phase = {}) {
 
   /* Depth. Over the table you get under the ball (open); off the end you
      close for a loop. Velocity still tips the blade into a lunge. */
-  const pz = Number.isFinite(pos.z) ? pos.z : 1.78;
-  const depthPitch = -(pz - 1.78) * 0.22;
+  const pz = Number.isFinite(pos.z) ? pos.z : 2.08;   // neutral = PADDLE_STANCE_Z (57_camera)
+  const depthPitch = -(pz - 2.08) * 0.22;
 
   const gestureYaw = clamp(phase.gestureYaw || 0, -0.32, 0.32);
   const gesturePitch = phase.gesturePitch || 0;

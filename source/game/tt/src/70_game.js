@@ -149,11 +149,11 @@ class Game {
       q: Q.new(), live: false, hist: [], lastHitBy: 0, speed: 0,
     };
     this.player = {
-      pos: V3.new(0, PH.TABLE_Y + 0.25, 1.78),
-      prev: V3.new(0, PH.TABLE_Y + 0.25, 1.78),
+      pos: V3.new(0, PH.TABLE_Y + 0.25, PADDLE_STANCE_Z),
+      prev: V3.new(0, PH.TABLE_Y + 0.25, PADDLE_STANCE_Z),
       vel: V3.new(), normal: V3.new(0, 0, -1),
       q: Q.new(), swing: 0, side: 1, hitRadius: MATCH_RULES.sweetRadius, lastHitT: -9,
-      prevPos: V3.new(0, PH.TABLE_Y + 0.25, 1.78),
+      prevPos: V3.new(0, PH.TABLE_Y + 0.25, PADDLE_STANCE_Z),
     };
     this.paddleMotion = new PaddleStrokeMotion();
     this.aiPaddle = {

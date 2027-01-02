@@ -76,7 +76,7 @@ function fixture(options = {}) {
     addEventListener(name, fn) { listeners.set(name, fn); },
     removeEventListener(name) { listeners.delete(name); },
   };
-  const bank = Object.fromEntries(['ball1', 'ball2', 'ball3', 'swing'].map(key => [key, Buffer.from(key).toString('base64')]));
+  const bank = Object.fromEntries(['ball1', 'ball2', 'ball3', 'swing', 'applause'].map(key => [key, Buffer.from(key).toString('base64')]));
   const extra = { window: win, atob, TT_AUDIO_SAMPLES: options.bank ?? bank,
     fetch() { throw Error('audio must stay offline'); },
     GS: { MENU: 0, MATCH_END: 1, SERVE_READY: 2, SERVE_TOSS: 3, POINT: 4, RALLY: 5 },
@@ -155,37 +155,37 @@ test('embedded MP3s decode lazily once per key and resume shares the cache', asy
   const f = fixture(), { a } = f;
   assert.equal(f.instances.length, 0); a.init(); assert.equal(a.ctx.decodes.length, 0);
   await a.unlock(); await a.preloadSamples(); await a.resume(); await a.preloadSamples();
-  assert.deepEqual(a.ctx.decodes, ['ball1', 'ball2', 'ball3', 'swing']);
-  assert.equal(a._sampleBuffers.size, 4);
+  assert.deepEqual(a.ctx.decodes, ['ball1', 'ball2', 'ball3', 'swing', 'applause']);
+  assert.equal(a._sampleBuffers.size, 5);
 });
 test('build bank may be a global lexical const rather than a window property', async () => {
-  const f = fixture(), bank = Object.fromEntries(['ball1', 'ball2', 'ball3', 'swing'].map(key =>
+  const f = fixture(), bank = Object.fromEntries(['ball1', 'ball2', 'ball3', 'swing', 'applause'].map(key =>
     [key, Buffer.from('lexical-' + key).toString('base64')]));
   vm.runInContext('const TT_AUDIO_SAMPLES = ' + JSON.stringify(bank) + ';', f.context);
   const a = await ready(f);
-  assert.deepEqual(a.ctx.decodes, ['lexical-ball1', 'lexical-ball2', 'lexical-ball3', 'lexical-swing']);
+  assert.deepEqual(a.ctx.decodes, ['lexical-ball1', 'lexical-ball2', 'lexical-ball3', 'lexical-swing', 'lexical-applause']);
 });
 for (const mode of ['callback', 'both']) test('decode handles ' + mode + ' API without duplicate playback', async () => {
   const f = fixture({ mode }), a = await ready(f);
   a.hitRacket(13, 500, false, 0); a.hitRacket(13, 500, false, 0);
   assert.equal(f.sources().length, 1); assert.equal(f.effects()[0].buffer.key, 'ball1');
-  assert.equal(a.ctx.decodes.length, 4);
+  assert.equal(a.ctx.decodes.length, 5);
 });
-test('pending decode uses only fallback and never replays that contact on completion', async () => {
+test('pending decode stays silent (no synthesized fallback) and never replays that contact', async () => {
   const f = fixture({ mode: 'deferred' }), { a } = f; a.init();
   a.hitRacket(13, 0, false, 'first');
-  assert.equal(f.sources().length, 2); assert.equal(f.effects().length, 0);
+  assert.equal(f.sources().length, 0); assert.equal(f.effects().length, 0);
   const decoding = a.preloadSamples(), before = f.sources().length;
   for (const finish of a.ctx.pending) finish(); await decoding;
   assert.equal(f.sources().length, before);
   a.hitRacket(13, 0, false, 'second');
   assert.equal(f.effects().length, 1); assert.equal(f.sources().length, before + 1);
 });
-test('missing, corrupt and unsupported sample decoders stay on fallback without retries', async () => {
+test('missing, corrupt and unsupported sample decoders stay silent without retries', async () => {
   for (const options of [{ bank: {} }, { badKeys: ['ball1', 'ball2', 'ball3', 'swing'] }, { bank: { ball1: 'not base64!' } }]) {
     const f = fixture(options), a = await ready(f);
     a.hitTable(7, { x: 0, z: 0 }); a.whoosh(1); const decoded = a.ctx.decodes.length;
-    assert.equal(f.effects().length, 0); assert.equal(f.sources().length, 2);
+    assert.equal(f.effects().length, 0); assert.equal(f.sources().length, 0);
     await a.preloadSamples(); assert.equal(a.ctx.decodes.length, decoded);
   }
   const f = fixture(); f.a.init(); f.a.ctx.decodeAudioData = undefined;
@@ -201,8 +201,8 @@ test('unusable trimmed buffers are excluded before choosing a healthy cached var
   const f = fixture(), a = await ready(f); a._sampleBuffers.get('ball1').duration = .001;
   a.hitRacket(12, 30, false, 0);
   assert.equal(f.sources().length, 1); assert.equal(f.effects()[0].buffer.key, 'ball3');
-  a._sampleBuffers.get('swing').duration = .1; a.whoosh(1, 0);
-  assert.equal(f.effects().length, 1); assert.equal(f.sources().length, 2);
+  a._sampleBuffers.get('swing').duration = .001; a.whoosh(1, 0);
+  assert.equal(f.effects().length, 1); assert.equal(f.sources().length, 1);
 });
 test('physical contact and swing each play one sample with no synthetic layers', async () => {
   const f = fixture(), a = await ready(f);
@@ -214,23 +214,23 @@ test('physical contact and swing each play one sample with no synthetic layers',
 });
 test('manifest trims the existing assets and reserves distinct variants for each contact type', async () => {
   const f = fixture(), a = await ready(f);
-  const lengths = { ball1: .311519274, ball2: .251383220, ball3: .444195011, swing: 1.169319728 };
-  const baseEvents = { ball1: 'hitRacket', ball2: 'hitTable', ball3: 'hitRacket', swing: 'whoosh' };
+  const lengths = { ball1: .23, ball2: .16, ball3: .25, swing: .35, applause: 3.1 };
+  const baseEvents = { ball1: 'hitRacket', ball2: 'hitTable', ball3: 'hitRacket', swing: 'whoosh', applause: 'applause' };
   for (const sample of f.TT_AUDIO_MANIFEST) {
     assert.ok(Object.isFrozen(sample)); assert.ok(Object.isFrozen(sample.events));
     assert.ok(sample.offset >= 0 && sample.duration > 0 && sample.offset + sample.duration <= lengths[sample.key]);
     assert.ok(sample.gain > 0 && sample.gain < 1);
     assert.ok(Number.isFinite(sample.rate) && sample.rate >= .5 && sample.rate <= 1.5, 'timbre rate stays audible but sane');
     assert.equal(sample.events.length, 1);
-    if (sample.rate === 1) assert.equal(sample.events[0], baseEvents[sample.key]);
+    if (sample.rate === 1 && sample.events[0] !== 'rallyCheer') assert.equal(sample.events[0], baseEvents[sample.key]);
   }
   // every contact family has at least one voice; spin/net/edge/winner reuse
   // the four recordings at different rates instead of new MP3s
   const events = new Set(f.TT_AUDIO_MANIFEST.flatMap(sample => sample.events));
-  for (const event of ['hitRacket', 'hitRacketTopspin', 'hitRacketBackspin', 'hitTable', 'hitNet', 'hitEdge', 'whoosh', 'winner', 'out'])
+  for (const event of ['hitRacket', 'hitRacketTopspin', 'hitRacketBackspin', 'hitTable', 'hitNet', 'hitEdge', 'hitFloor', 'whoosh', 'winner', 'out', 'applause', 'rallyCheer'])
     assert.ok(events.has(event), event);
   a.whoosh(1, 0); const source = f.effects()[0];
-  assert.deepEqual(source.starts[0], [10, .16, .275]);
+  assert.deepEqual(source.starts[0], [10, 0, .34]);
   assert.equal(source.connections[0].gain.events.at(-1)[1], 0);
 });
 test('both courts use the same short dry table sample with only mild positional gain and pan', async () => {
@@ -243,7 +243,7 @@ test('both courts use the same short dry table sample with only mild positional 
   assert.equal(peakGain(near), peakGain(far), 'court sign must not muffle the opponent');
   assert.ok(peakGain(far) >= peakGain(center) * .95);
   for (const source of [near, far, center]) {
-    assert.deepEqual(source.starts[0], [10, 0, .08]); assert.equal(source.playbackRate.value, 1);
+    assert.deepEqual(source.starts[0], [10, 0, .145]); assert.equal(source.playbackRate.value, 1);
     const gain = source.connections[0], output = gain.connections[0];
     assert.equal(gain.gain.events.at(-1)[1], 0);
     assert.equal(output.kind === 'panner' ? output.connections[0] : output, a.tableBus);
@@ -255,27 +255,21 @@ test('both courts use the same short dry table sample with only mild positional 
   a.ctx.createStereoPanner = undefined; a.hitTable(7, { x: -1, z: -1 }, 'mono');
   assert.equal(f.effects().at(-1).connections[0].connections[0], a.tableBus);
 });
-test('first table contacts fall back once, stay dry and never replay after a pending decode', async () => {
+test('first table contacts stay silent while decoding, stay dry and never replay', async () => {
   const f = fixture({ mode: 'deferred' }), { a } = f; a.init();
   a.hitTable(7, { x: .6, z: 1.2 }, 0); a.hitTable(7, { x: .6, z: -1.2 }, 1);
   a.hitTable(7, { x: .6, z: 1.2 }, 0);
-  assert.equal(f.sources().length, 2); assert.equal(f.effects().length, 0);
-  for (const source of f.sources()) {
-    assert.equal(source.kind, 'oscillator');
-    assert.equal(source.connections[0].connections[0].connections[0], a.tableBus);
-    assert.ok(source.stops[0][0] - source.starts[0][0] <= .1);
-  }
+  assert.equal(f.sources().length, 0); assert.equal(f.effects().length, 0);
   const decoding = a.preloadSamples(); for (const finish of a.ctx.pending) finish(); await decoding;
-  assert.equal(f.sources().length, 2);
-  a.hitTable(7, { x: .6, z: -1.2 }, 1); assert.equal(f.sources().length, 2);
+  assert.equal(f.sources().length, 0);
+  a.hitTable(7, { x: .6, z: -1.2 }, 1); assert.equal(f.sources().length, 0);
   a.hitTable(7, { x: .6, z: -1.2 }, 2);
-  assert.equal(f.sources().length, 3); assert.equal(f.effects()[0].buffer.key, 'ball2');
+  assert.equal(f.sources().length, 1); assert.equal(f.effects()[0].buffer.key, 'ball2');
 });
 test('a failed table variant never borrows a ready racket sample on either court', async () => {
   const f = fixture({ badKeys: ['ball2'] }), a = await ready(f);
   a.hitTable(7, { x: .5, z: 1 }, 0); a.hitTable(7, { x: .5, z: -1 }, 1);
-  assert.equal(f.effects().length, 0); assert.equal(f.sources().length, 2);
-  assert.ok(f.sources().every(source => source.kind === 'oscillator'));
+  assert.equal(f.effects().length, 0); assert.equal(f.sources().length, 0);
 });
 test('event IDs including zero deduplicate contact and the entire active swing', async () => {
   const f = fixture(), a = await ready(f);
@@ -291,18 +285,14 @@ test('legacy whoosh and edge throttles work at audio time zero', async () => {
   a.hitEdge(); a.hitEdge(); assert.equal(f.effects().length, 2);
   a.ctx.currentTime = .1; a.whoosh(1); assert.equal(f.effects().length, 3);
 });
-test('a floor bounce is a short bright tick, not a low tennis-ball thud', async () => {
+test('a floor bounce reuses the recorded table bounce, slowed and quiet', async () => {
   const f = fixture(), a = await ready(f);
   a.hitFloor(4);
-  const voices = f.sources();
-  const tone = voices.find(source => source.kind === 'oscillator');
-  const noise = voices.find(source => source.kind === 'source');
-  assert.ok(tone && noise);
-  assert.ok(tone.frequency.events[0][1] >= 880, 'floor tone must stay above a low thump');
-  assert.equal(noise.connections[0].kind, 'filter');
-  assert.equal(noise.connections[0].type, 'highpass');
-  assert.ok(noise.connections[0].frequency.value >= 2100, 'floor tick needs high-frequency contact');
-  assert.ok(peakGain(tone) < .15, 'floor tick must stay quiet and short');
+  assert.equal(f.sources().length, 1);
+  const source = f.effects()[0];
+  assert.equal(source.buffer.key, 'ball2');
+  assert.equal(source.playbackRate.value, 0.8, 'floor contact is the table recording at a duller rate, not a synthesized tick');
+  assert.ok(peakGain(source) < .25, 'floor bounce must stay quiet and short');
 });
 test('contact speed changes only bounded gain, independent of simulation tempo', async () => {
   const slow = fixture(), fast = fixture(), soft = fixture();
@@ -315,12 +305,12 @@ test('contact speed changes only bounded gain, independent of simulation tempo',
 });
 test('boosted racket sample fades on its actual playback-rate-adjusted audio-clock end', async () => {
   const f = fixture(), a = await ready(f); a.hitRacket(13, 0, false, 'strong', 1);
-  const source = f.effects()[0], end = 10 + .12 / 1.25;
-  assert.equal(source.playbackRate.value, 1.25); assert.deepEqual(source.starts[0], [10, 0, .12]);
+  const source = f.effects()[0], end = 10 + .2 / 1.25;
+  assert.equal(source.playbackRate.value, 1.25); assert.deepEqual(source.starts[0], [10, 0, .2]);
   assert.deepEqual(source.connections[0].gain.events.at(-1), ['linear', 0, end]);
   assert.equal(source.connections[0].gain.events.at(-2)[2], end - .004);
 });
-test('sample rotation and procedural audience/noise never consume simulation RNG', async () => {
+test('sample rotation and recorded audience reactions never consume simulation RNG', async () => {
   const f = fixture(); vm.runInContext('Math.random = () => { throw Error("simulation RNG consumed"); };', f.context);
   const a = await ready(f);
   for (let i = 0; i < 5; i++) a.hitRacket(10, 0, false, i);
@@ -341,24 +331,24 @@ test('onended releases source and connected nodes exactly once', async () => {
   assert.equal(source.disconnects, 1); assert.equal(gain.disconnects, 1); assert.equal(panner.disconnects, 1);
   assert.equal(source.onended, null);
 });
-test('stopEffects cancels samples and scheduled fallback/UI notes with immediate disconnect', async () => {
+test('stopEffects cancels active contact samples; ui is silent by design', async () => {
   const f = fixture(), a = await ready(f);
   a.hitRacket(13, 0); a.hitNet(); a.ui('good');
-  assert.equal(a._effectSources.size, 4);
-  const voices = f.sources(); assert.ok(voices.some(source => source.starts[0][0] > a.ctx.currentTime));
+  assert.equal(a._effectSources.size, 2);
+  const voices = f.sources();
   a.ctx.options.stopFails = true;
   a.stopEffects(); a.stopEffects();
   assert.equal(a._effectSources.size, 0); assert.equal(a._sourceNodes.size, 0);
   assert.ok(voices.every(source => source.stops.length > 0 && source.disconnects === 1 && source.onended === null));
 });
-test('failed sample start cleans its nodes before a single fallback', async () => {
+test('failed sample start cleans its nodes and stays silent (no synthesized fallback)', async () => {
   const f = fixture({ startFails: true }), a = await ready(f);
   assert.doesNotThrow(() => a.hitRacket(10, 0));
-  assert.equal(a._effectSources.size, 2);
+  assert.equal(a._effectSources.size, 0);
   assert.equal(f.effects()[0].disconnects, 1); assert.equal(f.effects()[0].onended, null);
 });
 for (const silence of ['mute', 'quiet', 'zero']) test(silence + ' stops every active channel and cannot schedule new audio', async () => {
-  const f = fixture(), a = await ready(f); a._unlocked = true; a._startCrowd();
+  const f = fixture(), a = await ready(f); a._unlocked = true;
   a.hitRacket(13, 50); a.hitTable(7, { x: .5, z: -1 }); a.applause(.3);
   const musicSource = a.ctx.createBufferSource(), gain = a.ctx.createGain();
   musicSource.connect(gain); gain.connect(a.musicBus); a._trackSource(musicSource, [gain], 'music'); musicSource.start(10);
@@ -379,15 +369,15 @@ test('individual zero channels do not mute other buses', async () => {
   assert.equal(a._audienceSources.size, 0); a.hitRacket(13, 0); assert.equal(a._effectSources.size, 1);
   a.setLevels({ music: 0 }); assert.equal(a._effectSources.size, 1); assert.equal(a.master.gain.value, .8);
 });
-test('all source types share a global cap and audience scheduled nodes are released on quiet', async () => {
-  const f = fixture(), a = await ready(f); a._unlocked = true; a._startCrowd();
+test('all source types share a global cap and audience sources are released on quiet', async () => {
+  const f = fixture(), a = await ready(f); a._unlocked = true;
   for (let i = 0; i < 2; i++) {
     const source = a.ctx.createBufferSource(), gain = a.ctx.createGain();
     source.connect(gain); gain.connect(a.musicBus); a._trackSource(source, [gain], 'music'); source.start(10);
   }
   for (let i = 0; i < 24; i++) a.hitRacket(13, 0, false, i);
   a.applause(1.6); a.onRallyHit(12);
-  assert.equal(a._sourceNodes.size, 64);
+  assert.equal(a._sourceNodes.size, 28); // 24 effects + 2 music-tracked + recorded applause + rally cheer
   assert.ok(a._effectSources.size <= 24 && a._audienceSources.size <= 40 && a._musicSources.size <= 2);
   const voices = f.sources(); a.setQuiet(true);
   assert.equal(a._sourceNodes.size, 0); assert.equal(a._audienceSources.size, 0);
@@ -407,11 +397,11 @@ test('quiet is separate from user mute and never rewrites requested levels', asy
   assert.equal(a.quiet, true); assert.equal(a.muted, false); assert.equal(a.master.gain.value, 0);
   a.setQuiet(false); assert.equal(a.master.gain.value, .8); assert.deepEqual({ ...a.levels }, requested);
 });
-test('room zero set before unlock is retained and room sources do not accumulate', async () => {
+test('crowd level is only stored (no synthesized bed) and survives unlock', async () => {
   const f = fixture(), { a } = f; a.setCrowd(0); await a.unlock(); a.setCrowd(NaN);
-  assert.equal(a._ambientSources.size, 0);
-  a.setCrowd(.5); a.setCrowd(.8); await a.resume(); assert.equal(a._ambientSources.size, 1);
-  a.setCrowd(0); assert.equal(a._ambientSources.size, 0); assert.equal(a._crowdGain, null);
+  assert.equal(a._crowdAmount, 0); assert.equal(a._ambientSources.size, 0);
+  a.setCrowd(.5); a.setCrowd(.8); await a.resume();
+  assert.equal(a._crowdAmount, .8); assert.equal(a._ambientSources.size, 0); assert.equal(a._audienceSources.size, 0);
 });
 test('mobile unlock retries suspended/interrupted audio and removes gesture listeners on success', async () => {
   for (const state of ['suspended', 'interrupted']) {
@@ -420,7 +410,7 @@ test('mobile unlock retries suspended/interrupted audio and removes gesture list
     f.listeners.get('pointerdown')({ isTrusted: false }); assert.equal(a.ctx.resumeCalls, 1);
     f.listeners.get('touchstart')({ isTrusted: true }); await a.preloadSamples(); await Promise.resolve();
     assert.equal(a.ctx.resumeCalls, 2); assert.equal(a.ctx.state, 'running'); assert.equal(f.listeners.size, 0);
-    assert.equal(a.ctx.decodes.length, 4);
+    assert.equal(a.ctx.decodes.length, 5);
   }
 });
 test('dispose removes unlock listeners, closes context and fences pending decoder callbacks', async () => {
@@ -537,21 +527,17 @@ test('music init is silent/lazy and does not require an initialized context', as
   music.update({ state: f.GS.SERVE_READY }); assert.equal(f.offline.length, 0);
   await f.a.unlock(); music.update({ state: f.GS.MENU }); assert.equal(f.offline.length, 0);
 });
-test('music routes bounded cached loops through music level and follows real audio time', async () => {
+test('music system renders no audio at all: no offline contexts, no sources, in any state', async () => {
   const f = fixture(), a = await ready(f), music = new f.MusicSystem(a); await music.init();
   const game = { state: f.GS.RALLY, rally: 20, ball: { v: f.V3.new(30, 0, 0), w: f.V3.new(400, 0, 0) } };
-  music.update(game); await music._texturePromise;
+  music.update(game);
   for (let i = 0; i < 120; i++) music.update(game);
-  assert.equal(f.offline.length, 2); assert.equal(music._sources.size, 2); assert.equal(a._musicSources.size, 2);
-  for (const voice of music._sources.values()) {
-    assert.ok(voice.gain.connections.includes(a.musicBus)); assert.equal(voice.source.loop, true);
-    assert.deepEqual(voice.gain.gain.events.at(-1).slice(2), [10, .3]);
-  }
-  a.hitRacket(13, 0); a.setLevels({ music: 0 });
+  assert.equal(f.offline.length, 0, 'no OfflineAudioContext textures are synthesized');
+  assert.equal(music._sources.size, 0); assert.equal(a._musicSources.size, 0);
+  a.hitRacket(13, 0); a.setLevels({ music: 0 }); music.update(game);
   assert.equal(music._sources.size, 0); assert.equal(a._musicSources.size, 0); assert.equal(a._effectSources.size, 1);
   a.setLevels({ music: .25 }); a.ctx.currentTime = 30; music.update(game);
-  assert.equal(f.offline.length, 2); assert.equal(music._sources.size, 2);
-  for (const voice of music._sources.values()) assert.equal(voice.source.starts[0][0], 30);
+  assert.equal(f.offline.length, 0); assert.equal(music._sources.size, 0);
   a.setQuiet(true); assert.equal(music._sources.size, 0); assert.equal(a._sourceNodes.size, 0);
 });
 test('preview, pause, menu and mute cannot start music or musical stingers', async () => {
@@ -576,7 +562,7 @@ test('every engine event code maps to its own contact voice', async () => {
   const voices = f.effects().map(source => [source.buffer.key, source.playbackRate.value]);
   assert.deepEqual(voices, [
     ['ball1', 1], ['ball2', 1], ['ball2', .72], ['ball2', 1.45], ['swing', 1],
-    ['ball1', 1.3], ['ball1', .8],
+    ['ball1', 1.3], ['applause', 1], ['ball1', .8],
   ]);
   const [, table, net, edge] = f.effects();
   assert.ok(net.playbackRate.value < 0.9, 'the mesh is a duller voice than the ball body');
@@ -590,13 +576,14 @@ test('spin timbre distinguishes topspin, backspin and sidespin on the same conta
   a.hitRacket(13, 0, false, 'back', 0, 'backspin');
   a.hitRacket(13, 0, false, 'side', 0, 'sidespin-right');
   a.hitRacket(13, 0, false, 'flat', 0, 'flat');
-  const [top, back, side, flat] = f.effects();
+  const [top, back, side, brush, flat] = f.effects();
   assert.equal(top.buffer.key, 'ball1'); assert.equal(top.playbackRate.value, 1.18, 'topspin brushes bright');
   assert.equal(back.buffer.key, 'ball3'); assert.equal(back.playbackRate.value, 0.86, 'backspin digs dull');
   assert.equal(side.playbackRate.value, 1, 'sidespin keeps the base body');
-  assert.equal(f.sources().filter(node => node.kind === 'source').length, 5, 'sidespin adds one lateral brush swish');
+  assert.equal(brush.buffer.key, 'swing', 'sidespin adds the recorded whoosh as its lateral brush');
+  assert.equal(f.sources().filter(node => node.kind === 'source').length, 5, 'sidespin adds one recorded brush layer');
   assert.equal(flat.playbackRate.value, 1, 'flat contact keeps its recorded timbre');
-  assert.equal(f.effects().length, 4, 'flat adds no extra layer');
+  assert.equal(f.effects().length, 5, 'flat adds no layer beyond the sidespin brush');
 });
 
 test('boost multiplies on top of the spin timbre and dedup ignores spin', async () => {
