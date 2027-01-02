@@ -71,19 +71,23 @@ const PADDLE_LIMITS = {
    * so the SCREEN is the only boundary the player ever meets. */
   x: 2.00,                 // |x| of the bat, metres from the centre line
   yLo: -0.50, yHi: 1.50,   // bat height relative to the playing surface
-  zNear: 1.30, zFar: 2.35, // bat depth: from near the end line to a step back
-  /* The step-in depth is bounded from below by the POINTER, not by taste.
-   * The blade's height limits project to a screen rectangle, and the closer
-   * the blade stands the shorter that rectangle gets: at 0.78 it covers only
-   * the top third of the play area. That is acceptable ONLY because
-   * `depthForPointer` lets the pointer push the blade back out when it aims
-   * lower, so the map stays exact instead of clamping — the blade leans in
-   * for a short ball, yet a low cursor still moves it. */
-  zStepIn: 0.30,           // reach a legal short bounce near the net
+  zNear: 1.50, zFar: 2.75, // bat depth: just behind the end line to a late step back
+  /* v6 DEEP-STRIKE ZONE (docs/DEEP-STRIKE-ZONE-v6.ru.md): the blade's centre
+   * NEVER stands over the table. The old 0.30 m step-in let the footwork
+   * assist park the blade over the playing surface for short balls, which is
+   * exactly where players whiff and where a professional game is not played.
+   * The shallowest legal plane is now 1.50 m — 13 cm behind the end line —
+   * and short balls (serve returns) are met there, blade reaching forward,
+   * ball captured inside the depth tolerance at the table's edge. */
+  zStepIn: 1.50,           // behind the end line (T_HALF_LEN = 1.37), never over the table
 };
 /* The stance the camera is authored around: the bat stays in one plane
-   unless the footwork assist steps it in or the follow-through carries it. */
-const PADDLE_STANCE_Z = 1.78;
+   unless the footwork assist steps it in or the follow-through carries it.
+   v6: 2.08 m from the centre line = 0.71 m behind the end line (was 1.78 =
+   0.41 m). The camera fit floors its distance from this plane, so the eye
+   steps back just enough to keep every screen-fraction promise (nearY,
+   topMin, headroom) — the composition the player sees does not move. */
+const PADDLE_STANCE_Z = 2.08;
 
 /* One centimetre is two hundred times finer than any parallax the screen can
  * show, and quantising the working depth means the reach box, the blade's
@@ -951,7 +955,7 @@ function paddleVolumeVisible(rig, aspect) {
   return ok / PADDLE_POINTS.length;
 }
 const REACH_POINTS = [];
-for (const sx of [-1, 1]) for (const [x, y, z] of [[0.85, 0.10, 0.80], [0.85, 0.25, 1.30], [0.85, 0.28, 1.45], [0.85, 0.15, 1.78]])
+for (const sx of [-1, 1]) for (const [x, y, z] of [[0.85, 0.10, 1.55], [0.85, 0.25, 1.80], [0.85, 0.28, 1.95], [0.85, 0.15, PADDLE_STANCE_Z]])
   REACH_POINTS.push({ x: sx * x, y: PH.TABLE_Y + y, z, w: 1 });
 function _marginOver(vp, pts, weighted) {
   let worst = 1e9;

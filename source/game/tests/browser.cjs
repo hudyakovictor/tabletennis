@@ -1187,10 +1187,10 @@ async function nativePaddleTrick(page, target, offset) {
         const context = new OfflineAudioContext(2, 44100 * 4, 44100);
         const a = new AudioEngine(); a.ctx=context;a.ok=true;a.muted=false;
         a.bus=context.createGain();a.bus.connect(context.destination);
+        a.tableBus=context.createGain();a.tableBus.connect(context.destination);
         a.ambientBus=context.createGain();a.ambientBus.connect(context.destination);
-        a._noiseBuf=context.createBuffer(1,44100*2,44100);
-        const noise=a._noiseBuf.getChannelData(0);for(let i=0;i<noise.length;i++)noise[i]=Math.random()*2-1;
-        a.applause(1.6);a.onRallyHit(4);
+        await a.preloadSamples();
+        a.applause(0.8);a.onRallyHit(4);
         const scheduled=a._audienceSources.size;
         const buffer=await context.startRendering();let energy=0,peak=0,tail=0;
         for(let channel=0;channel<2;channel++) {
@@ -1203,10 +1203,10 @@ async function nativePaddleTrick(page, target, offset) {
         }
         return {finite:true,scheduled,energy,peak,tail,remaining:a._audienceSources.size};
       });
-      assert.equal(audioRender.finite,true);assert.equal(audioRender.scheduled,38);
+      assert.equal(audioRender.finite,true);assert.equal(audioRender.scheduled,2);
       assert.ok(audioRender.energy>0 && audioRender.peak>0 && audioRender.peak<.25);
       assert.equal(audioRender.tail,0);assert.equal(audioRender.remaining,0);
-      count++;console.log(`PASS ${width}x${height}: small audience renders finite unclipped stereo, ends in silence and cleans up`);
+      count++;console.log(`PASS ${width}x${height}: recorded audience renders finite unclipped stereo, ends in silence and cleans up`);
       // UI interactions run through the same production shell as the physics checks.
       frame = await appFrame(page, { match: { free: true, sessionKind: 'free' } });
       await frame.evaluate(() => { const g=window.__game;g.swipe.down(.5,.8,g.time);g.pointerDown=true; });

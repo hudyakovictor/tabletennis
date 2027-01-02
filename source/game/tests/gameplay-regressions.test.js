@@ -118,6 +118,33 @@ for (const scenario of ['invalid solve is a paid whiff', 'an honest valid solve 
   });
 }
 
+test('a legally struck deep serve is not safety-killed as out before its first bounce', () => {
+  /* Regression: v6 moved serve contact to z≈2.04, but the arena-escape
+   * safety still killed any ball beyond z=1.92 on its first RALLY physics
+   * step — the production loop awarded "АУТ" at z≈2.01 with the bot
+   * correctly never reacting to the dead ball. The escape threshold must
+   * sit beyond the whole v6 contact envelope (zFar 2.75 + margin). */
+  const g = Object.create(lib.Game.prototype);
+  const ball = { p: lib.V3.new(0, PH.TABLE_Y + .30, 2.04), v: lib.V3.new(0, -1, -6), w: lib.V3.new(),
+    q: lib.Q.new(), live: true, lastHitBy: 1, speed: 6, hist: [] };
+  Object.assign(g, {
+    ball, time: 10, strokeTime: 10, state: lib.GS.RALLY, server: 1, shotId: 1, rally: 1,
+    isServeBall: true, serveBounces: 0, rallyBounces: [], netTouched: false,
+    training: null, freePlay: true, debugRecording: false, watchdog: null,
+    player: { pos: lib.V3.new(0, PH.TABLE_Y + .28, 2.08), lastHitT: 10 },
+    settings: { showTrail: false }, stats: {},
+    audio: { hitTable() {}, hitFloor() {}, hitNet() {} },
+    recorder: { addBounce() {} }, moments: { addBounce() {}, addContact() {} },
+    awards: [],
+    addMark() {}, emitParticles() {}, shakeIt() {}, msg() {}, buzz() {}, tryPlayerHit() {},
+    awardPoint(who) { this.awards.push(who); this.ball.live = false; },
+  });
+  for (let i = 0; i < 30; i++) g.stepPhysics(PH.SIM_DT);
+  assert.equal(ball.live, true, 'deep struck serve survives its first physics steps');
+  assert.deepEqual(g.awards, [], 'no out/fault award before the serve can bounce');
+  assert.ok(ball.p.z < 1.92, `ball travelled into the arena (z=${ball.p.z.toFixed(2)})`);
+});
+
 test('disabled follow-through is honored for an actual template-backed contact', () => {
   for (const stroke of ['DRIVE', 'CHOP', 'SERVE_TOP']) {
     const normal = V3.new(0, 0, -1), racket = { normal, vR: V3.new(0, 0, -4) };

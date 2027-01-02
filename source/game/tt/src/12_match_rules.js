@@ -114,9 +114,13 @@ const GRACE_RULES = Object.freeze({
 const CONTACT_CORRIDOR_RULES = Object.freeze({
   horizonSec: 1.65,
   sampleDtSec: 1 / 240,
-  minStepInZ: 1.02,
-  maxReachZ: 2.38,
-  stanceZ: 1.78,
+  /* v6 DEEP-STRIKE ZONE: mirrors PADDLE_STANCE_Z / PADDLE_LIMITS in
+   * 57_camera.js (tests/deep-strike-zone.test.js pins the agreement). The
+   * corridor never offers a rally contact over the table: the shallowest
+   * anchor is 1.50 m, behind the end line (1.37 m). */
+  minStepInZ: 1.50,
+  maxReachZ: 2.75,
+  stanceZ: 2.08,
   minClearanceY: 0.015,
   maxReachY: 0.92,
   portraitFloorY: 0.92,
@@ -586,8 +590,8 @@ function pressZoneForBall(ball, pointer, width, height, opts = {}) {
  *   - `early`:   rising/counter-hit right after the player-half bounce
  *   - `sweet`:   post-bounce sweet spot around `MATCH_RULES.footworkHeight`
  *   - `apex`:    highest post-bounce point
- *   - `stance`:  crossing of `PADDLE_STANCE_Z` (`1.78 m`)
- *   - `deep`:    deep baseline loop intercept (`z ~ 2.00..2.35 m`)
+ *   - `stance`:  crossing of `PADDLE_STANCE_Z` (`2.08 m`, v6 deep stance)
+ *   - `deep`:    deep baseline loop intercept (around the stance plane)
  */
 function solveStrikeCorridor(ball, pad, rallyBounces, predictFn, opts = {}) {
   const empty = { valid: false, bouncedAlready: false, anchors: [], samples: [], primary: null, footZ: null };
@@ -654,7 +658,7 @@ function solveStrikeCorridor(ball, pad, rallyBounces, predictFn, opts = {}) {
   if (!Number.isFinite(legalFromT)) return empty;
 
   const samples = [];
-  if (bouncedAlready && ball.p.z >= minZ - 0.14 && ball.p.z <= maxZ + 0.12 &&
+  if (bouncedAlready && ball.p.z >= minZ - 0.06 && ball.p.z <= maxZ + 0.12 &&
       ball.p.y >= minY - 0.08 && ball.p.y <= maxY + 0.28) {
     samples.push({ x: ball.p.x, y: ball.p.y, z: ball.p.z, t: 0, vy: ball.v.y });
   }
@@ -670,7 +674,7 @@ function solveStrikeCorridor(ball, pad, rallyBounces, predictFn, opts = {}) {
     prevY = py; prevT = ptT;
     if (ptT + 1e-6 < legalFromT) continue;
     if (ptT > secondBounceT + 0.02) break;
-    if (pz < minZ - 0.16 || pz > maxZ + 0.14) continue;
+    if (pz < minZ - 0.06 || pz > maxZ + 0.14) continue;
     if (py < tableY - 0.14 || py > maxY + 0.35) continue;
     samples.push({ x: px, y: py, z: pz, t: ptT, vy });
   }
@@ -691,16 +695,16 @@ function solveStrikeCorridor(ball, pad, rallyBounces, predictFn, opts = {}) {
     if (dzStance < bestStanceDz) { bestStanceDz = dzStance; stanceA = { ...s, tag: 'stance' }; }
     const dzPad = Math.abs(s.z - padZ);
     if (dzPad < bestPadDz) { bestPadDz = dzPad; padPlaneA = { ...s, tag: 'pad' }; }
-    if (s.z >= 1.98 && s.z <= maxZ && s.y >= tableY - 0.04) {
+    if (s.z >= stanceZ - 0.12 && s.z <= maxZ && s.y >= tableY - 0.04) {
       if (!deepA || Math.abs(s.y - (tableY + 0.28)) < Math.abs(deepA.y - (tableY + 0.28))) {
         deepA = { ...s, tag: 'deep' };
       }
     }
     const fallBonus = s.vy <= 0.15 ? 0 : 0.12;
     const heightErr = Math.abs(s.y - optY);
-    const zComfort = Math.abs(clamp(s.z, minZ, 2.05) - clamp(stanceZ, minZ, 2.05)) * 0.18;
+    const zComfort = Math.abs(clamp(s.z, minZ, stanceZ + 0.15) - clamp(stanceZ, minZ, stanceZ + 0.15)) * 0.18;
     const cost = heightErr + fallBonus + zComfort;
-    if (s.z >= minZ - 0.02 && s.z <= 2.18 && s.y >= minY && cost < bestSweetCost) {
+    if (s.z >= minZ - 0.02 && s.z <= stanceZ + 0.32 && s.y >= minY && cost < bestSweetCost) {
       bestSweetCost = cost;
       sweetA = { ...s, tag: 'sweet' };
     }

@@ -194,8 +194,9 @@ def build_frame():
         if path.exists():
             arena['panorama'] = 'data:image/webp;base64,' + base64.b64encode(path.read_bytes()).decode('ascii')
     audio = {}
-    for key, filename in {'swing': 'missing the ball.mp3', 'ball1': '43d6230aeba4b8c.mp3',
-                          'ball2': '8eba8ea8ef04f24.mp3', 'ball3': 'c3c37baf3cd71bd.mp3'}.items():
+    for key, filename in {'swing': 'swing-whoosh.mp3', 'ball1': 'racket-hit-1.mp3',
+                          'ball2': 'table-bounce.mp3', 'ball3': 'racket-hit-2.mp3',
+                          'applause': 'applause.mp3'}.items():
         audio[key] = base64.b64encode((SHARED / 'sounds' / filename).read_bytes()).decode('ascii')
     js = 'window.__TT_ARENA = ' + json.dumps(arena) + ';\nconst TT_RACKETS = ' + json.dumps(build_rackets()) + ';\nconst TT_AUDIO_SAMPLES = ' + json.dumps(audio) + ';\n' + minify_js('\n\n'.join(parts))
     stamp = datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%d')

@@ -57,7 +57,13 @@ test('rally archetypes produce realistic outgoing spin at full execution (WTF)',
   const BANDS = { // [min, max] rev/s on the named component
     LOOP: ['top', 38, 68], COUNTER: ['top', 28, 58], DRIVE: ['top', 10, 34],
     FLICK: ['top', 18, 42], PUSH: ['top', -32, -10], CHOP: ['top', -48, -22],
-    CHOP_BLOCK: ['top', -24, -6], DROP: ['top', -24, -6], LOB: ['top', 10, 34],
+    /* v6: DROP removed from the AI's rally game (a drop lands 0.18-0.32 m
+     * from the net and dies before the player's deep hitting plane — the
+     * exact "bounces twice on my half" ball). The _ensureLegal arrival
+     * contract rescues a forced DROP plan into PUSH/BLOCK, so the AI no
+     * longer executes DROP as itself; DROP remains a player archetype and
+     * its spin stays capped by the stroke config. */
+    CHOP_BLOCK: ['top', -24, -6], LOB: ['top', 10, 34],
     SMASH: ['top', -2, 20], SIDE: ['lat', 18, 40],
   };
   for (const [arch, [comp, lo, hi]] of Object.entries(BANDS)) {

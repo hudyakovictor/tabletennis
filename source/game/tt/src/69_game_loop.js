@@ -449,10 +449,21 @@ function stepGamePhysics(game, dt) {
     }
 
     /* --- out of bounds safety --- */
-    const outX = Math.abs(b.p.x) > PH.T_HALF_WID + 0.35;
-    const outZ = Math.abs(b.p.z) > PH.T_HALF_LEN + 0.55;
+    /* Escape thresholds must sit BEYOND every legal contact, not beyond the
+     * table: v6 moved the stance to z=2.08 (far reach 2.75, blade |x|≤2.00),
+     * so the old thresholds (z>1.92, |x|>1.11) killed a legally struck deep
+     * serve on its first physics step — measured in the production loop:
+     * award "АУТ" at z≈2.01 before the ball ever bounced, with the bot
+     * correctly never reacting to a dead ball. 2.55 / 3.30 keep the old
+     * 0.55 m escape margin outside the v6 contact envelope. */ 
+    const outX = Math.abs(b.p.x) > 2.55;
+    const outZ = Math.abs(b.p.z) > PH.T_HALF_LEN + 1.93; // 3.30 = zFar 2.75 + 0.55
     const outY = b.p.y > 6.0;
-    if (outX || outZ || outY) {
+    /* v6: the server's own toss is parked beside the blade at the deep
+     * stance (z ≈ 2.04). That is a legal ball position, not an escape. The
+     * toss timeout in the state machine still resolves a serve never struck. */
+    const ownToss = game.state === GS.SERVE_TOSS && b.lastHitBy === 0;
+    if ((outX || outZ || outY) && !ownToss) {
       b.live = false;
       // The ball escaped the arena without reaching the floor/net/table checks.
       // Award the point so the rally state can't hang forever with a dead ball.
